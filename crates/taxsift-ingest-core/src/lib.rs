@@ -5,7 +5,9 @@
 
 pub mod config;
 mod error;
+pub mod http;
 pub mod law;
+pub mod model;
 pub mod nts;
 
-pub use error::Error;
+pub use error::{Error, FormatReason, NotFoundTarget};
