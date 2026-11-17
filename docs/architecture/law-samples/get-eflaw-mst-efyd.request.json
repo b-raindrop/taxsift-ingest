@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "MST": "247439",
+    "efYd": "20230101"
+  },
+  "requested_at": "2026-11-17T22:26:11+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 508255,
+  "note": "조문단위를 앞 4건만, 부칙단위를 1건만 남기고 개정문·제개정이유를 '(생략)'으로 바꿨다. 원본 508,255바이트, 조문단위 133건"
+}
