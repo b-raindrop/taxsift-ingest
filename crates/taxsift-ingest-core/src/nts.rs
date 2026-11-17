@@ -7,6 +7,12 @@ use crate::http::{Request, Response, Transport};
 use crate::model::{CodeName, DateValue, MAX_PAGE, Pagination, Source};
 use crate::{Error, FormatReason};
 
+mod detail;
+
+pub use detail::{
+    Conclusion, ConclusionStatus, Document, RelatedDocument, RelatedDocuments, RelatedLaw,
+};
+
 /// 실제 서비스 주소.
 pub const BASE_URL: &str = "https://taxlaw.nts.go.kr";
 
@@ -77,6 +83,18 @@ impl NtsType {
         ]
         .into_iter()
         .find(|t| t.code() == code)
+    }
+
+    /// 유형 표(cli-spec.md 3절)의 한국어 이름.
+    pub fn name(self) -> &'static str {
+        match self {
+            NtsType::Inquiry => "질의회신",
+            NtsType::AdvanceRuling => "사전답변",
+            NtsType::StandardAdvice => "과세기준자문",
+            NtsType::Review => "심사청구",
+            NtsType::Tribunal => "심판청구",
+            NtsType::Court => "판례",
+        }
     }
 
     /// 출력 계약의 `type` 값(kebab-case).
