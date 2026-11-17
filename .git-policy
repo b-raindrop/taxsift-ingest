@@ -1,0 +1,5 @@
+# 이 프로젝트의 Git 정책 예외. 공통 기본값: ../work-hub/git-policy/policy.conf
+# 바꿀 키만 같은 형식으로 적고, 이유를 주석으로 남긴다. AGENTS.md의 'Git 예외' 섹션에도 요약한다.
+# 예)
+# [commit]
+# 	types = docs chore   # 문서 전용 프로젝트
