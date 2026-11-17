@@ -445,11 +445,8 @@ impl<T: Transport> LawClient<T> {
         if !(200..300).contains(&response.status) {
             return Err(format_error(FormatReason::HttpStatus));
         }
-        let json_type = response
-            .content_type
-            .as_deref()
-            .is_none_or(|ct| ct.to_ascii_lowercase().contains("json"));
-        let value: Value = json_type
+        let value: Value = response
+            .is_json()
             .then(|| serde_json::from_slice(&response.body).ok())
             .flatten()
             .ok_or_else(|| format_error(FormatReason::NotJson))?;

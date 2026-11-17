@@ -928,22 +928,25 @@ fn html_page_is_source_format_not_json() {
 #[test]
 fn valid_json_with_html_content_type_is_source_format_not_json() {
     // law-interface.md 10절: Content-Type이 JSON이 아니면 본문이 JSON이어도 형식 오류다.
-    let error = search_error(vec![Ok(response(
-        200,
-        Some("text/html;charset=UTF-8"),
-        &sample("law-samples/search-law.response.json"),
-    ))]);
+    // 매개변수에 json이 들어 있어도 미디어 타입이 HTML이면 JSON이 아니다.
+    for content_type in ["text/html;charset=UTF-8", "text/html; profile=json"] {
+        let error = search_error(vec![Ok(response(
+            200,
+            Some(content_type),
+            &sample("law-samples/search-law.response.json"),
+        ))]);
 
-    assert!(
-        matches!(
-            error,
-            Error::SourceFormat {
-                reason: FormatReason::NotJson,
-                ..
-            }
-        ),
-        "{error:?}"
-    );
+        assert!(
+            matches!(
+                error,
+                Error::SourceFormat {
+                    reason: FormatReason::NotJson,
+                    ..
+                }
+            ),
+            "{content_type}: {error:?}"
+        );
+    }
 }
 
 #[test]
