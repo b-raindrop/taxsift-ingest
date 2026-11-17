@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "law",
+    "type": "JSON",
+    "ID": "001564"
+  },
+  "requested_at": "2026-11-17T22:22:11+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 215,
+  "note": "IP 등록 전, 설정한 OC로 보낸 요청 4건(law 검색 JSON·XML, eflaw 검색 JSON, 본문 JSON)이 모두 이 형태를 받았다. 이 파일은 그중 본문 요청이다. XML 요청은 같은 내용의 <Response><result>/<msg> XML을 받았다"
+}
