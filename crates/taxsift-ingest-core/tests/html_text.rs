@@ -114,3 +114,12 @@ fn advance_ruling_sample_html_converts_to_text_lines() {
     assert!(text.contains("<개정 2024.03.15.>"));
     assert!(text.lines().count() > 1);
 }
+
+#[test]
+fn deeply_nested_html_converts_without_stack_overflow() {
+    // 원천이 깊게 중첩된 HTML을 보내도 프로세스가 죽지 않아야 한다(보안 리뷰).
+    let depth = 200_000;
+    let html = format!("{}x{}", "<span>".repeat(depth), "</span>".repeat(depth));
+
+    assert_eq!(html_to_text(&html), "x");
+}

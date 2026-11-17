@@ -273,7 +273,9 @@ fn html_entry_absent_gives_not_provided_full_text() {
 }
 
 #[test]
-fn html_entry_blank_gives_not_provided_full_text() {
+fn html_entry_blank_gives_provided_empty_full_text() {
+    // output-contract.md 5절: 본문이 빈 문자열이면 provided, total_chars 0이다.
+    // not_provided는 원천이 본문 자체를 주지 않았을 때만이다.
     let body = modified(|d| {
         for e in d["dcmHwpEditorDVOList"].as_array_mut().unwrap() {
             if e["dcmFleTy"] == "html" {
@@ -281,7 +283,25 @@ fn html_entry_blank_gives_not_provided_full_text() {
             }
         }
     });
-    assert_eq!(get_ok(&body).full_text.status, FullTextStatus::NotProvided);
+    let full_text = get_ok(&body).full_text;
+    assert_eq!(full_text.status, FullTextStatus::Provided);
+    assert_eq!(full_text.total_chars, Some(0));
+}
+
+#[test]
+fn hwp_list_that_is_not_an_array_is_source_format_error() {
+    let body = modified(|d| d["dcmHwpEditorDVOList"] = json!({"dcmFleTy": "html"}));
+    let err = get(&body, 1000, 0).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            Error::SourceFormat {
+                reason: FormatReason::UnexpectedStructure,
+                ..
+            }
+        ),
+        "{err:?}"
+    );
 }
 
 #[test]
