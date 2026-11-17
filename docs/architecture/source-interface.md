@@ -1,0 +1,213 @@
+# 국세법령정보시스템 공개 조회 인터페이스 조사
+
+이슈 #1의 결과다. 후속 이슈(#3 CLI 명세, #4 출력 계약, #5 이후 구현)는 이 문서의 "실측" 항목만 근거로 쓴다.
+
+## 1. 조사 조건
+
+| 항목 | 값 |
+|---|---|
+| 확인 일자 | 2026-11-17 (KST) |
+| 대상 | https://taxlaw.nts.go.kr/ |
+| 요청 수 | `action.do` 23회, 화면 HTML·JS·robots.txt GET 9회(리다이렉트 포함) |
+| 요청 간격 | `action.do`는 요청마다 3초, GET은 2~3초 |
+| User-Agent | `taxsift-ingest-research/0.1 (+https://github.com/b-raindrop/taxsift-ingest)` (브라우저 UA를 흉내 내지 않음) |
+| 참고 문서 | korean-taxlaw-mcp `docs/INVESTIGATION.md` (커밋 `a91872f`, 2026-08-19 조사). 이 문서의 표에서 "참고"로 표시한 값은 다시 확인하지 않은 것이다 |
+
+로그인, CAPTCHA, 접근 제한은 만나지 않았고 우회하지 않았다.
+
+## 2. 접근 경로와 조건
+
+### 공식 API
+
+- 국세청이 국세법령정보시스템 자료를 Open API로 제공하는지 찾지 못했다. 사이트 첫 화면과 이용안내(`/br/USEBRA001M.do`)에 API 안내가 없다.
+- 공공데이터포털에는 법제처가 제공하는 "국세청 법령해석 목록 조회" API가 있다. 이 API는 법제처 해석례(문서구분 41) 목록만 다루고 인증키가 필요하다. 질의회신, 심판례, 판례는 다루지 않는다.
+- 그래서 화면이 쓰는 공개 조회 통로(`/action.do`)를 선택한다. 공식 API가 새로 확인되면 이 선택을 다시 검토한다.
+
+### 자동 조회와 재이용 조건
+
+| 항목 | 결과 | 근거 |
+|---|---|---|
+| robots.txt | `/is/USEISA001M.do`, `/is/USEISA003M.do`만 Disallow. `/action.do`와 자료 화면은 막지 않음 | 실측. 파일이 `User-agent : *`처럼 콜론 앞에 공백이 있는 비표준 형식이다 |
+| 이용약관·저작권 정책 | **확인하지 못함.** 첫 화면에는 개인정보처리방침(홈택스 링크)만 있고, 이용안내 페이지 본문에서도 자동 조회·재이용 조항을 찾지 못함 | 실측 |
+| 세션·쿠키·로그인 | 필요 없음. 쿠키 없이 `action.do`가 200과 정상 결과를 반환함 | 실측 |
+| CSRF 토큰, CAPTCHA | 만나지 않음 | 실측 |
+| 요청 빈도 제한 | 23회(3초 간격)에서 차단이나 지연이 없었음. 서버가 정한 한도는 알 수 없음 | 실측 |
+
+추가 확인 과제:
+- [ ] 국세청에 자동 조회와 결과 재이용 조건을 문의하거나 공식 저작권 정책을 찾는다. 확인 전에는 CLI가 사용자 요청 단위로만 조회하고, 일괄 수집 기능을 두지 않는다.
+- [ ] 홈택스 공통 저작권 정책이 이 사이트에도 적용되는지 확인한다.
+
+## 3. 요청 형식
+
+모든 자료 조회는 한 엔드포인트로 간다(실측: `/js/common/common.js`의 `Req.doAction`이 `/action.do`로 POST한다).
+
+```text
+POST https://taxlaw.nts.go.kr/action.do
+Content-Type: application/x-www-form-urlencoded; charset=UTF-8
+X-Requested-With: XMLHttpRequest
+
+actionId=<액션 ID>&paramData=<JSON 문자열>
+```
+
+응답은 HTTP 200과 `application/json`이고 다음 형태다.
+
+```json
+{ "status": "SUCCESS", "message": null, "data": { "<액션 ID>": { ... } } }
+```
+
+없는 액션 ID를 보내면 HTTP 200에 `{"status":"FAIL","message":"ActionID를 확인하여 주세요.","data":null}`이 온다(실측). HTTP 상태만으로는 실패를 알 수 없으므로 `status`를 반드시 확인한다.
+
+재현 예(질의회신에서 "상속주택" 검색, 2건):
+
+```bash
+curl -sS -A 'taxsift-ingest-research/0.1' \
+  -H 'X-Requested-With: XMLHttpRequest' \
+  --data-urlencode 'actionId=ASIPDI002PR01' \
+  --data-urlencode 'paramData={"startCount":1,"viewCount":2,"schDtBase":"DCM_RGT_DTM","bltnStrtDt":"","bltnEndDt":"","collectionName":"question,question_gr","dcmClCdCtl":["001_02"],"icldVcbCtl":["상속주택"],"exclVcbCtl":[],"ntstTlawClCdList":[],"sortField":"DCM_RGT_DTM/DESC"}' \
+  https://taxlaw.nts.go.kr/action.do
+```
+
+## 4. 자료 유형별 지원 표
+
+문서구분 코드는 공통코드 19378(`ACMCMA001MR01`)에서 실측한 값이다.
+
+| 자료 | 코드 | 컬렉션 | 검색 (`ASIPDI002PR01`) | 상세 (`ASIQTB002PR01`) | 문서번호 예 | 판정 |
+|---|---|---|---|---|---|---|
+| 사전답변 | 01 | `question,question_gr` | 실측 | 실측 | `사전-2026-법규재산-1381` | 지원 |
+| 질의회신 | 02 | `question,question_gr` | 실측 | 실측 | `서면-2025-법규재산-4289` | 지원 (MVP) |
+| 과세기준자문 | 03 | `question,question_gr` | 실측 | 실측 | `기준-2025-법규재산-0116` | 지원 |
+| 심사청구 | 07 | `precedent,precedent_gr` | 실측 | 실측 | `심사-증여-2026-0022` | 지원 |
+| 심판청구(조세심판원) | 08 | `precedent,precedent_gr` | 실측 | 실측 | `조심-2026-서-2119` | 지원 |
+| 판례(법원) | 09 | `precedent,precedent_gr` | 실측 | 실측 | `서울행정법원-2025-구합-56591` | 지원. 본문은 6절 참고 |
+| 과세적부, 이의신청, 헌재 | 05, 06, 10 | `precedent,precedent_gr` | 건수만 실측(검색 응답의 `categoryMap`) | 미확인 | — | 미확인 |
+| 고시서면질의 | 04 | `question,question_gr` | 미확인 | 미확인 | — | 미확인 |
+| 세법해석정비 | 31(`002_01`) | `question,question_gr` | 건수만 실측 | 미확인 | — | 미확인 |
+| `003_01` | — | `precedent,precedent_gr` | 건수만 실측 | 미확인 | — | 미확인. 어떤 자료인지 모름 |
+| 감사원 심사청구, 쟁점별 사례, 납세자보호위원회 | 11, 13, 14 | 별도 액션 | 미확인 (참고: 전용 액션 사용) | 미확인 | — | 범위 밖. 필요하면 별도 이슈 |
+
+실측한 공통코드 19378 전체: `01` 사전답변, `02` 질의회신, `03` 과세기준자문, `04` 고시서면질의, `05` 과세적부, `06` 이의신청, `07` 심사청구, `08` 심판청구, `09` 판례, `10` 헌재, `11` 감사, `12` 부실, `13` 쟁점, `14` 납세자보호위원회심의사례, `20` 주요대법원판결, `21` 주요세법해석사례, `31` 해석정비, `32` 해석유보, `41` 법제처해석례, `ZZ` 해당없음. 참고 문서에는 `12`와 `ZZ`가 없었다.
+
+## 5. 검색 (`ASIPDI002PR01`)
+
+### 요청 파라미터
+
+| 키 | 실측 의미 |
+|---|---|
+| `startCount` | **1부터 시작하는 페이지 번호.** `viewCount=2`로 1·2페이지를 요청하면 서로 다른 2건씩 온다 |
+| `viewCount` | 페이지 크기. 최댓값은 확인하지 못했다(큰 값은 부하 때문에 시험하지 않음) |
+| `collectionName` | 해석례는 `question,question_gr`, 결정례·판례는 `precedent,precedent_gr` |
+| `dcmClCdCtl` | `["001_<코드>"]` 형식의 문서구분 필터 |
+| `icldVcbCtl` | 포함 검색어 배열. 문서번호도 이 필드로 찾는다 |
+| `exclVcbCtl` | 제외 검색어 배열 (참고: NOT으로 동작. 이번에 다시 확인하지 않음) |
+| `ntstTlawClCdList` | 세목 코드 필터 (참고: 예 `307` 양도소득세. 이번에 다시 확인하지 않음) |
+| `schDtBase` | 날짜 필터 기준. 화면 라벨은 `DCM_RGT_DTM`이 "생산일자", `FRS_RGT_DTM`이 "등록일자"다 |
+| `bltnStrtDt`, `bltnEndDt` | `YYYYMMDD`. 빈 문자열은 제한 없음. 시작일과 끝일을 같은 날로 주면 그날 문서가 나오므로 **양끝을 포함한다**(실측, `DCM_RGT_DTM` 기준) |
+| `sortField` | `DCM_RGT_DTM/DESC`는 정상. `RANK/DESC`는 오류 없이 0건(실측) |
+
+검색 연산(배열 원소끼리 AND, `|`가 OR 등)은 참고 문서의 결과를 이번에 다시 확인하지 않았다. #3에서 지원할 연산을 정할 때 확인한다.
+
+### 응답
+
+| 경로 | 내용 |
+|---|---|
+| `top[0].categoryMap.SUB_ID_CATEGORY` | `[{name:"001_02", count:"6636"}, …]`. 같은 검색어에 대한 **컬렉션 안 문서구분별 전체 건수**다. `dcmClCdCtl`로 거른 구분의 총건수는 해당 `name`의 `count`로 얻는다. 건수는 문자열이다 |
+| `body[].dcm` | 결과 행. 필드 71개(대문자 스네이크) |
+| `body[].dcm.smlrDcmClCtl` | 유사 문서 목록(행 안에 다른 문서 행이 들어 있음) |
+| `wnSessionUuid` | 검색 엔진 세션 값. 조회에 쓰지 않는다 |
+
+주요 필드(실측):
+
+| 필드 | 의미 |
+|---|---|
+| `DOC_ID` | 문서 ID(18자리 숫자 문자열). 상세 조회의 `ntstDcmId` |
+| `NTST_DCM_DSCM_CNTN` | 문서번호. **강조 표시 `<!HS>…<!HE>`가 들어갈 수 있다** |
+| `TTL`, `GIST_CNTN` | 제목, 요지. 강조 표시가 들어갈 수 있다 |
+| `NTST_DCM_CL_CD`, `LBL1_TTL` | 문서구분 코드, 이름 |
+| `NTST_TLAW_CL_CD`, `NTST_TLAW_CL_NM` | 세목 코드, 이름 |
+| `DCM_RGT_DTM`, `NTST_DCM_RGT_DT` | 생산일자. `YYYYMMDD000000` 형식이고 두 필드 값이 같았다 |
+| `FRS_RGT_DTM` | 등록일시 `YYYYMMDDhhmmss` |
+| `DATE` | 일시 값. 의미 미확인(상세의 `frsRgtDtm`과 같았고 `FRS_RGT_DTM`과는 달랐다) |
+| `DOCU_NO_STR1` | 문서번호 색인. 하이픈형, 압축형, 날짜를 함께 담는다 |
+| `INPT_OPTR_MEM_NO` 등 `INPT_OPTR_*` | 입력자 내부 식별값. **출력과 fixture에 넣지 않는다** |
+
+### 빈 결과와 잘못된 요청
+
+- 결과가 없으면 `status=SUCCESS`, `body=[]`, `SUB_ID_CATEGORY=[]`가 온다.
+- 무효 정렬(`RANK/DESC`)도 똑같은 응답을 준다. 응답만으로는 "결과 없음"과 "요청 오류"를 구분할 수 없다. 그래서 구현은 검증한 정렬 값만 보내야 한다.
+- 해석례와 결정례 컬렉션을 한 요청에 섞으면 컬렉션마다 `viewCount`만큼 결과가 온다(실측: `viewCount=2`에 4건). 참고 문서는 이 경우 0건이라고 적었으므로 동작이 바뀐 것으로 본다. 구현은 한 요청에 한 컬렉션만 쓴다.
+
+## 6. 상세 (`ASIQTB002PR01`)
+
+요청은 `{"dcmDVO":{"ntstDcmId":"<DOC_ID>"}}`다. 01, 02, 03, 07, 08, 09 모두 이 액션으로 조회했다.
+
+| 경로 | 내용 |
+|---|---|
+| `dcmDVO.ntstDcmDscmCntn`, `ntstDcmTtl`, `ntstDcmGistCntn` | 문서번호, 제목, 요지 |
+| `dcmDVO.ntstDcmCntn` | 회신·결정 요약 문장. 해석례는 회신 본문이고, 판례는 `"판결 내용은 붙임과 같습니다."`처럼 안내 문장만 있다 |
+| `dcmDVO.ntstDcmClCd`, `ntstTlawClCd` | 문서구분, 세목 |
+| `dcmDVO.ntstDcmDcsClCd` | 결정유형. 해석례는 `ZZ`(해당없음), 심판·심사는 `05` 등, 판례는 `10` 등 |
+| `dcmDVO.ntstDcmSrcsOrgnClCd` | 생산기관. 실측: 국세청 `01`, 조세심판원 `04`, 행정법원 `52` |
+| `dcmDVO.ntstDcmRgtDt` | 생산일자 `YYYYMMDD` |
+| `dcmDVO.frsRgtDtm` | 등록일시 |
+| `dcmHwpEditorDVOList[]` | 본문 파일. `dcmFleTy="html"` 항목의 `dcmFleByte`가 본문 HTML이다. `"hwp"` 항목의 `dcmFleByte`는 이번 표본 6건 모두 빈 값이었다 |
+| `dcmRltnStttList[]` | 관련 법령(`ntstTextNm`, `bsafRfkNo1`, `bsafRfkNo2`) |
+| `trilPsagList[]` | 관련 문서 목록. 대부분 1건(자기 자신)이지만 과세기준자문 `기준-2025-법규재산-0116`은 **1,820건**이었다 |
+| `dcmDVO.inptOptr*`, `*UserId` | 입력자 내부 식별값. 출력과 fixture에 넣지 않는다 |
+
+크기 실측: 응답 15KB~2.27MB. 2.27MB는 위 `trilPsagList` 때문이다. 본문 HTML은 6.6KB~111KB였다. 구현은 응답 크기 상한과 본문 절단 표시가 필요하다.
+
+### 없는 문서
+
+존재하지 않는 `ntstDcmId`를 보내면 `status=SUCCESS`이고 `data.ASIQTB002PR01.dcmDVO=null`이다(실측). 구현은 `dcmDVO`가 `null`이면 "문서 없음"으로 판정한다.
+
+### 원본 출처 URL
+
+- 화면의 상세 팝업은 `/qt/USEQTA002P.do`이고 `ntstDcmId`를 파라미터로 받는다.
+- `https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=<DOC_ID>`를 GET하면 200이 오고, 페이지 JS가 `Page.getParameter().ntstDcmId`로 상세 액션을 호출한다.
+- 이 URL을 브라우저에서 열어 본문이 보이는지는 **확인하지 못했다.** 결정례·판례에도 같은 팝업을 쓰는지 확인하지 못했다.
+
+## 7. 문서번호 조회
+
+- 문서번호를 `icldVcbCtl`에 넣어 검색한다. 하이픈형 `서면-2025-법규재산-4289`와 압축형 `서면2025법규재산4289` 모두 정확히 1건이 나왔다(실측).
+- 응답의 문서번호에는 강조 표시가 끼어 있다(예: `<!HS>서면<!HE>-<!HS>2025<!HE>-…`). 비교 전에 `<!HS>`와 `<!HE>`를 지운다.
+- 검색은 낱말 단위라 다른 문서가 함께 걸릴 수 있다. 구현은 표시를 지운 문서번호가 입력과 정확히 같을 때만 일치로 본다. 여러 건이 같으면 첫 건을 고르지 않는다(#3).
+- 문서번호만으로 바로 조회하는 액션은 찾지 못했다.
+
+## 8. 차단·점검 응답
+
+- 이번 조사에서 차단이나 점검 응답을 만나지 않았다.
+- 참고 문서는 점검·차단 시 HTTP 200에 HTML이 온다고 적었다. 구현은 `Content-Type`이 JSON이 아니거나 JSON 파싱에 실패하면 "원천 응답 형식 오류"로 판정한다. 실제 점검 페이지 표본은 없다.
+
+## 9. 참고 문서와 달라진 점
+
+| 항목 | 참고 문서 (2026-08-19) | 이번 실측 (2026-11-17) |
+|---|---|---|
+| 컬렉션을 섞은 검색 | 0건 | 컬렉션마다 `viewCount`건 |
+| `DCM_RGT_DTM`의 뜻 | 등록일 | 화면 라벨은 "생산일자". "등록일자"는 `FRS_RGT_DTM` |
+| 문서구분 코드 | 12, ZZ 없음 | `12` 부실, `ZZ` 해당없음 있음 |
+| 질의회신 등의 결정유형 | 언급 없음 | `ZZ` |
+
+## 10. 후속 이슈 권고
+
+- #3: MVP는 질의회신(02) 검색과 상세다. 검색 옵션은 실측한 것(검색어, 페이지, 날짜, 정렬 `DCM_RGT_DTM/DESC`)부터 넣고, 제외어·세목·연산자는 다시 확인한 뒤 넣는다. 날짜 기준(생산일자·등록일자)을 사용자가 고를지 정한다.
+- #4: 문서 ID는 문자열로 둔다(18자리, 앞자리 `0` 가능. 예: `010000000000017476`). 날짜는 원천 값과 정규화 값을 함께 두고, 생산일자와 등록일시를 구분한다. "결과 없음", "문서 없음(`dcmDVO=null`)", "원천 실패(`status!=SUCCESS`)", "형식 오류"를 서로 다른 상태로 둔다. 판례처럼 `ntstDcmCntn`이 안내 문장뿐인 경우를 표현할 상태가 필요하다.
+- #5 이후: 응답 크기 상한, 본문 절단 표시, 요청 간격, timeout을 둔다. `INPT_OPTR_*`, `*UserId` 필드는 모델에 넣지 않는다.
+- 자동 조회·재이용 조건 확인은 2절의 추가 확인 과제로 남긴다.
+
+## 11. 표본 응답
+
+`source-samples/`에 요청과 응답을 함께 둔다. 응답은 내부 사용자 식별값을 `MASKED`로 바꾸고 들여쓰기만 다시 했다. 그 밖의 값은 원본 그대로다.
+
+| 파일 이름 앞부분 | 내용 |
+|---|---|
+| `search-inquiry-page1`, `search-inquiry-page2` | 질의회신 "상속주택" 검색 1·2페이지(각 2건) |
+| `search-inquiry-empty` | 결과 없음 |
+| `search-inquiry-invalid-sort` | 무효 정렬. 결과 없음과 같은 응답 |
+| `search-inquiry-docno-hyphen`, `search-inquiry-docno-compact` | 문서번호 검색(하이픈형, 압축형) |
+| `search-tribunal` | 심판청구 "부당행위계산부인" 검색 |
+| `search-mixed-collections` | 두 컬렉션을 섞은 검색 |
+| `detail-advance-ruling` | 사전답변 상세(응답이 가장 작은 표본) |
+| `detail-missing-id` | 없는 문서 ID |
+| `error-unknown-action` | 없는 액션 ID |
+
+이 표본은 조사 근거다. 테스트 fixture로 쓸 위치와 형식은 #5에서 정한다.
