@@ -1,0 +1,14 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "taxsift-invalid-oc",
+    "target": "law",
+    "type": "JSON",
+    "query": "상속세 및 증여세법"
+  },
+  "requested_at": "2026-11-17T22:22:06+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 215
+}
