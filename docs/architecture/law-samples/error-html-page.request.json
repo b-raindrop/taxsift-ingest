@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "MST": "247439",
+    "efYd": "20230102",
+    "JO": "001802"
+  },
+  "requested_at": "2026-11-17T22:25:47+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 1649,
+  "note": "같은 1,649바이트 HTML이 XML 요청 3건, eflaw MST 단독, eflaw MST+틀린 efYd(JO 유무 무관)에서 모두 왔다"
+}

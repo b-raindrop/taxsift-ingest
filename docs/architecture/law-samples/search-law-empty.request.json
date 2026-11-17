@@ -1,0 +1,14 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "law",
+    "type": "JSON",
+    "query": "zqxjv존재하지않는법령"
+  },
+  "requested_at": "2026-11-17T22:25:40+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 224
+}
