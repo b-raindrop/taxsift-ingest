@@ -170,7 +170,10 @@
         "number": { "type": ["string", "null"] },
         "max_chars": { "type": "integer", "minimum": 1, "maximum": 200000 },
         "offset": { "type": "integer", "minimum": 0 }
-      }
+      },
+      "if": { "properties": { "by": { "const": "id" } } },
+      "then": { "properties": { "id": { "$ref": "#/$defs/nts_id" }, "number": { "type": "null" } } },
+      "else": { "properties": { "id": { "type": "null" }, "number": { "type": "string", "minLength": 1 } } }
     },
     "document": {
       "type": "object",
