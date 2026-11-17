@@ -607,12 +607,15 @@ impl<T: Transport> LawClient<T> {
                 if text_field(row, "법령ID") != Some(law_id) {
                     continue;
                 }
+                // 시행일자와 일련번호는 다음 요청의 efYd·MST로 쓴다. 받는 즉시 형식과
+                // 인증키 포함 여부를 본다. 숫자로만 된 인증키가 되돌아와도 요청에 실리지 않는다.
                 let effective = text_field(row, "시행일자")
                     .filter(|d| d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit()))
+                    .filter(|d| !self.leaks(d))
                     .ok_or_else(|| body.unexpected())?;
-                // 다음 요청의 MST로 쓰므로 받는 즉시 숫자인지 본다. 되돌아온 인증키가 요청에 실리지 않는다.
                 let serial_no = text_field(row, "법령일련번호")
                     .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+                    .filter(|s| !self.leaks(s))
                     .ok_or_else(|| body.unexpected())?;
                 versions.push(VersionRow {
                     serial_no: serial_no.to_string(),

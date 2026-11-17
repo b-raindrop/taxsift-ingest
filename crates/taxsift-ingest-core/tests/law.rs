@@ -1439,3 +1439,29 @@ fn omitted_source_message_never_contains_the_oc_even_if_oc_is_in_the_notice_word
 
     assert!(!format!("{error:?}").contains("인증키"), "{error:?}");
 }
+
+/// 숫자로만 된 OC가 시행본 목록의 `field`로 되돌아오면, 다음 요청을 보내기 전에 거절한다.
+fn numeric_oc_echoed_in_version_field_is_not_sent(oc_value: &str, field: &str) {
+    let mut list: Value = serde_json::from_str(&fixture("eflaw-list-001561.json")).unwrap();
+    for row in list["LawSearch"]["law"].as_array_mut().unwrap() {
+        row[field] = json!(oc_value);
+    }
+    let fake = FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&list.to_string()),
+    ]);
+    let client = client_with_oc(oc_value, fake);
+
+    assert_unexpected_structure(client.get("001561", Some("2099-12-31")).unwrap_err());
+    assert_eq!(requests(client.transport()).len(), 2);
+}
+
+#[test]
+fn numeric_oc_echoed_as_serial_no_is_not_sent_as_mst() {
+    numeric_oc_echoed_in_version_field_is_not_sent("990011", "법령일련번호");
+}
+
+#[test]
+fn eight_digit_oc_echoed_as_effective_date_is_not_sent_as_efyd() {
+    numeric_oc_echoed_in_version_field_is_not_sent("20200101", "시행일자");
+}
