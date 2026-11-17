@@ -26,7 +26,7 @@
 
 ## 프로젝트 규칙
 
-- 이름 규칙(확정은 #3):
+- 이름 규칙(`docs/architecture/cli-spec.md` 2절에서 확정):
   - 실행 파일: `taxsift-ingest` (Windows `taxsift-ingest.exe`)
   - crate: `taxsift-ingest-core`, `taxsift-ingest-cli`
   - 환경 변수 접두사: `TAXSIFT_INGEST_`
