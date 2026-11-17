@@ -12,6 +12,7 @@
 | 요청 간격 | `action.do`는 요청마다 3초, GET은 2~3초 |
 | User-Agent | `taxsift-ingest-research/0.1 (+https://github.com/b-raindrop/taxsift-ingest)` (브라우저 UA를 흉내 내지 않음) |
 | 참고 문서 | korean-taxlaw-mcp `docs/INVESTIGATION.md` (커밋 `a91872f`, 2026-08-19 조사). 이 문서의 표에서 "참고"로 표시한 값은 다시 확인하지 않은 것이다 |
+| 추가 참고 프로젝트 | UpstageAI/korean-tax-mcp, taxwoong/nts-tax-mcp, heritage-tax/taxlaw-nts-mcp (모두 MIT). 이 조사에는 쓰지 않았고 구현 단계에서 참고한다. 목록과 고지는 `THIRD_PARTY_NOTICES.md`에 있다 |
 
 로그인, CAPTCHA, 접근 제한은 만나지 않았고 우회하지 않았다.
 
@@ -164,6 +165,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' \
 
 - 화면의 상세 팝업은 `/qt/USEQTA002P.do`이고 `ntstDcmId`를 파라미터로 받는다.
 - `https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=<DOC_ID>`를 GET하면 200이 오고, 페이지 JS가 `Page.getParameter().ntstDcmId`로 상세 액션을 호출한다.
+- 다른 공개 프로젝트도 이 URL을 출처로 쓴다(ctahoon55/taxlaw-mcp README, 2026-11-17 확인). 라이선스가 없는 프로젝트라 코드는 보지 않았다.
 - 이 URL을 브라우저에서 열어 본문이 보이는지는 **확인하지 못했다.** 결정례·판례에도 같은 팝업을 쓰는지 확인하지 못했다.
 
 ## 7. 문서번호 조회
