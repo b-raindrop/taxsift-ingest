@@ -9,7 +9,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cat \"$CLAUDE_PROJECT_DIR/../work-hub/AGENTS.md\" 2>/dev/null || true"
+            "command": "cat \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../../work-hub/AGENTS.md\" 2>/dev/null || true"
           }
         ]
       },
