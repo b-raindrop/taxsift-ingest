@@ -61,7 +61,8 @@ fn empty_env_var_is_treated_as_unset() {
 
 #[test]
 fn missing_key_everywhere_returns_config_missing_with_checked_sources() {
-    let missing_file = std::env::temp_dir().join("taxsift-ingest-test-no-such-config.json");
+    let dir = tempfile::tempdir().unwrap();
+    let missing_file = dir.path().join("config.json");
 
     let err = resolve_law_oc(vars(&[]), Some(&missing_file)).unwrap_err();
 
@@ -88,6 +89,59 @@ fn malformed_config_file_returns_unreadable_error_without_file_content() {
     assert_eq!(err.code(), "config_missing");
     assert!(matches!(err, Error::ConfigUnreadable { .. }), "{err:?}");
     assert!(!err.to_string().contains("secret-key"), "{err}");
+}
+
+#[test]
+fn config_file_with_wrong_type_does_not_leak_value_in_error() {
+    let file = config_file(r#"{"law": "secret-key"}"#);
+
+    let err = resolve_law_oc(vars(&[]), Some(file.path())).unwrap_err();
+
+    assert!(matches!(err, Error::ConfigUnreadable { .. }), "{err:?}");
+    assert!(!err.to_string().contains("secret-key"), "Display: {err}");
+    assert!(!format!("{err:?}").contains("secret-key"), "Debug: {err:?}");
+}
+
+#[test]
+fn empty_law_oc_in_config_file_is_treated_as_missing() {
+    let file = config_file(r#"{"law": {"oc": ""}}"#);
+
+    let err = resolve_law_oc(vars(&[]), Some(file.path())).unwrap_err();
+
+    assert!(matches!(err, Error::ConfigMissing { .. }), "{err:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn config_path_that_cannot_be_read_returns_unreadable_not_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    let looping = dir.path().join("config.json");
+    std::os::unix::fs::symlink(&looping, &looping).unwrap();
+
+    let err = resolve_law_oc(vars(&[]), Some(&looping)).unwrap_err();
+
+    assert!(matches!(err, Error::ConfigUnreadable { .. }), "{err:?}");
+}
+
+#[test]
+fn env_var_wins_without_reading_config_file() {
+    let broken_file = config_file("not json");
+
+    let oc = resolve_law_oc(vars(&[("LAW_OC", "plain-key")]), Some(broken_file.path())).unwrap();
+
+    assert_eq!(oc.expose(), "plain-key");
+}
+
+#[test]
+fn prefixed_env_var_wins_without_reading_law_oc_env_var() {
+    let var = |key: &str| match key {
+        "TAXSIFT_INGEST_LAW_OC" => Some("prefixed-key".to_string()),
+        other => panic!("{other}를 읽으면 안 된다"),
+    };
+
+    let oc = resolve_law_oc(var, None).unwrap();
+
+    assert_eq!(oc.expose(), "prefixed-key");
 }
 
 #[test]

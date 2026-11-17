@@ -57,8 +57,8 @@ pub fn resolve_law_oc(
         }
     }
     if let Some(path) = config_file
-        && path.exists()
-        && let Some(value) = read_config_file(path)?.law.and_then(|law| law.oc)
+        && let Some(file) = read_config_file(path)?
+        && let Some(value) = file.law.and_then(|law| law.oc).filter(|v| !v.is_empty())
     {
         return Ok(LawOc(value));
     }
@@ -82,11 +82,24 @@ struct LawSection {
     oc: Option<String>,
 }
 
-fn read_config_file(path: &Path) -> Result<ConfigFile, Error> {
+/// 파일이 없으면 `None`. 그 밖의 읽기·해석 실패는 `ConfigUnreadable`이다.
+/// 오류 사유에는 파일 내용을 넣지 않는다. serde 오류 문구는 입력값을 담을 수 있어서 위치와 분류만 남긴다.
+fn read_config_file(path: &Path) -> Result<Option<ConfigFile>, Error> {
     let unreadable = |reason: String| Error::ConfigUnreadable {
         path: path.to_path_buf(),
         reason,
     };
-    let text = std::fs::read_to_string(path).map_err(|e| unreadable(e.to_string()))?;
-    serde_json::from_str(&text).map_err(|e| unreadable(e.to_string()))
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(unreadable(format!("읽기 실패({:?})", e.kind()))),
+    };
+    serde_json::from_str(&text).map(Some).map_err(|e| {
+        unreadable(format!(
+            "JSON 해석 실패({:?}, {}행 {}열)",
+            e.classify(),
+            e.line(),
+            e.column()
+        ))
+    })
 }
