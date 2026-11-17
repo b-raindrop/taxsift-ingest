@@ -1,6 +1,10 @@
 //! core 오류. 원인 코드는 docs/architecture/output-contract.md 8절의 값을 쓴다.
+//! 오류 문구와 필드에는 인증키(OC)와 원천 응답 본문을 넣지 않는다.
 
 use std::path::PathBuf;
+
+use crate::http::TransportError;
+use crate::model::Source;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -10,6 +14,62 @@ pub enum Error {
     /// 설정 파일이 있지만 읽거나 해석하지 못했다.
     #[error("설정 파일을 읽지 못했다: {path}: {reason}")]
     ConfigUnreadable { path: PathBuf, reason: String },
+    /// 응답을 받은 뒤에야 알 수 있는 입력 오류(예: 본문 길이를 넘는 offset).
+    #[error("{argument} 값 {value}을(를) 쓸 수 없다: {reason}")]
+    InvalidArgument {
+        argument: &'static str,
+        value: String,
+        reason: String,
+    },
+    #[error("{target}을(를) 찾지 못했다")]
+    NotFound { target: NotFoundTarget },
+    /// 법령 인증 실패(OC 또는 IP 미등록, law-interface.md 10절).
+    #[error("국가법령정보 사용자 검증에 실패했다")]
+    SourceAuth {
+        source_result: String,
+        source_message: Option<String>,
+    },
+    /// 원천이 실패를 알렸다.
+    #[error("{}이(가) 실패를 알렸다", system.as_str())]
+    SourceError {
+        system: Source,
+        source_message: Option<String>,
+    },
+    /// 원천 응답이 예상한 형식이 아니다.
+    #[error("{} 응답 형식이 예상과 다르다({reason:?})", system.as_str())]
+    SourceFormat {
+        system: Source,
+        http_status: Option<u16>,
+        content_type: Option<String>,
+        reason: FormatReason,
+    },
+    #[error("{}에 연결하지 못했다({reason})", system.as_str())]
+    Network {
+        system: Source,
+        reason: TransportError,
+    },
+}
+
+/// `not_found`의 대상. 출력 계약 `details.target`과 찾은 값.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum NotFoundTarget {
+    #[error("문서 {id}")]
+    Document { id: String },
+    #[error("법령 {law_id}")]
+    Law { law_id: String },
+    #[error("법령 {law_id}의 조문 {article}")]
+    Article { law_id: String, article: String },
+    #[error("법령 {law_id}의 {as_of} 기준 시행본")]
+    Version { law_id: String, as_of: String },
+}
+
+/// `source_format.reason`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormatReason {
+    /// 2xx가 아닌 HTTP 상태.
+    HttpStatus,
+    NotJson,
+    UnexpectedStructure,
 }
 
 impl Error {
@@ -17,6 +77,12 @@ impl Error {
     pub fn code(&self) -> &'static str {
         match self {
             Error::ConfigMissing { .. } | Error::ConfigUnreadable { .. } => "config_missing",
+            Error::InvalidArgument { .. } => "invalid_argument",
+            Error::NotFound { .. } => "not_found",
+            Error::SourceAuth { .. } => "source_auth",
+            Error::SourceError { .. } => "source_error",
+            Error::SourceFormat { .. } => "source_format",
+            Error::Network { .. } => "network",
         }
     }
 }
