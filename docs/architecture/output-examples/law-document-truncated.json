@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "kind": "law_document",
+  "source": "law.go.kr",
+  "request": {
+    "law_id": "001561",
+    "as_of": null,
+    "max_chars": 300,
+    "offset": 0
+  },
+  "retrieved_at": "2026-11-17T13:24:00Z",
+  "law": {
+    "law_id": "001561",
+    "law_serial_no": "276123",
+    "law_key": "0015612025100121065",
+    "name": "상속세 및 증여세법",
+    "short_name": null,
+    "law_kind": "법률",
+    "promulgation_date": { "value": "2025-10-01", "raw": "20251001" },
+    "promulgation_no": "21065",
+    "effective_date": { "value": "2026-01-02", "raw": "20260102" },
+    "revision_type": "타법개정",
+    "status": null,
+    "ministry": { "code": "1053000", "name": "재정경제부" }
+  },
+  "full_text": {
+    "status": "provided",
+    "format": "text",
+    "text": "제1장 총칙 <개정 2010.1.1>\n제1조(목적) 이 법은 상속세 및 증여세의 과세(課稅) 요건과 절차를 규정함으로써 상속세 및 증여세의 공정한 과세, 납세의무의 적정한 이행 확보 및 재정수입의 원활한 조달에 이바지함을 목적으로 한다.\n제2조(정의) 이 법에서 사용하는 용어의 뜻은 다음과 같다. <개정 2020.12.22>\n1. \"상속\"이란 「민법」 제5편에 따른 상속을 말하며, 다음 각 목의 것을 포함한다.\n가. 유증(遺贈)\n나. 「민법」 제562조에 따른 증여자의 사망으로 인하여 효력이 생길 증여(상속개시일 전 10년 이내에 ",
+    "offset": 0,
+    "returned_chars": 300,
+    "total_chars": 180000,
+    "truncated": true,
+    "next_offset": 300
+  },
+  "attribution": "법제처 국가법령정보센터"
+}

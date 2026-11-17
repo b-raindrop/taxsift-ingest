@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "kind": "error",
+  "error": {
+    "code": "config_missing",
+    "exit_code": 3,
+    "retryable": false,
+    "message": "국가법령정보 인증키(OC)를 찾지 못했다.",
+    "hint": "환경 변수 TAXSIFT_INGEST_LAW_OC, LAW_OC, 설정 파일 ~/.config/taxsift-ingest/config.json의 law.oc 순서로 읽는다. 키를 발급받고 이 PC의 IP를 open.law.go.kr에 등록한 뒤 이 중 하나에 넣는다.",
+    "suggested_commands": [],
+    "details": {
+      "sources_checked": [
+        "env:TAXSIFT_INGEST_LAW_OC",
+        "env:LAW_OC",
+        "file:~/.config/taxsift-ingest/config.json#law.oc"
+      ]
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0",
+  "kind": "law_search_result",
+  "source": "law.go.kr",
+  "request": {
+    "query": "상속세 및 증여세법",
+    "page": 1,
+    "limit": 10
+  },
+  "retrieved_at": "2026-11-17T13:24:47Z",
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "returned": 3,
+    "total": 3,
+    "next_page": null
+  },
+  "items": [
+    {
+      "law_id": "001561",
+      "law_serial_no": "276123",
+      "law_key": null,
+      "name": "상속세 및 증여세법",
+      "short_name": null,
+      "law_kind": "법률",
+      "promulgation_date": { "value": "2025-10-01", "raw": "20251001" },
+      "promulgation_no": "21065",
+      "effective_date": { "value": "2026-01-02", "raw": "20260102" },
+      "revision_type": "타법개정",
+      "status": "현행",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    },
+    {
+      "law_id": "003814",
+      "law_serial_no": "290845",
+      "law_key": null,
+      "name": "상속세 및 증여세법 시행령",
+      "short_name": null,
+      "law_kind": "대통령령",
+      "promulgation_date": { "value": "2026-10-01", "raw": "20261001" },
+      "promulgation_no": "36741",
+      "effective_date": { "value": "2026-10-01", "raw": "20261001" },
+      "revision_type": "일부개정",
+      "status": "현행",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    },
+    {
+      "law_id": "007388",
+      "law_serial_no": "284609",
+      "law_key": null,
+      "name": "상속세 및 증여세법 시행규칙",
+      "short_name": null,
+      "law_kind": "재정경제부령",
+      "promulgation_date": { "value": "2026-03-20", "raw": "20260320" },
+      "promulgation_no": "00015",
+      "effective_date": { "value": "2026-03-20", "raw": "20260320" },
+      "revision_type": "일부개정",
+      "status": "현행",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    }
+  ],
+  "attribution": "법제처 국가법령정보센터"
+}

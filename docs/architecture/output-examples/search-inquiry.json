@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0",
+  "kind": "search_result",
+  "source": "taxlaw.nts.go.kr",
+  "request": {
+    "group": "ruling",
+    "type": "inquiry",
+    "query": "상속주택",
+    "page": 1,
+    "limit": 2,
+    "sort": "produced-desc",
+    "from": null,
+    "to": null
+  },
+  "retrieved_at": "2026-11-17T12:40:00Z",
+  "pagination": {
+    "page": 1,
+    "limit": 2,
+    "returned": 2,
+    "total": 6636,
+    "next_page": 2
+  },
+  "items": [
+    {
+      "id": "200000000000024072",
+      "document_number": "서면-2025-법규재산-4289",
+      "group": "ruling",
+      "type": "inquiry",
+      "type_code": "02",
+      "type_name": "질의회신",
+      "title": "동일세대원이 주택과 부수토지를 각각 소유한 경우 부수토지의 장특공제 표2 적용시 거주기간 산정방법",
+      "summary": "동일세대원이 주택의 건물부분과 부수토지 부분을 각각 소유한 경우로서 「소득세법」 제95조제2항 단서에 해당하여 [표2]의 공제를 적용하는 경우 거주기간별 공제율은 동일세대원으로서 주택의 건물부분 소유자와 함께 거주한 기간으로 산정하는 것임",
+      "tax_category": { "code": "307", "name": "양도소득세" },
+      "produced_date": { "value": "2026-10-29", "raw": "20261029000000" },
+      "url": "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=200000000000024072",
+      "full_text_status": "not_fetched"
+    },
+    {
+      "id": "200000000000023677",
+      "document_number": "서면-2025-부동산-3612",
+      "group": "ruling",
+      "type": "inquiry",
+      "type_code": "02",
+      "type_name": "질의회신",
+      "title": "종전주택 취득 후 1년 내 신규주택 취득 시 일시적 2주택 적용 여부",
+      "summary": "종전주택 취득 후 1년 내 신규주택 취득 시 일시적 2주택 적용 안됨",
+      "tax_category": { "code": "307", "name": "양도소득세" },
+      "produced_date": { "value": "2026-09-30", "raw": "20260930000000" },
+      "url": "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=200000000000023677",
+      "full_text_status": "not_fetched"
+    }
+  ]
+}

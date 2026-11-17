@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "kind": "law_article",
+  "source": "law.go.kr",
+  "request": {
+    "law_id": "001561",
+    "article": "제1조",
+    "as_of": null
+  },
+  "retrieved_at": "2026-11-17T13:24:00Z",
+  "law": {
+    "law_id": "001561",
+    "law_serial_no": "276123",
+    "law_key": "0015612025100121065",
+    "name": "상속세 및 증여세법",
+    "short_name": null,
+    "law_kind": "법률",
+    "promulgation_date": { "value": "2025-10-01", "raw": "20251001" },
+    "promulgation_no": "21065",
+    "effective_date": { "value": "2026-01-02", "raw": "20260102" },
+    "revision_type": "타법개정",
+    "status": null,
+    "ministry": { "code": "1053000", "name": "재정경제부" }
+  },
+  "article": {
+    "number": 1,
+    "branch": null,
+    "label": "제1조",
+    "jo": "000100",
+    "title": "목적",
+    "effective_date": { "value": "2026-01-02", "raw": "20260102" },
+    "text": "제1조(목적) 이 법은 상속세 및 증여세의 과세(課稅) 요건과 절차를 규정함으로써 상속세 및 증여세의 공정한 과세, 납세의무의 적정한 이행 확보 및 재정수입의 원활한 조달에 이바지함을 목적으로 한다."
+  },
+  "attribution": "법제처 국가법령정보센터"
+}
