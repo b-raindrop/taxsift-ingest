@@ -200,3 +200,17 @@ fn response_debug_omits_body_content() {
     assert!(!debug.contains("115, 101, 99, 114, 101, 116"), "{debug}");
     assert!(debug.contains("200"), "{debug}");
 }
+
+#[test]
+fn response_is_json_judges_media_type_without_parameters() {
+    let is_json = |ct: Option<&str>| support::response(200, ct, "{}").is_json();
+
+    assert!(is_json(Some("application/json")));
+    assert!(is_json(Some("application/json;charset=UTF-8")));
+    assert!(is_json(Some("Application/JSON; charset=utf-8")));
+    assert!(is_json(Some("application/problem+json")));
+    assert!(is_json(None), "Content-Type이 없으면 본문으로 판정한다");
+    assert!(!is_json(Some("text/html; profile=json")));
+    assert!(!is_json(Some("text/html;charset=UTF-8")));
+    assert!(!is_json(Some("application/jsonp")));
+}

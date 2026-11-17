@@ -397,6 +397,53 @@ fn search_item_without_summary_and_tax_category_gives_nulls() {
 }
 
 #[test]
+fn search_item_without_type_name_returns_unexpected_structure() {
+    let mut value: Value = serde_json::from_str(&sample_json("search-inquiry-page1")).unwrap();
+    value["data"]["ASIPDI002PR01"]["body"][0]["dcm"]
+        .as_object_mut()
+        .unwrap()
+        .remove("LBL1_TTL");
+    let error = search_with(&value.to_string(), &request("상속주택")).unwrap_err();
+    assert!(matches!(
+        error,
+        Error::SourceFormat {
+            reason: FormatReason::UnexpectedStructure,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn search_item_text_fields_are_trimmed_and_blank_summary_is_null() {
+    let mut value: Value = serde_json::from_str(&sample_json("search-inquiry-page1")).unwrap();
+    let dcm = &mut value["data"]["ASIPDI002PR01"]["body"][0]["dcm"];
+    dcm["NTST_DCM_DSCM_CNTN"] = json!(" 서면-2025-법규재산-4289 ");
+    dcm["TTL"] = json!("  제목<!HS>주택<!HE>  ");
+    dcm["GIST_CNTN"] = json!("   ");
+    dcm["LBL1_TTL"] = json!(" 질의회신 ");
+    let item = search_with(&value.to_string(), &request("상속주택"))
+        .unwrap()
+        .items
+        .remove(0);
+    assert_eq!(item.document_number, "서면-2025-법규재산-4289");
+    assert_eq!(item.title, "제목주택");
+    assert_eq!(item.summary, None);
+    assert_eq!(item.type_name, "질의회신");
+}
+
+#[test]
+fn search_envelope_without_status_returns_unexpected_structure() {
+    let error = search_with("{}", &request("상속주택")).unwrap_err();
+    assert!(matches!(
+        error,
+        Error::SourceFormat {
+            reason: FormatReason::UnexpectedStructure,
+            ..
+        }
+    ));
+}
+
+#[test]
 fn search_transport_timeout_returns_network_error() {
     let transport = FakeTransport::new(vec![Err(TransportError::Timeout)]);
     let error = NtsClient::new(transport, BASE_URL)

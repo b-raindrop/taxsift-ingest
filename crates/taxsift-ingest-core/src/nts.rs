@@ -221,25 +221,25 @@ pub(crate) fn check_envelope(response: &Response, action_id: &str) -> Result<Val
     if !(200..300).contains(&response.status) {
         return Err(format_error(response, FormatReason::HttpStatus));
     }
-    let json_type = response
-        .content_type
-        .as_deref()
-        .is_none_or(|ct| ct.to_ascii_lowercase().contains("json"));
-    let mut envelope: Value = if json_type {
-        serde_json::from_slice(&response.body).ok()
-    } else {
-        None
-    }
-    .ok_or_else(|| format_error(response, FormatReason::NotJson))?;
-    if envelope.get("status").and_then(Value::as_str) != Some("SUCCESS") {
-        let message = envelope
-            .get("message")
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        return Err(Error::SourceError {
-            system: Source::Nts,
-            source_message: message,
-        });
+    let mut envelope: Value = response
+        .is_json()
+        .then(|| serde_json::from_slice(&response.body).ok())
+        .flatten()
+        .ok_or_else(|| format_error(response, FormatReason::NotJson))?;
+    match envelope.get("status").and_then(Value::as_str) {
+        Some("SUCCESS") => {}
+        // status가 없으면 원천이 실패를 알린 것이 아니라 응답 구조가 바뀐 것이다.
+        None => return Err(format_error(response, FormatReason::UnexpectedStructure)),
+        Some(_) => {
+            let message = envelope
+                .get("message")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            return Err(Error::SourceError {
+                system: Source::Nts,
+                source_message: message,
+            });
+        }
     }
     envelope
         .get_mut("data")
@@ -248,9 +248,12 @@ pub(crate) fn check_envelope(response: &Response, action_id: &str) -> Result<Val
         .ok_or_else(|| format_error(response, FormatReason::UnexpectedStructure))
 }
 
-/// 강조 표시(`<!HS>`, `<!HE>`)를 지운다.
+/// 강조 표시(`<!HS>`, `<!HE>`)와 앞뒤 공백을 지운다(output-contract.md 2절).
 pub(crate) fn strip_highlight(text: &str) -> String {
-    text.replace("<!HS>", "").replace("<!HE>", "")
+    text.replace("<!HS>", "")
+        .replace("<!HE>", "")
+        .trim()
+        .to_string()
 }
 
 struct Validated {
@@ -374,27 +377,31 @@ fn parse_search(data: &Value, request: &SearchRequest) -> Option<SearchResult> {
 }
 
 fn parse_item(dcm: &Value, request: &SearchRequest) -> Option<SearchItem> {
+    // 필수 문자열은 강조 표시와 앞뒤 공백을 지운 뒤에도 비어 있으면 안 된다.
+    let required = |key: &str| {
+        str_field(dcm, key)
+            .map(strip_highlight)
+            .filter(|s| !s.is_empty())
+    };
+    let optional = required;
     let id = str_field(dcm, "DOC_ID")?;
-    let number = str_field(dcm, "NTST_DCM_DSCM_CNTN")?;
-    let title = str_field(dcm, "TTL")?;
     let code = str_field(dcm, "NTST_DCM_CL_CD")?;
     let produced = str_field(dcm, "DCM_RGT_DTM")?;
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) || code != request.nts_type.code() {
         return None;
     }
-    let non_empty = |key: &str| str_field(dcm, key).filter(|s| !s.is_empty());
     Some(SearchItem {
         id: id.to_string(),
-        document_number: strip_highlight(number),
+        document_number: required("NTST_DCM_DSCM_CNTN")?,
         group: request.group,
         nts_type: request.nts_type,
         type_code: code.to_string(),
-        type_name: str_field(dcm, "LBL1_TTL").unwrap_or_default().to_string(),
-        title: strip_highlight(title),
-        summary: non_empty("GIST_CNTN").map(strip_highlight),
-        tax_category: non_empty("NTST_TLAW_CL_CD").map(|code| CodeName {
-            code: code.to_string(),
-            name: non_empty("NTST_TLAW_CL_NM").map(str::to_string),
+        type_name: required("LBL1_TTL")?,
+        title: required("TTL")?,
+        summary: optional("GIST_CNTN"),
+        tax_category: optional("NTST_TLAW_CL_CD").map(|code| CodeName {
+            code,
+            name: optional("NTST_TLAW_CL_NM"),
         }),
         produced_date: DateValue::from_source(produced),
         url: format!("{DOCUMENT_URL}{id}"),
