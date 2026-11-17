@@ -47,6 +47,17 @@ fn unparseable_datetime_keeps_raw_and_has_no_value() {
 }
 
 #[test]
+fn non_ascii_source_values_do_not_panic_and_keep_raw() {
+    // "20261029한글"은 14바이트다. 바이트 길이만 보고 자르면 한글 중간에서 끊긴다.
+    let raw = "20261029한글";
+    assert_eq!(raw.len(), 14);
+
+    assert_eq!(LocalDateTime::from_source(raw).value, None);
+    assert_eq!(DateValue::from_source(raw).value, None);
+    assert_eq!(LocalDateTime::from_source(raw).raw, raw);
+}
+
+#[test]
 fn full_text_shorter_than_limit_is_returned_whole() {
     let text = FullText::slice(Some("가나다"), 0, 10).unwrap();
 

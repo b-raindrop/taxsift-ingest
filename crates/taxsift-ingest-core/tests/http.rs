@@ -2,13 +2,14 @@
 
 mod support;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use support::{MockServer, silent_server};
+use support::{MockServer, plaintext_server_for_https, silent_server};
 use taxsift_ingest_core::http::{Request, Transport, TransportError, UreqTransport};
 
+/// 개발자 PC의 프록시 환경 변수에 영향받지 않도록 프록시를 끈 전송을 쓴다(T-03).
 fn transport() -> UreqTransport {
-    UreqTransport::new(Duration::from_secs(5), Duration::ZERO)
+    UreqTransport::without_proxy(Duration::from_secs(5), Duration::ZERO)
 }
 
 #[test]
@@ -98,7 +99,7 @@ fn non_success_status_is_returned_as_response_with_body_and_content_type() {
 #[test]
 fn unresponsive_server_fails_with_timeout() {
     let (url, _listener) = silent_server();
-    let transport = UreqTransport::new(Duration::from_millis(300), Duration::ZERO);
+    let transport = UreqTransport::without_proxy(Duration::from_millis(300), Duration::ZERO);
 
     let err = transport.send(&Request::get(url)).unwrap_err();
 
@@ -120,17 +121,57 @@ fn consecutive_requests_wait_at_least_min_interval() {
     let first = MockServer::start(200, "application/json", "{}");
     let second = MockServer::start(200, "application/json", "{}");
     let interval = Duration::from_millis(400);
-    let transport = UreqTransport::new(Duration::from_secs(5), interval);
+    let transport = UreqTransport::without_proxy(Duration::from_secs(5), interval);
 
     transport.send(&Request::get(&first.url)).unwrap();
-    let after_first = Instant::now();
     transport.send(&Request::get(&second.url)).unwrap();
-    first.received();
-    second.received();
+    let first = first.received();
+    let second = second.received();
 
-    assert!(
-        after_first.elapsed() >= interval - Duration::from_millis(50),
-        "{:?}",
-        after_first.elapsed()
+    // 클라이언트는 첫 응답을 다 받은 뒤부터 간격을 센다. 그 시점은 서버가 응답을 쓴 시각보다 늦다.
+    let gap = second.received_at.duration_since(first.responded_at);
+    assert!(gap >= interval, "{gap:?}");
+}
+
+#[test]
+fn redirect_on_get_is_returned_not_followed() {
+    let server = MockServer::start_with_headers(
+        302,
+        &[("Location", "http://127.0.0.1:9/elsewhere")],
+        "text/html",
+        "moved",
     );
+
+    let response = transport().send(&Request::get(&server.url)).unwrap();
+    server.received();
+
+    assert_eq!(response.status, 302);
+    assert_eq!(String::from_utf8(response.body).unwrap(), "moved");
+}
+
+#[test]
+fn redirect_on_post_form_is_returned_not_followed() {
+    let server = MockServer::start_with_headers(
+        307,
+        &[("Location", "http://127.0.0.1:9/elsewhere")],
+        "text/html",
+        "moved",
+    );
+
+    let response = transport()
+        .send(&Request::post_form(&server.url).form("a", "b"))
+        .unwrap();
+    server.received();
+
+    assert_eq!(response.status, 307);
+}
+
+#[test]
+fn tls_handshake_failure_is_reported_as_tls() {
+    let (url, server) = plaintext_server_for_https();
+
+    let err = transport().send(&Request::get(url)).unwrap_err();
+    server.join().unwrap();
+
+    assert_eq!(err, TransportError::Tls);
 }

@@ -8,6 +8,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::thread::JoinHandle;
+use std::time::Instant;
 
 use serde_json::{Value, json};
 use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
@@ -59,6 +60,10 @@ pub struct RecordedRequest {
     /// 헤더 이름은 소문자다.
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+    /// 요청 첫 줄을 읽은 시각.
+    pub received_at: Instant,
+    /// 응답을 다 쓴 시각.
+    pub responded_at: Instant,
 }
 
 impl RecordedRequest {
@@ -78,16 +83,32 @@ pub struct MockServer {
 
 impl MockServer {
     pub fn start(status: u16, content_type: &str, body: &str) -> Self {
+        Self::start_with_headers(status, &[], content_type, body)
+    }
+
+    /// `extra_headers`(예: `Location`)를 더해 응답한다.
+    pub fn start_with_headers(
+        status: u16,
+        extra_headers: &[(&str, &str)],
+        content_type: &str,
+        body: &str,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
+        let extra: String = extra_headers
+            .iter()
+            .map(|(k, v)| format!("{k}: {v}\r\n"))
+            .collect();
         let reply = format!(
-            "HTTP/1.1 {status} X\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            "HTTP/1.1 {status} X\r\n{extra}Content-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         );
         let handle = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            let recorded = read_request(&mut stream);
+            let mut recorded = read_request(&mut stream);
             stream.write_all(reply.as_bytes()).unwrap();
+            stream.flush().unwrap();
+            recorded.responded_at = Instant::now();
             recorded
         });
         Self { url, handle }
@@ -103,6 +124,7 @@ fn read_request(stream: &mut std::net::TcpStream) -> RecordedRequest {
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
     reader.read_line(&mut line).unwrap();
+    let received_at = Instant::now();
     let mut parts = line.split_whitespace();
     let method = parts.next().unwrap().to_string();
     let target = parts.next().unwrap().to_string();
@@ -129,7 +151,20 @@ fn read_request(stream: &mut std::net::TcpStream) -> RecordedRequest {
         target,
         headers,
         body,
+        received_at,
+        responded_at: received_at,
     }
+}
+
+/// TLS를 말하지 않고 바로 평문 HTTP 응답을 보내는 서버. `https://` 주소를 돌려준다.
+pub fn plaintext_server_for_https() -> (String, JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("https://{}", listener.local_addr().unwrap());
+    let handle = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+    });
+    (url, handle)
 }
 
 /// 연결을 받기만 하고 응답하지 않는 주소. timeout 테스트용. 반환값을 들고 있는 동안 열려 있다.

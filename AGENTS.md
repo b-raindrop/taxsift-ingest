@@ -31,7 +31,7 @@
 - `apps/taxsift-ingest-cli`: 실행 파일 `taxsift-ingest`. CLI → Core 단방향 의존(Core 기능을 처음 쓰는 #8에서 의존성을 추가한다).
 - `docs/`: 조사·명세 문서(#1~#4)
 - 의존성(새로 추가하거나 주 버전을 올리면 PR 본문에 이유를 쓴다, D-05):
-  - Core: `serde`(derive), `serde_json`(설정 파일·원천 JSON), `thiserror`(오류 타입), `ureq` 3(HTTP). 테스트: `tempfile`, `jsonschema`(모델을 출력 계약 `$defs`로 검증).
+  - Core: `serde`(derive), `serde_json`(설정 파일·원천 JSON), `thiserror`(오류 타입), `ureq` 3(HTTP), `rustls`(기능 없이, ureq가 감싼 TLS 오류를 구분하는 데만 씀). 테스트: `tempfile`, `jsonschema`(모델을 출력 계약 `$defs`로 검증).
   - CLI: `clap`(derive). 테스트: `assert_cmd`(실행 파일 실행), `jsonschema`(출력 계약 검증, draft 2020-12), `serde_json`.
   - `ureq`는 동기식이고 TLS는 rustls(기본 기능)를 써서 OpenSSL 같은 시스템 라이브러리가 필요 없다. 요청을 순서대로 간격을 두고 보내므로 비동기 런타임(tokio)을 쓰지 않는다.
 
@@ -82,7 +82,8 @@
 
 - 크기별 실행 명령과 실행 시점: 지금 있는 테스트는 모두 medium이다. 파일(설정 파일, 원천 표본, 출력 계약 스키마)을 읽거나, localhost 모의 HTTP 서버(`core/tests/http.rs`)나 실행 파일 자식 프로세스(`cli/tests/cli_basics.rs`)를 쓴다. 모두 한 머신 안에서 돌고 외부 네트워크를 쓰지 않으며 몇 초 안에 끝나므로 `cargo test --workspace`로 PR마다 실행한다. 실제 원천에 요청하는 large 테스트를 만들면 기본 실행에서 빼고(`#[ignore]`) 실행 명령과 시점을 여기에 적는다.
 - 테스트 위치와 이름 규칙: 패키지마다 `tests/`(공개 인터페이스 기준 통합 테스트)에 둔다. 가상 workspace 루트에는 테스트를 두지 않는다. 파일은 대상 모듈·기능 이름(`config.rs`, `http.rs`, `cli_basics.rs`), 함수는 조건과 기대 결과를 쓴 snake_case(`empty_env_var_is_treated_as_unset`)다.
-- core 테스트 도구: `core/tests/support/mod.rs`(각 테스트 파일에서 `mod support;`). 가짜 전송 `FakeTransport`, localhost 모의 서버 `MockServer`, 원천 표본 읽기 `sample()`, 모델을 출력 계약 `$defs`로 검증하는 `assert_matches_schema_def()`가 있다.
+- core 테스트 도구: `core/tests/support/mod.rs`(각 테스트 파일에서 `mod support;`). 가짜 전송 `FakeTransport`, localhost 모의 서버 `MockServer`(받은 시각·응답한 시각 기록), 원천 표본 읽기 `sample()`, 모델을 출력 계약 `$defs`로 검증하는 `assert_matches_schema_def()`가 있다. localhost 테스트는 `UreqTransport::without_proxy`를 써서 개발자 PC의 프록시 설정에 영향받지 않게 한다.
+- 환경 변수를 바꿔야 하는 테스트는 테스트 하나만 든 별도 파일(예: `core/tests/http_proxy.rs`)에 둔다. 환경 변수는 프로세스 전체에 걸리므로 다른 테스트와 같은 실행 파일에 두지 않는다.
 - 원천 응답 fixture: `docs/architecture/source-samples/`, `law-samples/`의 표본(OC·입력자 식별값을 이미 가림)을 `sample()`로 그대로 쓴다. 표본에 없는 응답이 필요하면 사용하는 패키지의 `tests/fixtures/`에 두고, `OC` 값과 입력자 식별값을 가린다.
 - snapshot·golden file 위치와 갱신 명령: 없음. 출력 계약 예시(`docs/architecture/output-examples/`)는 손으로 고치고 스키마 테스트로 검증한다.
 - flaky 테스트 격리 방법: `#[ignore = "flaky: <이슈 링크>"]`로 기본 실행에서 빼고 이슈를 만든다(T-07).

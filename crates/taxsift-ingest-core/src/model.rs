@@ -54,9 +54,9 @@ impl LocalDateTime {
     /// `YYYYMMDDhhmmss` 원천 값을 읽는다.
     pub fn from_source(raw: &str) -> Self {
         let value = (raw.len() == 14)
-            .then(|| iso_date(raw).zip(iso_time(&raw[8..])))
+            .then(|| iso_date(raw))
             .flatten()
-            .map(|(date, time)| format!("{date}T{time}"));
+            .and_then(|date| iso_time(&raw[8..]).map(|time| format!("{date}T{time}")));
         Self {
             value,
             raw: raw.to_string(),

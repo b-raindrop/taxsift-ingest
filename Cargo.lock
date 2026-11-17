@@ -1671,6 +1671,7 @@ name = "taxsift-ingest-core"
 version = "0.1.0"
 dependencies = [
  "jsonschema",
+ "rustls",
  "serde",
  "serde_json",
  "tempfile",

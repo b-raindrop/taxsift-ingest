@@ -96,11 +96,24 @@ pub struct UreqTransport {
 }
 
 impl UreqTransport {
+    /// 프록시는 `HTTP_PROXY` 같은 환경 변수를 따른다.
     pub fn new(timeout: Duration, min_interval: Duration) -> Self {
+        Self::build(timeout, min_interval, ureq::Proxy::try_from_env())
+    }
+
+    /// 프록시 환경 변수를 무시하는 전송. localhost 테스트용이다.
+    pub fn without_proxy(timeout: Duration, min_interval: Duration) -> Self {
+        Self::build(timeout, min_interval, None)
+    }
+
+    fn build(timeout: Duration, min_interval: Duration, proxy: Option<ureq::Proxy>) -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(timeout))
             .user_agent(USER_AGENT)
             .http_status_as_error(false)
+            // 3xx도 원천 모듈이 판정한다. 따라가면 추가 요청이 간격 규칙을 벗어난다.
+            .max_redirects(0)
+            .proxy(proxy)
             .build()
             .into();
         Self {
@@ -182,6 +195,10 @@ fn transport_error(error: ureq::Error) -> TransportError {
             TransportError::Timeout
         }
         ureq::Error::Tls(_) | ureq::Error::Rustls(_) | ureq::Error::TlsRequired => {
+            TransportError::Tls
+        }
+        // rustls connector는 핸드셰이크 실패(인증서 검증 실패 포함)를 io::Error로 감싸 돌려준다.
+        ureq::Error::Io(e) if e.get_ref().is_some_and(|inner| inner.is::<rustls::Error>()) => {
             TransportError::Tls
         }
         _ => TransportError::Connect,
