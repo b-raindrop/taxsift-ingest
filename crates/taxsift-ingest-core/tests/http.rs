@@ -128,8 +128,9 @@ fn consecutive_requests_wait_at_least_min_interval() {
     let first = first.received();
     let second = second.received();
 
-    // 클라이언트는 첫 응답을 다 받은 뒤부터 간격을 센다. 그 시점은 서버가 응답을 쓴 시각보다 늦다.
-    let gap = second.received_at.duration_since(first.responded_at);
+    // 클라이언트는 첫 응답을 다 받은 뒤부터 간격을 센다. 서버가 응답을 쓰기 시작한 시각은 그보다 앞서므로
+    // 이 차이가 간격 이상이면 클라이언트가 간격을 지킨 것이다.
+    let gap = second.received_at.duration_since(first.response_started_at);
     assert!(gap >= interval, "{gap:?}");
 }
 

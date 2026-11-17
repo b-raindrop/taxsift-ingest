@@ -62,8 +62,8 @@ pub struct RecordedRequest {
     pub body: Vec<u8>,
     /// 요청 첫 줄을 읽은 시각.
     pub received_at: Instant,
-    /// 응답을 다 쓴 시각.
-    pub responded_at: Instant,
+    /// 응답을 쓰기 시작하기 직전의 시각. 클라이언트가 응답을 다 받은 시각보다 항상 앞선다.
+    pub response_started_at: Instant,
 }
 
 impl RecordedRequest {
@@ -106,9 +106,9 @@ impl MockServer {
         let handle = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut recorded = read_request(&mut stream);
+            recorded.response_started_at = Instant::now();
             stream.write_all(reply.as_bytes()).unwrap();
             stream.flush().unwrap();
-            recorded.responded_at = Instant::now();
             recorded
         });
         Self { url, handle }
@@ -152,7 +152,7 @@ fn read_request(stream: &mut std::net::TcpStream) -> RecordedRequest {
         headers,
         body,
         received_at,
-        responded_at: received_at,
+        response_started_at: received_at,
     }
 }
 
