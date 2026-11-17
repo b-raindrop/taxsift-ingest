@@ -2,7 +2,7 @@
 
 국세 관련 자료를 검색하고 원문을 조회하는 Rust CLI입니다. 실행 파일 이름은 `taxsift-ingest`입니다.
 
-- 법령(법률·시행령·시행규칙, 조문): 국가법령정보 Open API. 인증키(`LAW_OC`)가 필요합니다.
+- 법령(법률·시행령·시행규칙, 조문): 국가법령정보 Open API. 인증키(OC)가 필요합니다. 환경 변수 `TAXSIFT_INGEST_LAW_OC`나 `LAW_OC`, 또는 `~/.config/taxsift-ingest/config.json`의 `law.oc`에 넣습니다.
 - 예규·질의회신·심판례·판례: 국세법령정보시스템(taxlaw.nts.go.kr). 인증키가 필요 없습니다.
 
 아직 개발 중이며 설치와 사용 방법은 구현 후에 추가합니다.
