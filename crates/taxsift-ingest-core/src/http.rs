@@ -14,13 +14,43 @@ pub enum Method {
     PostForm,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// 인증키는 `query`나 `form`의 `OC`로 넣는다. `Debug`는 그 값을 가린다(AGENTS.md: 키를 로그·오류에 남기지 않는다).
+#[derive(Clone, PartialEq, Eq)]
 pub struct Request {
     pub method: Method,
     pub url: String,
     pub query: Vec<(String, String)>,
     pub form: Vec<(String, String)>,
     pub headers: Vec<(String, String)>,
+}
+
+/// 인증키 파라미터 이름. 국가법령정보 API가 쓴다.
+const SECRET_PARAM: &str = "OC";
+
+fn masked(pairs: &[(String, String)]) -> Vec<(&str, &str)> {
+    pairs
+        .iter()
+        .map(|(k, v)| {
+            let value = if k.eq_ignore_ascii_case(SECRET_PARAM) {
+                "***"
+            } else {
+                v.as_str()
+            };
+            (k.as_str(), value)
+        })
+        .collect()
+}
+
+impl std::fmt::Debug for Request {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Request")
+            .field("method", &self.method)
+            .field("url", &self.url)
+            .field("query", &masked(&self.query))
+            .field("form", &masked(&self.form))
+            .field("headers", &self.headers)
+            .finish()
+    }
 }
 
 impl Request {
@@ -58,12 +88,23 @@ impl Request {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// `Debug`는 본문 대신 길이만 출력한다. 본문에 인증키가 되돌아올 수 있다(law-interface.md 3절).
+#[derive(Clone, PartialEq, Eq)]
 pub struct Response {
     pub status: u16,
     /// `Content-Type` 헤더 값. 없으면 `None`.
     pub content_type: Option<String>,
     pub body: Vec<u8>,
+}
+
+impl std::fmt::Debug for Response {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Response")
+            .field("status", &self.status)
+            .field("content_type", &self.content_type)
+            .field("body_len", &self.body.len())
+            .finish()
+    }
 }
 
 /// 전송 실패. 출력 계약 `network.reason`과 대응한다.
@@ -96,17 +137,23 @@ pub struct UreqTransport {
 }
 
 impl UreqTransport {
-    /// 프록시는 `HTTP_PROXY` 같은 환경 변수를 따른다.
+    /// 운영용 전송. HTTPS 주소만 허용하고(인증키를 query로 보내므로 평문 HTTP로 새지 않게 한다),
+    /// 프록시는 `HTTPS_PROXY` 같은 환경 변수를 따른다.
     pub fn new(timeout: Duration, min_interval: Duration) -> Self {
-        Self::build(timeout, min_interval, ureq::Proxy::try_from_env())
+        Self::build(timeout, min_interval, ureq::Proxy::try_from_env(), true)
     }
 
-    /// 프록시 환경 변수를 무시하는 전송. localhost 테스트용이다.
+    /// localhost 모의 서버용 전송. 프록시 환경 변수를 무시하고 평문 HTTP를 허용한다.
     pub fn without_proxy(timeout: Duration, min_interval: Duration) -> Self {
-        Self::build(timeout, min_interval, None)
+        Self::build(timeout, min_interval, None, false)
     }
 
-    fn build(timeout: Duration, min_interval: Duration, proxy: Option<ureq::Proxy>) -> Self {
+    fn build(
+        timeout: Duration,
+        min_interval: Duration,
+        proxy: Option<ureq::Proxy>,
+        https_only: bool,
+    ) -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(timeout))
             .user_agent(USER_AGENT)
@@ -114,6 +161,7 @@ impl UreqTransport {
             // 3xx도 원천 모듈이 판정한다. 따라가면 추가 요청이 간격 규칙을 벗어난다.
             .max_redirects(0)
             .proxy(proxy)
+            .https_only(https_only)
             .build()
             .into();
         Self {

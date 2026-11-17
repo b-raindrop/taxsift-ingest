@@ -176,3 +176,27 @@ fn tls_handshake_failure_is_reported_as_tls() {
 
     assert_eq!(err, TransportError::Tls);
 }
+
+#[test]
+fn request_debug_masks_oc_but_keeps_other_parameters() {
+    let request = Request::get("https://www.law.go.kr/DRF/lawSearch.do")
+        .query("OC", "secret-key")
+        .query("target", "law");
+
+    let debug = format!("{request:?}");
+
+    assert!(!debug.contains("secret-key"), "{debug}");
+    assert!(debug.contains("target"), "{debug}");
+}
+
+#[test]
+fn response_debug_omits_body_content() {
+    let response = support::response(200, Some("application/json"), r#"{"link":"OC=secret-key"}"#);
+
+    let debug = format!("{response:?}");
+
+    // derive된 Debug는 본문을 바이트 숫자 목록으로 출력한다. "secret"의 바이트 나열도 없어야 한다.
+    assert!(!debug.contains("secret-key"), "{debug}");
+    assert!(!debug.contains("115, 101, 99, 114, 101, 116"), "{debug}");
+    assert!(debug.contains("200"), "{debug}");
+}
