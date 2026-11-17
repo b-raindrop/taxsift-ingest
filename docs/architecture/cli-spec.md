@@ -244,7 +244,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `source_format` | 원천 응답이 JSON이 아니거나 구조가 다름 | 재시도, 계속되면 이슈 보고 |
 | `network` | 연결 실패, 시간 초과 | 재시도 |
 
-`invalid_argument`, `config_missing`, 명령·옵션·`--type` 값만 보고 알 수 있는 `unsupported`는 원천에 요청을 보내기 전에 판정한다. 상세 응답의 문서 유형으로 정해지는 `unsupported`와 `type_mismatch`는 응답을 받은 뒤에 판정한다(7절). 입력이나 설정을 바꾸지 않고 같은 명령을 잠시 뒤 다시 실행해 볼 만한 오류는 `source_error`, `source_format`, `network`뿐이다. #4는 이 구분을 출력에서 알 수 있게 한다.
+형식·정적 범위의 `invalid_argument`(옵션 조합, 값의 형식, 고정된 최솟값·최댓값), `config_missing`, 명령·옵션·`--type` 값만 보고 알 수 있는 `unsupported`는 원천에 요청을 보내기 전에 판정한다. 응답을 받아야 알 수 있는 오류는 응답을 받은 뒤에 판정한다. 상세 응답의 문서 유형으로 정해지는 `unsupported`와 `type_mismatch`(7절), 본문 길이를 넘는 `--offset`의 `invalid_argument`(7절)가 여기에 해당한다. 입력이나 설정을 바꾸지 않고 같은 명령을 잠시 뒤 다시 실행해 볼 만한 오류는 `source_error`, `source_format`, `network`뿐이다. #4는 이 구분을 출력에서 알 수 있게 한다.
 
 ## 10. `capabilities`
 
