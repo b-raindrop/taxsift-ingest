@@ -1,0 +1,146 @@
+{
+  "schema_version": "1.0",
+  "kind": "capabilities",
+  "cli_version": "0.1.0",
+  "global_arguments": [
+    { "name": "--format", "kind": "option", "value_type": "enum", "required": false, "default": "json", "min": null, "max": null, "values": ["json", "text"], "status": "supported", "issue": null },
+    { "name": "--help", "kind": "flag", "value_type": "none", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+    { "name": "--version", "kind": "flag", "value_type": "none", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null }
+  ],
+  "commands": [
+    {
+      "name": "ruling search",
+      "status": "supported",
+      "issue": null,
+      "source": "taxlaw.nts.go.kr",
+      "arguments": [
+        { "name": "QUERY", "kind": "positional", "value_type": "string", "required": true, "default": null, "min": 1, "max": 200, "values": null, "status": "supported", "issue": null },
+        { "name": "--type", "kind": "option", "value_type": "enum", "required": true, "default": null, "min": null, "max": null, "values": ["inquiry", "advance-ruling", "standard-advice"], "status": "supported", "issue": null },
+        { "name": "--page", "kind": "option", "value_type": "integer", "required": false, "default": 1, "min": 1, "max": 1000, "values": null, "status": "supported", "issue": null },
+        { "name": "--limit", "kind": "option", "value_type": "integer", "required": false, "default": 10, "min": 1, "max": 50, "values": null, "status": "supported", "issue": null },
+        { "name": "--sort", "kind": "option", "value_type": "enum", "required": false, "default": "produced-desc", "min": null, "max": null, "values": ["produced-desc"], "status": "supported", "issue": null },
+        { "name": "--from", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--to", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--exclude", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 9 },
+        { "name": "--tax", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 9 },
+        { "name": "--date-field", "kind": "option", "value_type": "enum", "required": false, "default": null, "min": null, "max": null, "values": ["produced", "registered"], "status": "planned", "issue": 9 }
+      ],
+      "constraints": ["--from must not be later than --to"]
+    },
+    {
+      "name": "ruling get",
+      "status": "supported",
+      "issue": null,
+      "source": "taxlaw.nts.go.kr",
+      "arguments": [
+        { "name": "--id", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--number", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--max-chars", "kind": "option", "value_type": "integer", "required": false, "default": 20000, "min": 1, "max": 200000, "values": null, "status": "supported", "issue": null },
+        { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null }
+      ],
+      "constraints": ["exactly one of --id or --number"]
+    },
+    {
+      "name": "precedent search",
+      "status": "planned",
+      "issue": 12,
+      "source": "taxlaw.nts.go.kr",
+      "arguments": [
+        { "name": "QUERY", "kind": "positional", "value_type": "string", "required": true, "default": null, "min": 1, "max": 200, "values": null, "status": "planned", "issue": 12 },
+        { "name": "--type", "kind": "option", "value_type": "enum", "required": true, "default": null, "min": null, "max": null, "values": ["review", "tribunal", "court"], "status": "planned", "issue": 12 },
+        { "name": "--page", "kind": "option", "value_type": "integer", "required": false, "default": 1, "min": 1, "max": 1000, "values": null, "status": "planned", "issue": 12 },
+        { "name": "--limit", "kind": "option", "value_type": "integer", "required": false, "default": 10, "min": 1, "max": 50, "values": null, "status": "planned", "issue": 12 },
+        { "name": "--sort", "kind": "option", "value_type": "enum", "required": false, "default": "produced-desc", "min": null, "max": null, "values": ["produced-desc"], "status": "planned", "issue": 12 },
+        { "name": "--from", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 12 },
+        { "name": "--to", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 12 }
+      ],
+      "constraints": ["--from must not be later than --to"]
+    },
+    {
+      "name": "precedent get",
+      "status": "planned",
+      "issue": 12,
+      "source": "taxlaw.nts.go.kr",
+      "arguments": [
+        { "name": "--id", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 12 },
+        { "name": "--number", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 12 },
+        { "name": "--max-chars", "kind": "option", "value_type": "integer", "required": false, "default": 20000, "min": 1, "max": 200000, "values": null, "status": "planned", "issue": 12 },
+        { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "planned", "issue": 12 }
+      ],
+      "constraints": ["exactly one of --id or --number"]
+    },
+    {
+      "name": "law search",
+      "status": "planned",
+      "issue": 19,
+      "source": "law.go.kr",
+      "arguments": [
+        { "name": "QUERY", "kind": "positional", "value_type": "string", "required": true, "default": null, "min": 1, "max": 200, "values": null, "status": "planned", "issue": 19 },
+        { "name": "--page", "kind": "option", "value_type": "integer", "required": false, "default": 1, "min": 1, "max": 1000, "values": null, "status": "planned", "issue": 19 },
+        { "name": "--limit", "kind": "option", "value_type": "integer", "required": false, "default": 10, "min": 1, "max": 100, "values": null, "status": "planned", "issue": 19 }
+      ],
+      "constraints": ["requires LAW_OC"]
+    },
+    {
+      "name": "law get",
+      "status": "planned",
+      "issue": 19,
+      "source": "law.go.kr",
+      "arguments": [
+        { "name": "--law-id", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 19 },
+        { "name": "--as-of", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 19 },
+        { "name": "--max-chars", "kind": "option", "value_type": "integer", "required": false, "default": 20000, "min": 1, "max": 200000, "values": null, "status": "planned", "issue": 19 },
+        { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "planned", "issue": 19 }
+      ],
+      "constraints": ["requires LAW_OC", "--law-id is 6 digits with leading zeros"]
+    },
+    {
+      "name": "law article",
+      "status": "planned",
+      "issue": 19,
+      "source": "law.go.kr",
+      "arguments": [
+        { "name": "--law-id", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 19 },
+        { "name": "--article", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 19 },
+        { "name": "--as-of", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 19 }
+      ],
+      "constraints": ["requires LAW_OC", "--article accepts 18, 18의2, 제18조, 제18조의2"]
+    },
+    {
+      "name": "capabilities",
+      "status": "supported",
+      "issue": null,
+      "source": null,
+      "arguments": [],
+      "constraints": ["json output only"]
+    }
+  ],
+  "types": [
+    { "group": "ruling", "value": "inquiry", "code": "02", "name": "질의회신", "status": "supported", "issue": null },
+    { "group": "ruling", "value": "advance-ruling", "code": "01", "name": "사전답변", "status": "planned", "issue": 11 },
+    { "group": "ruling", "value": "standard-advice", "code": "03", "name": "과세기준자문", "status": "planned", "issue": 11 },
+    { "group": "precedent", "value": "review", "code": "07", "name": "심사청구", "status": "planned", "issue": 12 },
+    { "group": "precedent", "value": "tribunal", "code": "08", "name": "심판청구", "status": "planned", "issue": 12 },
+    { "group": "precedent", "value": "court", "code": "09", "name": "판례", "status": "planned", "issue": 12 }
+  ],
+  "errors": [
+    { "code": "invalid_argument", "exit_code": 2, "retryable": false },
+    { "code": "unsupported", "exit_code": 2, "retryable": false },
+    { "code": "config_missing", "exit_code": 3, "retryable": false },
+    { "code": "not_found", "exit_code": 4, "retryable": false },
+    { "code": "ambiguous", "exit_code": 5, "retryable": false },
+    { "code": "type_mismatch", "exit_code": 5, "retryable": false },
+    { "code": "lookup_incomplete", "exit_code": 5, "retryable": false },
+    { "code": "source_auth", "exit_code": 6, "retryable": false },
+    { "code": "source_error", "exit_code": 7, "retryable": true },
+    { "code": "source_format", "exit_code": 7, "retryable": true },
+    { "code": "network", "exit_code": 8, "retryable": true }
+  ],
+  "config": {
+    "law_oc": {
+      "env": ["TAXSIFT_INGEST_LAW_OC", "LAW_OC"],
+      "file": "~/.config/taxsift-ingest/config.json",
+      "file_key": "law.oc"
+    }
+  }
+}

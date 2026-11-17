@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "kind": "error",
+  "error": {
+    "code": "source_auth",
+    "exit_code": 6,
+    "retryable": false,
+    "message": "국가법령정보 Open API가 사용자 검증에 실패했다.",
+    "hint": "인증키(OC)가 맞는지, 이 PC의 공인 IP가 open.law.go.kr에 등록되어 있는지 확인한다. 원천 응답으로는 두 원인을 구별할 수 없다.",
+    "suggested_commands": [],
+    "details": {
+      "source": "law.go.kr",
+      "source_result": "사용자 정보 검증에 실패하였습니다.",
+      "source_message": "OPEN API 호출 시 사용자 검증을 위하여 정확한 서버장비의 IP주소 및 도메인주소를 등록해 주세요."
+    }
+  }
+}

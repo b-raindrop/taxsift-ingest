@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "kind": "error",
+  "error": {
+    "code": "type_mismatch",
+    "exit_code": 5,
+    "retryable": false,
+    "message": "문서 200000000000023931은 ruling이 아니라 precedent(심판청구) 자료다.",
+    "hint": "precedent 명령으로 조회한다.",
+    "suggested_commands": [
+      "taxsift-ingest precedent get --id 200000000000023931"
+    ],
+    "details": {
+      "expected_group": "ruling",
+      "actual_group": "precedent",
+      "candidates": [
+        {
+          "id": "200000000000023931",
+          "document_number": "조심-2026-서-2119",
+          "group": "precedent",
+          "type": "tribunal",
+          "type_code": "08",
+          "title": "처분청이 쟁점부동산에 대한 소급감정가액을 “시가”로 보아, 부당행위계산부인 및 이익의 증여의제 규정을 적용하여 양도소득세 및 증여세를 각 부과한 처분의 당부"
+        }
+      ]
+    }
+  }
+}
