@@ -107,6 +107,23 @@ impl std::fmt::Debug for Response {
     }
 }
 
+impl Response {
+    /// `Content-Type`의 미디어 타입(매개변수 제외)이 JSON인지. 헤더가 없으면 `true`이고 본문 해석으로 판정한다.
+    pub fn is_json(&self) -> bool {
+        let Some(content_type) = &self.content_type else {
+            return true;
+        };
+        let media = content_type
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        media == "application/json"
+            || (media.starts_with("application/") && media.ends_with("+json"))
+    }
+}
+
 /// 전송 실패. 출력 계약 `network.reason`과 대응한다.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TransportError {
