@@ -1,6 +1,6 @@
 # taxsift-ingest CLI 명세
 
-이 문서는 이슈 #3의 결과다. `taxsift-ingest`의 명령 문법, 옵션의 의미·기본값·최댓값, 입력 검증, MVP 범위를 정한다. 출력 JSON의 필드, 오류 JSON의 형식, 종료 코드 번호는 #4(`output-contract.md`)에서 정한다. 이 문서는 오류의 종류와 발생 조건만 정한다.
+이 문서는 이슈 #3의 결과다. `taxsift-ingest`의 명령 문법, 옵션의 의미·기본값·최댓값, 입력 검증, MVP 범위를 정한다. 출력 JSON의 필드, 오류 JSON의 형식, 종료 코드 번호는 #4의 [출력 계약](output-contract.md)에서 정한다. 이 문서는 오류의 종류와 발생 조건만 정한다.
 
 원천 동작은 [국세법령정보시스템 조사](source-interface.md)(#1)와 [국가법령정보 조사](law-interface.md)(#2)에서 "실측"으로 표시한 항목만 근거로 쓴다.
 

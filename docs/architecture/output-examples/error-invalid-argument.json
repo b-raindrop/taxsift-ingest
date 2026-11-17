@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "kind": "error",
+  "error": {
+    "code": "invalid_argument",
+    "exit_code": 2,
+    "retryable": false,
+    "message": "--limit 값 500이 허용 범위를 벗어났다.",
+    "hint": "--limit은 1 이상 50 이하의 정수다.",
+    "suggested_commands": [
+      "taxsift-ingest ruling search 상속주택 --type inquiry --limit 50"
+    ],
+    "details": {
+      "argument": "--limit",
+      "value": "500",
+      "min": 1,
+      "max": 50
+    }
+  }
+}

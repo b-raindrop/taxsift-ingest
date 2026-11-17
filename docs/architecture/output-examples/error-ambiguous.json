@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "kind": "error",
+  "error": {
+    "code": "ambiguous",
+    "exit_code": 5,
+    "retryable": false,
+    "message": "문서번호 서면-2025-법규재산-4289와 정확히 일치하는 문서가 2건이다.",
+    "hint": "첫 건을 고르지 않았다. 후보의 id로 다시 조회한다.",
+    "suggested_commands": [
+      "taxsift-ingest ruling get --id 200000000000024072",
+      "taxsift-ingest ruling get --id 200000000000099999"
+    ],
+    "details": {
+      "number": "서면-2025-법규재산-4289",
+      "complete": true,
+      "candidates": [
+        {
+          "id": "200000000000024072",
+          "document_number": "서면-2025-법규재산-4289",
+          "group": "ruling",
+          "type": "inquiry",
+          "type_code": "02",
+          "title": "동일세대원이 주택과 부수토지를 각각 소유한 경우 부수토지의 장특공제 표2 적용시 거주기간 산정방법"
+        },
+        {
+          "id": "200000000000099999",
+          "document_number": "서면-2025-법규재산-4289",
+          "group": "ruling",
+          "type": "inquiry",
+          "type_code": "02",
+          "title": "(가상 후보) 같은 문서번호를 가진 다른 문서"
+        }
+      ]
+    }
+  }
+}
