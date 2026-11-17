@@ -1,0 +1,288 @@
+# taxsift-ingest CLI 명세
+
+이 문서는 이슈 #3의 결과다. `taxsift-ingest`의 명령 문법, 옵션의 의미·기본값·최댓값, 입력 검증, MVP 범위를 정한다. 출력 JSON의 필드, 오류 JSON의 형식, 종료 코드 번호는 #4(`output-contract.md`)에서 정한다. 이 문서는 오류의 종류와 발생 조건만 정한다.
+
+원천 동작은 [국세법령정보시스템 조사](source-interface.md)(#1)와 [국가법령정보 조사](law-interface.md)(#2)에서 "실측"으로 표시한 항목만 근거로 쓴다.
+
+## 1. 설계 기준
+
+이 CLI의 주 사용자는 AI 에이전트다. 사람도 쓸 수 있지만, 판단이 갈리면 에이전트가 쓰기 쉬운 쪽을 고른다.
+
+| 기준 | 정한 동작 |
+|---|---|
+| 기계가 읽는 출력 | 기본 출력 형식은 JSON이다. 사람이 읽을 때만 `--format text`를 준다 |
+| 비대화형 | 입력을 기다리지 않는다. stdin을 읽지 않고, 프롬프트·페이저·색상·진행 표시가 없다. 터미널에서 실행하든 파이프로 실행하든 출력이 같다 |
+| 자기 설명 | `taxsift-ingest capabilities`가 명령, 옵션, 허용 값, 기본값·최댓값, 지원 상태를 JSON으로 출력한다. 에이전트는 `--help` 문장을 해석하지 않아도 된다 |
+| 조용한 무시 금지 | 모르는 옵션, 원천이 지원하지 않는 값, 아직 구현하지 않은 옵션은 요청을 보내기 전에 거절한다 |
+| 추측 금지 | 결과가 여럿이면 첫 결과를 고르지 않는다. 후보 목록을 오류로 돌려준다 |
+| 고칠 방법 제시 | 모든 오류에 원인 코드와 고칠 방법을 넣는다. 다시 실행할 명령을 알 수 있으면 명령 문자열을 넣는다 |
+| 이어지는 호출 | 검색 결과의 `id`는 그대로 `get --id`에 넣을 수 있다. 다음 페이지와 본문 이어 읽기에 쓸 값을 출력에 넣는다 |
+| 엄격한 입력 | 옵션은 긴 이름만 쓴다(`-h`, `-V` 제외). 자료 유형은 영문 이름으로, 날짜는 `YYYY-MM-DD`로만 받는다 |
+
+## 2. 이름 규칙
+
+| 항목 | 값 |
+|---|---|
+| 실행 파일 | `taxsift-ingest` (Windows `taxsift-ingest.exe`) |
+| crate | `taxsift-ingest-core`(라이브러리), `taxsift-ingest-cli`(실행 파일) |
+| 환경 변수 접두사 | `TAXSIFT_INGEST_` |
+| HTTP User-Agent | `taxsift-ingest/<버전> (+https://github.com/b-raindrop/taxsift-ingest)`. 브라우저 UA를 흉내 내지 않는다 |
+| 원천 이름(`source`) | `taxlaw.nts.go.kr`, `law.go.kr` |
+
+조사 때 쓴 User-Agent `taxsift-ingest-research/0.1`은 조사 전용이고, 제품에서는 위 값을 쓴다. 두 원천 모두 연구용 UA로 거부되지 않았다(실측).
+
+## 3. 명령 구성
+
+```text
+taxsift-ingest ruling search <QUERY> --type <TYPE> [검색 옵션]
+taxsift-ingest ruling get (--id <ID> | --number <NUMBER>) [본문 옵션]
+taxsift-ingest precedent search <QUERY> --type <TYPE> [검색 옵션]
+taxsift-ingest precedent get (--id <ID> | --number <NUMBER>) [본문 옵션]
+taxsift-ingest law search <QUERY> [--page <N>] [--limit <N>]
+taxsift-ingest law get --law-id <LAW_ID> [--as-of <DATE>] [본문 옵션]
+taxsift-ingest law article --law-id <LAW_ID> --article <ARTICLE> [--as-of <DATE>]
+taxsift-ingest capabilities
+taxsift-ingest --help | -h
+taxsift-ingest --version | -V
+```
+
+명령 그룹은 원천의 자료 묶음을 따른다. 한 그룹은 한 원천만 쓰고, 실패해도 다른 원천으로 대신 조회하지 않는다.
+
+| 그룹 | 자료 | 원천 |
+|---|---|---|
+| `ruling` | 해석례: 사전답변, 질의회신, 과세기준자문 | 국세법령정보시스템, 컬렉션 `question,question_gr` |
+| `precedent` | 결정례·판례: 심사청구, 심판청구, 법원 판례 | 국세법령정보시스템, 컬렉션 `precedent,precedent_gr` |
+| `law` | 법률·시행령·시행규칙, 조문, 시행본 | 국가법령정보 Open API |
+
+`--format <json|text>`는 `capabilities`를 뺀 모든 명령에 쓸 수 있고 기본값은 `json`이다.
+
+### 자료 유형 (`--type`)
+
+| 그룹 | 값 | 원천 코드 | 자료 | 조사 근거 | 지원 상태 |
+|---|---|---|---|---|---|
+| `ruling` | `inquiry` | `02` | 질의회신 | 검색·상세 실측 | MVP |
+| `ruling` | `advance-ruling` | `01` | 사전답변 | 검색·상세 실측 | 예정(#11) |
+| `ruling` | `standard-advice` | `03` | 과세기준자문 | 검색·상세 실측 | 예정(#11) |
+| `precedent` | `review` | `07` | 심사청구 | 검색·상세 실측 | 예정(#12) |
+| `precedent` | `tribunal` | `08` | 심판청구(조세심판원) | 검색·상세 실측 | 예정(#12) |
+| `precedent` | `court` | `09` | 판례(법원) | 검색·상세 실측. 상세 본문은 안내 문장뿐일 수 있다 | 예정(#12) |
+
+조사에서 상세를 확인하지 못한 유형(고시서면질의 `04`, 과세적부 `05`, 이의신청 `06`, 헌재 `10`, 세법해석정비 `31`)은 값으로 두지 않는다. 확인한 뒤 별도 이슈로 추가한다.
+
+`--type`은 `search`에서 반드시 줘야 한다. 기본값을 두면 유형이 늘어난 뒤에도 에이전트가 어떤 유형을 검색했는지 명령만으로 알 수 없기 때문이다. 예정 상태인 값을 주면 `unsupported` 오류로 거절하고, 구현 이슈 번호를 알려 준다.
+
+## 4. MVP 범위
+
+MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `--version`이다. 구현은 #6(검색), #7(상세·문서번호), #8(CLI 연결)에서 한다.
+
+| 명령 | MVP | 구현 이슈 | 원천 요청 | 조사 근거 |
+|---|---|---|---|---|
+| `ruling search --type inquiry` | 지원 | #6, #8 | `ASIPDI002PR01`, `dcmClCdCtl=["001_02"]` | #1 4·5절 |
+| `ruling get --id` | 지원(질의회신만) | #7, #8 | `ASIQTB002PR01` | #1 6절 |
+| `ruling get --number` | 지원(질의회신만) | #7, #8 | 문서번호로 검색한 뒤 상세 조회 | #1 7절 |
+| `capabilities` | 지원 | #8 | 없음(네트워크를 쓰지 않음) | — |
+| `ruling search`·`get`의 사전답변·과세기준자문 | 예정 | #11 | 위와 같음 | #1 4절 |
+| `precedent search`·`get` | 예정 | #12 | 위와 같음, 컬렉션만 다름 | #1 4절 |
+| `law search` | 예정 | #19 | `lawSearch.do?target=law` | #2 5절 |
+| `law get` | 예정 | #19 | `lawService.do?target=eflaw` | #2 6·8절 |
+| `law article` | 예정 | #19 | `lawService.do?target=law&JO=` 또는 `target=eflaw&MST=&efYd=&JO=` | #2 7·8절 |
+
+예정 상태인 명령도 문법은 이 문서대로 받고, 실행하면 `unsupported` 오류로 끝낸다. `capabilities`에도 예정 상태로 나온다. 명령이 아예 없을 때보다 에이전트가 "아직 안 됨"과 "잘못 씀"을 구분하기 쉽다.
+
+## 5. 검색 (`ruling search`, `precedent search`)
+
+| 인자·옵션 | 형식 | 기본값 | 범위·검증 | 원천 매핑 | 상태 |
+|---|---|---|---|---|---|
+| `<QUERY>` | 문자열 | 없음(필수) | 앞뒤 공백을 지운 뒤 1자 이상 200자 이하 | `icldVcbCtl=[QUERY]` | MVP |
+| `--type` | 3절의 값 | 없음(필수) | 그룹에 맞는 값만 | `dcmClCdCtl=["001_<코드>"]` | MVP는 `inquiry` |
+| `--page` | 정수 | `1` | 1 이상 1,000 이하 | `startCount`(1부터 시작하는 페이지 번호) | MVP |
+| `--limit` | 정수 | `10` | 1 이상 50 이하 | `viewCount` | MVP |
+| `--sort` | `produced-desc` | `produced-desc` | 이 값만 허용 | `sortField=DCM_RGT_DTM/DESC` | MVP |
+| `--from`, `--to` | `YYYY-MM-DD` | 없음(제한 없음) | 6절 | `bltnStrtDt`, `bltnEndDt`, `schDtBase=DCM_RGT_DTM` | MVP |
+| `--exclude` | 문자열 | — | — | `exclVcbCtl` | 예정(#9). 원천 동작을 다시 확인하지 않았다 |
+| `--tax` | 세목 이름 | — | — | `ntstTlawClCdList` | 예정(#9). 원천 동작을 다시 확인하지 않았다 |
+| `--date-field` | `produced`, `registered` | — | — | `schDtBase` | 예정(#9). `registered`(`FRS_RGT_DTM`) 범위 동작을 확인하지 않았다 |
+
+- `<QUERY>`는 원천에 문자열 하나로 넘긴다. `|`, 제외어 같은 검색 연산은 해석하지 않는다. 원천의 연산 규칙을 확인하지 않았기 때문이다(#1 5절).
+- `--sort`의 다른 값은 받지 않는다. 원천은 잘못된 정렬 값에도 오류 없이 0건을 돌려주므로(#1 5절), 검증하지 않은 값을 보내면 "결과 없음"과 "요청 오류"를 구별할 수 없다.
+- `--limit`은 이 요청 한 번에 돌려받을 최대 건수이고, 원천 페이지 크기와 같다. 원천 `viewCount`의 최댓값은 조사하지 않았다. #6에서 50이 동작하는지 한 번 확인하고, 안 되면 이 상한을 낮춘다.
+- 페이지는 `--limit`이 같을 때만 이어진다. 출력에는 다음 페이지 번호와 이번에 쓴 `--limit`을 넣는다(필드 이름은 #4). 다음 페이지가 없으면 그 값은 없음으로 표시한다.
+- `--limit`과 `--page`를 여러 번 바꿔 가며 쓰는 일괄 수집 기능은 두지 않는다. 원천의 재이용 조건을 확인하지 못했다(#1 2절).
+- 빈 결과는 오류가 아니다. 성공으로 끝내고 빈 목록을 출력한다.
+- 한 요청에는 한 컬렉션만 쓴다. 컬렉션을 섞으면 컬렉션마다 `viewCount`건이 와서 `--limit`의 의미가 깨진다(#1 5절).
+
+## 6. 날짜
+
+| 규칙 | 동작 |
+|---|---|
+| 형식 | `YYYY-MM-DD`만 받는다. `20250101`, `2025/01/01`, `2025-1-1`은 `invalid_argument`로 거절하고, 고친 형식을 오류에 넣는다 |
+| 유효성 | 달력에 없는 날짜(`2025-02-30`)는 거절한다. 1900-01-01 이전도 거절한다 |
+| 기준 | 검색의 `--from`·`--to`는 생산일자(`DCM_RGT_DTM`)다. 법령의 `--as-of`는 시행일이다 |
+| 양끝 포함 | `--from`과 `--to`는 그날을 포함한다(실측: 시작일과 끝일을 같은 날로 주면 그날 문서가 나온다) |
+| 한쪽만 지정 | `--from`만 주면 그날 이후 전체, `--to`만 주면 그날 이전 전체다. 비운 쪽은 원천에 빈 문자열로 보낸다 |
+| 순서 | `--from`이 `--to`보다 늦으면 요청 전에 `invalid_argument`로 거절한다. 같은 날은 허용한다 |
+| 시간대 | 날짜는 원천의 날짜(한국 날짜) 그대로 쓴다. 시간대 변환을 하지 않는다 |
+| 미래 날짜 | 거절하지 않는다. 결과가 없으면 빈 결과다 |
+
+## 7. 상세 (`ruling get`, `precedent get`)
+
+| 옵션 | 형식 | 기본값 | 검증 | 상태 |
+|---|---|---|---|---|
+| `--id` | 숫자 문자열 | — | 숫자만. 앞의 `0`을 지킨다. 실측한 ID는 모두 18자리였지만 길이로 거절하지 않는다 | MVP |
+| `--number` | 문서번호 | — | 앞뒤 공백을 지운 뒤 1자 이상 | MVP |
+| `--max-chars` | 정수 | `20000` | 1 이상 200,000 이하 | MVP |
+| `--offset` | 정수 | `0` | 0 이상 | MVP |
+
+`--id`와 `--number`는 둘 중 하나만 줘야 한다. 둘 다 주거나 둘 다 빠지면 `invalid_argument`다.
+
+### `--id`
+
+- `ntstDcmId`로 상세를 조회한다.
+- 원천이 `dcmDVO=null`을 돌려주면 `not_found`다(#1 6절).
+- 문서가 있지만 그룹이 다르면 `type_mismatch`다. 예를 들어 `ruling get --id`로 심판청구 문서를 조회하면, 오류에 `taxsift-ingest precedent get --id <ID>`를 넣는다. 다른 그룹의 결과를 대신 출력하지 않는다.
+- 문서 유형이 그룹에 맞지만 예정 상태이면 `unsupported`다(MVP의 `ruling get`에서 사전답변·과세기준자문).
+
+### `--number`
+
+원천에는 문서번호로 바로 조회하는 요청이 없다(#1 7절). 그래서 다음 순서로 찾는다.
+
+1. 문서번호를 검색어로 해당 그룹의 컬렉션을 검색한다. 문서 유형 필터는 걸지 않는다. 유형이 다른 문서를 찾아야 `type_mismatch`를 알려 줄 수 있다.
+2. 결과의 문서번호에서 강조 표시 `<!HS>`·`<!HE>`를 지운다.
+3. 입력과 결과에서 공백과 `-`를 지운 뒤 같은지 비교한다. 하이픈형(`서면-2025-법규재산-4289`)과 압축형(`서면2025법규재산4289`)이 같은 문서를 찾는다(실측).
+4. 같은 문서가 정확히 1건이면 그 `id`로 상세를 조회한다. `--id`와 같은 규칙(`type_mismatch`, `unsupported`)을 적용한다.
+
+| 경우 | 결과 |
+|---|---|
+| 일치 1건 | 상세 출력 |
+| 일치 2건 이상 | `ambiguous`. 후보마다 `id`, 문서번호, 유형, 제목을 넣는다. 첫 건을 고르지 않는다 |
+| 일치 0건, 검색 결과를 끝까지 확인함 | `not_found` |
+| 일치 0건, 확인 한도에 걸림 | `lookup_incomplete`. 확인한 건수를 넣는다 |
+
+확인 한도는 검색 결과 100행(50행씩 2페이지)이다. 원천 검색은 낱말 단위라 다른 문서가 함께 걸린다(#1 7절). 한도를 넘는 경우를 `not_found`로 보고하면 실제로 있는 문서를 없다고 말하게 되므로 따로 구분한다. 한도와 페이지 처리는 #9에서 다시 정할 수 있다.
+
+### 본문 크기
+
+상세 본문은 실측 6.6KB~111KB였다(#1 6절). 에이전트의 컨텍스트를 한 번에 채우지 않도록 기본 상한을 둔다.
+
+- `--max-chars`는 본문(#4에서 정하는 본문 필드)에 넣을 최대 글자 수다. 글자는 Unicode 문자 단위로 센다.
+- `--offset`은 본문 앞에서 건너뛸 글자 수다.
+- 본문이 잘렸으면 출력에 잘렸다는 표시, 전체 글자 수, 이어 읽을 `--offset` 값을 넣는다(필드 이름은 #4). 에이전트는 같은 명령에 그 값을 `--offset`으로 줘서 이어 읽는다.
+- `--offset`이 전체 글자 수 이상이면 `invalid_argument`다.
+- 본문 외의 메타데이터(문서번호, 제목, 요지 등)는 자르지 않는다.
+- 캐시가 생기기 전(#10)에는 이어 읽을 때마다 원천에 다시 요청한다.
+- 관련 문서 목록처럼 한 문서에 1,820건까지 오는 값(#1 6절)의 처리는 #4와 #7에서 정한다.
+
+## 8. 법령 (`law`)
+
+법령 명령은 국가법령정보 인증키가 있어야 한다. 키는 `TAXSIFT_INGEST_LAW_OC` → `LAW_OC` → `~/.config/taxsift-ingest/config.json`의 `law.oc` 순서로 읽는다. 셋 다 없으면 요청을 보내기 전에 `config_missing`으로 끝낸다. `ruling`·`precedent` 명령은 키를 읽지 않고, 키가 없어도 동작한다.
+
+| 명령·옵션 | 형식 | 기본값 | 검증 | 원천 매핑 |
+|---|---|---|---|---|
+| `law search <QUERY>` | 문자열 | 필수 | 1자 이상 200자 이하 | `lawSearch.do?target=law&query=` (현행 법령) |
+| `law search --page` | 정수 | `1` | 1 이상 1,000 이하 | `page` |
+| `law search --limit` | 정수 | `10` | 1 이상 100 이하 | `display`(가이드 최대 100, 실측 100) |
+| `--law-id` | 6자리 숫자 문자열 | 필수 | 숫자 6자리. `1561`처럼 0을 뺀 값은 거절하고 `001561`을 오류에 넣는다 | `ID` |
+| `--as-of` | `YYYY-MM-DD` | 없음(현행) | 6절 | #2 8절의 흐름 |
+| `law article --article` | 아래 문법 | 필수 | 아래 문법 | `JO` 6자리 |
+| `law get --max-chars`, `--offset` | 7절과 같음 | 7절과 같음 | 7절과 같음 | — |
+
+- `law search`는 법령명 부분 일치다. "상속세 및 증여세법"으로 검색하면 법률, 시행령, 시행규칙 3건이 나온다(실측). 이름이 같은 법령을 고르지 않고 결과를 모두 출력한다. 에이전트가 결과의 법령ID로 `law get`을 부른다.
+- `law search`의 정렬, 본문 검색(`search=2`), 시행일·공포일 범위는 조사에서 확인하지 않아 두지 않는다.
+- `--as-of`가 없으면 현행 시행본을 조회한다(`target=eflaw&ID=`). 현행 시행일은 이 응답의 시행일자로 판단한다(#2 6절).
+- `--as-of`가 있으면 시행본 목록에서 시행일자가 기준일 이하인 가장 늦은 시행본을 고르고, 그 시행본의 법령일련번호와 시행일자로 조회한다(#2 8절). 그런 시행본이 없으면 `not_found`다. 시행본 목록이 길면 페이지를 넘긴다.
+- 법령ID가 없으면 `not_found`, 요청한 조문이 없으면 `not_found`다. 오류에 어느 쪽이 없는지 넣는다.
+
+### 조문 번호 (`--article`)
+
+| 입력 | `JO` | 허용 |
+|---|---|---|
+| `18` | `001800` | 예 |
+| `18의2` | `001802` | 예 |
+| `제18조` | `001800` | 예 |
+| `제18조의2` | `001802` | 예 |
+| `18-2`, `18조의2`, `제18조 의2` | — | 아니요. 허용 형식을 오류에 넣는다 |
+| `제18조제1항` | — | 아니요. 항·호·목 단위 조회는 확인하지 않았다(#2 4절) |
+
+조 번호는 1~9999, 가지 번호는 1~99다. 조 번호는 4자리, 가지 번호는 2자리로 0을 채워 `JO`를 만든다(#2 7절). 원천이 요청과 다른 조문을 돌려주면 출력하지 않고 원천 응답 오류로 처리한다(#2 7절, #19).
+
+## 9. 출력과 오류
+
+### stdout과 stderr
+
+| 상황 | stdout | stderr | 종료 코드 |
+|---|---|---|---|
+| 성공(빈 결과 포함), `json` | JSON 문서 1개 | 비어 있음 | 0 |
+| 실패, `json` | 비어 있음 | 오류 JSON 문서 1개 | 0이 아님(#4) |
+| 성공, `text` | 사람이 읽는 텍스트 | 비어 있음 | 0 |
+| 실패, `text` | 비어 있음 | 사람이 읽는 오류 문장 | 0이 아님(#4) |
+| `--help`, `--version` | 도움말, `taxsift-ingest <버전>` | 비어 있음 | 0 |
+
+- JSON은 줄바꿈 없이 한 줄로 쓰고 끝에 줄바꿈 하나를 붙인다. 들여쓰기는 토큰만 늘린다.
+- 출력 인코딩은 UTF-8, 줄 끝은 LF다.
+- JSON 모드의 stderr에는 오류 JSON만 쓴다. 경고나 진단 로그를 섞지 않는다. 로그 옵션은 MVP에 두지 않는다.
+- 응답에 들어 있는 `OC` 값(예: `법령상세링크`)은 출력과 오류에서 가린다(#2 3절). 입력자 내부 식별값(`INPT_OPTR_*`, `*UserId`)은 출력하지 않는다(#1 5·6절).
+- 법령 출력에는 출처(법제처 국가법령정보센터)를 남기고, 본문을 고쳐 쓰지 않는다(#2 2절).
+
+### 오류 종류
+
+오류 JSON에는 원인 코드, 설명, 고칠 방법을 넣는다. 다시 실행할 명령을 알 수 있으면 그 명령도 넣는다. 필드 이름과 종료 코드 번호는 #4에서 정한다.
+
+| 원인 코드 | 발생 조건 | 고칠 방법의 예 |
+|---|---|---|
+| `invalid_argument` | 형식이 틀린 값, 범위 밖 값, 함께 쓸 수 없는 옵션, 필수 값 누락, 모르는 옵션 | 허용 형식이나 범위 |
+| `unsupported` | 예정 상태인 명령·유형·옵션 | 구현 이슈 번호, 지금 쓸 수 있는 값 |
+| `config_missing` | 법령 명령에 인증키가 없음 | 키를 읽는 순서 |
+| `not_found` | 문서·법령·조문·시행본이 없음 | 검색 명령 |
+| `ambiguous` | 문서번호가 2건 이상과 일치 | 후보별 `get --id` 명령 |
+| `type_mismatch` | 문서는 있지만 다른 그룹의 자료 | 맞는 그룹의 명령 |
+| `lookup_incomplete` | 문서번호 확인 한도에 걸림 | `search`로 직접 찾기 |
+| `source_auth` | 법령 인증 실패(키 또는 IP 미등록, #2 10절) | 키와 서버 IP 등록 확인 |
+| `source_error` | 원천이 실패를 알림(`status!=SUCCESS`, 최상위 `result` 등) | 잠시 뒤 재시도 |
+| `source_format` | 원천 응답이 JSON이 아니거나 구조가 다름 | 재시도, 계속되면 이슈 보고 |
+| `network` | 연결 실패, 시간 초과 | 재시도 |
+
+`invalid_argument`, `unsupported`, `config_missing`은 원천에 요청을 보내기 전에 판정한다. 입력이나 설정을 바꾸지 않고 같은 명령을 잠시 뒤 다시 실행해 볼 만한 오류는 `source_error`, `source_format`, `network`뿐이다. #4는 이 구분을 출력에서 알 수 있게 한다.
+
+## 10. `capabilities`
+
+네트워크를 쓰지 않고 다음 내용을 JSON으로 출력한다.
+
+- CLI 버전과 이 출력의 스키마 버전
+- 명령마다 지원 상태(`supported`, `planned`)와 구현 이슈 번호
+- 옵션마다 이름, 형식, 필수 여부, 기본값, 최솟값·최댓값, 허용 값, 지원 상태
+- 자료 유형 값과 원천 코드, 원천 이름
+- 오류 원인 코드 목록
+- 법령 명령이 읽는 환경 변수와 설정 파일 위치. 키 값과 키가 설정되어 있는지 여부는 넣지 않는다
+
+`--format text`는 받지 않는다. 사람이 읽는 설명은 `--help`가 맡는다. `capabilities`와 `--help`는 같은 명령 정의에서 만들어서 둘이 어긋나지 않게 한다. 출력 필드는 #4의 계약에 함께 넣는다.
+
+## 11. 명령 예시
+
+| 명령 | 결과 |
+|---|---|
+| `taxsift-ingest ruling search "상속주택" --type inquiry` | 성공. 질의회신 최대 10건, 생산일자 내림차순 |
+| `taxsift-ingest ruling search "상속주택" --type inquiry --page 2 --limit 20 --from 2025-01-01` | 성공. 2025-01-01 이후 21~40번째 |
+| `taxsift-ingest ruling search "존재하지않는검색어" --type inquiry` | 성공. 빈 목록 |
+| `taxsift-ingest ruling get --id 010000000000017476` | 성공 또는 `type_mismatch`(질의회신이 아니면) |
+| `taxsift-ingest ruling get --number 서면-2025-법규재산-4289` | 성공. 압축형 `서면2025법규재산4289`도 같다 |
+| `taxsift-ingest ruling get --id 999999999999999999` | `not_found` |
+| `taxsift-ingest ruling get --id 010000000000017476 --number 서면-2025-법규재산-4289` | `invalid_argument`. 둘 중 하나만 |
+| `taxsift-ingest ruling search "상속주택"` | `invalid_argument`. `--type` 누락, 허용 값 안내 |
+| `taxsift-ingest ruling search "상속주택" --type tribunal` | `invalid_argument`. `tribunal`은 `precedent`의 값 |
+| `taxsift-ingest ruling search "상속주택" --type advance-ruling` | `unsupported`. #11 |
+| `taxsift-ingest ruling search "상속주택" --type inquiry --limit 500` | `invalid_argument`. 최댓값 50 |
+| `taxsift-ingest ruling search "상속주택" --type inquiry --from 2025-13-01` | `invalid_argument`. 없는 날짜 |
+| `taxsift-ingest ruling search "상속주택" --type inquiry --from 2025-12-31 --to 2025-01-01` | `invalid_argument`. 시작일이 끝일보다 늦음 |
+| `taxsift-ingest ruling search "상속주택" --type inquiry --sort relevance` | `invalid_argument`. 허용 값 `produced-desc` |
+| `taxsift-ingest ruling search "상속주택" --type inquiry --exclude 증여` | `unsupported`. #9 |
+| `taxsift-ingest law article --law-id 001561 --article 제18조의2` | MVP에서는 `unsupported`(#19). #19 뒤에는 키가 없으면 `config_missing`, 있으면 성공 |
+| `taxsift-ingest capabilities` | 성공. 명령·옵션 목록 JSON |
+
+## 12. 후속 이슈에 넘기는 것
+
+- #4: 성공·오류 JSON 필드, 다음 페이지와 본문 이어 읽기 필드, 종료 코드 번호, `capabilities` 출력 필드. 9절의 원인 코드를 그대로 쓴다.
+- #6: `viewCount` 50이 동작하는지 확인한다(5절).
+- #7: `--number` 확인 한도와 `lookup_incomplete`(7절).
+- #8: `capabilities`, 예정 명령의 `unsupported` 처리, 날짜·옵션 사전 검증.
+- #9: `--exclude`, `--tax`, `--date-field`, 다른 정렬 값. 원천 동작을 실측한 뒤 이 문서를 고친다.
+- #19: `law` 명령 전체와 `--article` 변환.
