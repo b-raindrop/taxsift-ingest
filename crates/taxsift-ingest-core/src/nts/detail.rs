@@ -4,7 +4,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::{DOCUMENT_URL, Group, Meta, NtsClient, NtsType, invalid, str_field, strip_highlight};
-use crate::html_text::html_to_text;
+use crate::html_text::{MAX_HTML_BYTES, html_to_text};
 use crate::http::Transport;
 use crate::model::{CodeName, DateValue, FullText, LocalDateTime};
 use crate::{Error, NotFoundTarget};
@@ -233,12 +233,16 @@ fn related_documents(data: &Value) -> Option<RelatedDocuments> {
 }
 
 /// `dcmFleTy`가 `html`인 본문 파일을 텍스트로 바꾼다.
-/// 바깥 `None`은 목록이 배열이 아닌 구조 오류다. 안쪽 `None`은 원천이 본문을 주지 않은 것이고(목록이 없거나,
-/// html 항목이나 `dcmFleByte`가 없음), 빈 문자열 본문은 `Some("")`로 provided가 된다(출력 계약 5절).
+/// 바깥 `None`은 구조 오류다: 목록이 배열이 아니거나, 본문이 [`MAX_HTML_BYTES`]보다 길다.
+/// 안쪽 `None`은 원천이 본문을 주지 않은 것이고(목록이 없거나, html 항목이나 `dcmFleByte`가 없음),
+/// 빈 문자열 본문은 `Some("")`로 provided가 된다(출력 계약 5절).
 fn html_text(data: &Value) -> Option<Option<String>> {
     let html = list(data, "dcmHwpEditorDVOList")?
         .iter()
         .find(|file| str_field(file, "dcmFleTy") == Some("html"))
         .and_then(|file| str_field(file, "dcmFleByte"));
-    Some(html.map(html_to_text))
+    match html {
+        Some(html) if html.len() > MAX_HTML_BYTES => None,
+        html => Some(html.map(html_to_text)),
+    }
 }

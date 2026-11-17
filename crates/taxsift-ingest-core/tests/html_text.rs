@@ -123,3 +123,35 @@ fn deeply_nested_html_converts_without_stack_overflow() {
 
     assert_eq!(html_to_text(&html), "x");
 }
+
+#[test]
+fn tag_like_text_inside_textarea_is_kept_as_text() {
+    // textarea는 RCDATA다. 안의 <script>는 태그가 아니라 글자이고 지우면 원문이 바뀐다.
+    let html = "<textarea>법률상 <script>중요 내용</script></textarea><p>다음 문단</p>";
+
+    assert_eq!(
+        html_to_text(html),
+        "법률상 <script>중요 내용</script>\n다음 문단"
+    );
+}
+
+#[test]
+fn title_is_rcdata_with_entities_decoded_and_tags_kept() {
+    assert_eq!(
+        html_to_text("<title>a &amp; <b>b</b></title>"),
+        "a & <b>b</b>"
+    );
+}
+
+#[test]
+fn tag_like_text_inside_rawtext_elements_is_kept() {
+    for tag in ["xmp", "iframe", "noembed", "noframes", "noscript"] {
+        let html = format!("<{tag}><p>그대로 &amp;</p></{tag}>");
+        assert_eq!(html_to_text(&html), "<p>그대로 &amp;</p>", "{tag}");
+    }
+}
+
+#[test]
+fn everything_after_plaintext_is_text() {
+    assert_eq!(html_to_text("<plaintext><p>a</p>"), "<p>a</p>");
+}

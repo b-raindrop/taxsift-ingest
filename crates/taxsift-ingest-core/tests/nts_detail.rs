@@ -549,3 +549,27 @@ fn http_500_is_source_format_http_status() {
         }
     ));
 }
+
+#[test]
+fn html_body_over_the_size_limit_is_source_format_error() {
+    // 속성 중복 검사 등 파서의 이차 시간을 막는 상한(1 MiB). 실측 본문 최대는 111KB였다.
+    let html = "가".repeat(400_000); // 1,200,000바이트
+    let err = get(&body_with_html(&html), 1000, 0).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            Error::SourceFormat {
+                reason: FormatReason::UnexpectedStructure,
+                ..
+            }
+        ),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn html_body_at_the_size_limit_is_converted() {
+    let html = "a".repeat(1 << 20);
+    let full_text = get(&body_with_html(&html), 10, 0).unwrap().full_text;
+    assert_eq!(full_text.total_chars, Some(1 << 20));
+}

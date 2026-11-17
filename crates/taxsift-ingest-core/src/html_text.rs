@@ -11,6 +11,10 @@ use html5ever::tokenizer::{
     BufferQueue, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
 };
 
+/// 변환할 HTML의 최대 바이트 수. html5ever 토크나이저는 한 태그의 속성 수에 대해 이차 시간이 든다
+/// (속성 10만 개, 689KB에서 1.5초, release). 호출자는 이보다 긴 본문을 변환하지 않는다.
+/// 실측한 본문 최대는 111KB였다(source-interface.md 6절).
+pub const MAX_HTML_BYTES: usize = 1 << 20;
 /// 줄을 바꾸는 블록 요소. `br`도 같은 규칙으로 처리한다.
 const BLOCK_ELEMENTS: [&str; 16] = [
     "p", "div", "br", "li", "tr", "td", "th", "table", "h1", "h2", "h3", "h4", "h5", "h6", "ul",
@@ -19,8 +23,10 @@ const BLOCK_ELEMENTS: [&str; 16] = [
 
 /// HTML을 줄 단위 텍스트로 바꾼다.
 ///
-/// `script`·`style`은 내용까지 지우고, 블록 요소의 시작·끝 태그에서 줄을 바꾼다. 엔티티는 글자로 바꾸며
-/// `&nbsp;`는 공백이 된다. 줄마다 앞뒤 공백을 지우고 빈 줄은 버린다. 깨진 HTML도 panic하지 않는다.
+/// `script`·`style`은 내용까지 지우고, 블록 요소의 시작·끝 태그에서 줄을 바꾼다. `title`·`textarea` 같은
+/// RCDATA·RAWTEXT 요소 안의 태그 모양 글자는 그대로 둔다. 엔티티는 글자로 바꾸며 `&nbsp;`는 공백이 된다.
+/// 줄마다 앞뒤 공백을 지우고 빈 줄은 버린다. 깨진 HTML도 panic하지 않는다. 입력 길이는
+/// [`MAX_HTML_BYTES`] 이하여야 한다.
 pub fn html_to_text(html: &str) -> String {
     let tokenizer = Tokenizer::new(TextSink::default(), TokenizerOpts::default());
     let input = BufferQueue::default();
@@ -50,16 +56,15 @@ impl TokenSink for TextSink {
         match token {
             Token::TagToken(tag) => {
                 let name: &str = &tag.name;
+                if tag.kind == TagKind::StartTag
+                    && let Some(state) = raw_state(name)
+                {
+                    // 트리 빌더가 하던 상태 전환(HTML 명세 13.2.6)을 직접 지정한다.
+                    // 그래야 이 요소들 안의 태그 모양 글자가 태그로 해석되지 않는다.
+                    self.skipping.set(matches!(name, "script" | "style"));
+                    return state;
+                }
                 match (tag.kind, name) {
-                    // 트리 빌더가 하던 상태 전환을 직접 지정해, 내용이 태그로 해석되지 않게 한다.
-                    (TagKind::StartTag, "script") => {
-                        self.skipping.set(true);
-                        return TokenSinkResult::RawData(RawKind::ScriptData);
-                    }
-                    (TagKind::StartTag, "style") => {
-                        self.skipping.set(true);
-                        return TokenSinkResult::RawData(RawKind::Rawtext);
-                    }
                     (TagKind::EndTag, "script" | "style") => self.skipping.set(false),
                     _ if BLOCK_ELEMENTS.contains(&name) => self.out.borrow_mut().push('\n'),
                     _ => {}
@@ -72,4 +77,19 @@ impl TokenSink for TextSink {
         }
         TokenSinkResult::Continue
     }
+}
+
+/// 시작 태그 뒤 토크나이저가 들어갈 상태. `title`·`textarea`는 RCDATA(엔티티만 해석),
+/// `script`는 script data, `style` 등은 RAWTEXT, `plaintext`는 문서 끝까지 글자다.
+/// `script`·`style`의 내용은 버리고 나머지는 글자로 남긴다.
+fn raw_state(name: &str) -> Option<TokenSinkResult<()>> {
+    Some(match name {
+        "title" | "textarea" => TokenSinkResult::RawData(RawKind::Rcdata),
+        "script" => TokenSinkResult::RawData(RawKind::ScriptData),
+        "style" | "xmp" | "iframe" | "noembed" | "noframes" | "noscript" => {
+            TokenSinkResult::RawData(RawKind::Rawtext)
+        }
+        "plaintext" => TokenSinkResult::Plaintext,
+        _ => return None,
+    })
 }
