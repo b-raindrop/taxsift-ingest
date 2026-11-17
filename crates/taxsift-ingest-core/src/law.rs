@@ -16,7 +16,14 @@ use crate::{Error, FormatReason, NotFoundTarget};
 pub const BASE_URL: &str = "https://www.law.go.kr";
 
 /// 시행본 목록의 페이지 크기(가이드 최대, 실측 100).
-const VERSION_PAGE_SIZE: &str = "100";
+const VERSION_PAGE_SIZE: u64 = 100;
+
+/// 조회 한 번이 시행본 목록에 쓰는 요청의 상한. 넘으면 일부만 보고 고르지 않고 실패한다.
+/// 실측한 "상속세 및 증여세법" 목록은 223행(3쪽)이었다.
+const MAX_VERSION_PAGES: u64 = 20;
+
+/// 원천 메시지에 인증키가 들어 있어 버렸을 때 대신 남기는 문구.
+const OMITTED_MESSAGE: &str = "(인증키가 들어 있어 원천 메시지를 생략했다)";
 
 /// 법령 시행본 정보. 출력 계약 7절 `law_version`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -305,6 +312,7 @@ impl<T: Transport> LawClient<T> {
             .iter()
             .map(|row| search_row_version(row).ok_or_else(|| body.unexpected()))
             .collect::<Result<Vec<_>, _>>()?;
+        self.reject_echoed_oc(&body, &items)?;
         let returned = u32::try_from(items.len()).map_err(|_| body.unexpected())?;
         Ok(LawSearchResult {
             pagination: Pagination::new(page, limit, returned, Some(total)),
@@ -324,22 +332,28 @@ impl<T: Transport> LawClient<T> {
                     &[("target", "eflaw"), ("MST", &serial_no), ("efYd", &efyd)],
                 )?;
                 let doc = document(&body, law_id, Some(as_of))?;
+                check_document(&body, doc, law_id, Some(&efyd))?;
                 let law = document_version(doc, &serial_no).ok_or_else(|| body.unexpected())?;
                 let units = text::units(doc).ok_or_else(|| body.unexpected())?;
-                Ok(LawDocument {
+                let document = LawDocument {
                     law,
                     text: text::law_text(&units),
-                })
+                };
+                self.reject_echoed_oc(&body, &(&document.law, &document.text))?;
+                Ok(document)
             }
             _ => {
                 let body = self.fetch_current(law_id)?;
                 let doc = document(&body, law_id, None)?;
+                check_document(&body, doc, law_id, None)?;
                 let units = text::units(doc).ok_or_else(|| body.unexpected())?;
                 let law = self.current_version(&body, doc)?;
-                Ok(LawDocument {
+                let document = LawDocument {
                     law,
                     text: text::law_text(&units),
-                })
+                };
+                self.reject_echoed_oc(&body, &(&document.law, &document.text))?;
+                Ok(document)
             }
         }
     }
@@ -373,6 +387,7 @@ impl<T: Transport> LawClient<T> {
                     ],
                 )?;
                 let doc = document(&body, law_id, Some(as_of))?;
+                check_document(&body, doc, law_id, Some(&efyd))?;
                 if doc.get("조문").is_none() {
                     return Err(not_found());
                 }
@@ -383,14 +398,17 @@ impl<T: Transport> LawClient<T> {
                     .find(|u| text::is_article(u, number, branch))
                     .ok_or_else(|| body.unexpected())?;
                 let law = document_version(doc, &serial_no).ok_or_else(|| body.unexpected())?;
-                Ok(LawArticle {
+                let result = LawArticle {
                     law,
                     article: build_article(unit, number, branch),
-                })
+                };
+                self.reject_echoed_oc(&body, &result)?;
+                Ok(result)
             }
             _ => {
                 let body = self.fetch_current(law_id)?;
                 let doc = document(&body, law_id, None)?;
+                check_document(&body, doc, law_id, None)?;
                 if doc.get("조문").is_none() {
                     return Err(not_found());
                 }
@@ -400,10 +418,12 @@ impl<T: Transport> LawClient<T> {
                     .find(|u| text::is_article(u, number, branch))
                     .ok_or_else(not_found)?;
                 let law = self.current_version(&body, doc)?;
-                Ok(LawArticle {
+                let result = LawArticle {
                     law,
                     article: build_article(unit, number, branch),
-                })
+                };
+                self.reject_echoed_oc(&body, &result)?;
+                Ok(result)
             }
         }
     }
@@ -436,10 +456,12 @@ impl<T: Transport> LawClient<T> {
     }
 
     fn judge(&self, response: Response) -> Result<Body, Error> {
+        // 원천이 헤더에 인증키를 되돌려 보내도 오류에 남기지 않는다.
+        let content_type = response.content_type.clone().filter(|ct| !self.leaks(ct));
         let format_error = |reason| Error::SourceFormat {
             system: Source::Law,
             http_status: Some(response.status),
-            content_type: response.content_type.clone(),
+            content_type: content_type.clone(),
             reason,
         };
         if !(200..300).contains(&response.status) {
@@ -451,12 +473,22 @@ impl<T: Transport> LawClient<T> {
             .flatten()
             .ok_or_else(|| format_error(FormatReason::NotJson))?;
         if let Some(result) = value.get("result") {
-            let source_result = self.redact(result.as_str().unwrap_or_default());
-            let source_message = value
-                .get("msg")
-                .and_then(Value::as_str)
-                .map(|m| self.redact(m));
-            return Err(if source_result.contains("사용자 정보 검증에 실패") {
+            // 판정은 원문으로 하고, 오류에 남길 값만 인증키를 확인한다.
+            let raw_result = result.as_str().unwrap_or_default();
+            let is_auth = raw_result.contains("사용자 정보 검증에 실패");
+            let source_result = if self.leaks(raw_result) {
+                OMITTED_MESSAGE.to_string()
+            } else {
+                raw_result.to_string()
+            };
+            let source_message = value.get("msg").and_then(Value::as_str).map(|m| {
+                if self.leaks(m) {
+                    OMITTED_MESSAGE.to_string()
+                } else {
+                    m.to_string()
+                }
+            });
+            return Err(if is_auth {
                 Error::SourceAuth {
                     source_result,
                     source_message,
@@ -471,16 +503,23 @@ impl<T: Transport> LawClient<T> {
         Ok(Body {
             value,
             status: response.status,
-            content_type: response.content_type,
+            content_type,
         })
     }
 
-    /// 원천이 인증키를 되돌려 줘도 오류에 남지 않게 한다.
-    fn redact(&self, text: &str) -> String {
-        match self.oc.expose() {
-            "" => text.to_string(),
-            oc => text.replace(oc, "***"),
+    /// 문자열에 인증키가 들어 있는지. 원천이 키를 되돌려 보낸 경우를 잡는다(law-interface.md 3절).
+    fn leaks(&self, text: &str) -> bool {
+        let oc = self.oc.expose();
+        !oc.is_empty() && text.contains(oc)
+    }
+
+    /// 돌려줄 값에 인증키가 들어 있으면 고쳐 쓰지 않고 거절한다. 법령 문구를 바꾸면 변조가 된다(law-interface.md 2절).
+    fn reject_echoed_oc<V: Serialize>(&self, body: &Body, value: &V) -> Result<(), Error> {
+        let serialized = serde_json::to_string(value).map_err(|_| body.unexpected())?;
+        if self.leaks(&serialized) {
+            return Err(body.unexpected());
         }
+        Ok(())
     }
 
     // ---------- 시행본 ----------
@@ -488,6 +527,9 @@ impl<T: Transport> LawClient<T> {
     /// 현행 전문 응답의 법령일련번호. `기본정보`에 없어서 현행 시행본 목록에서 시행일자가 같은 행을 찾는다.
     fn current_version(&self, body: &Body, doc: &Value) -> Result<LawVersion, Error> {
         let version = document_version(doc, "").ok_or_else(|| body.unexpected())?;
+        if self.leaks(&version.name) {
+            return Err(body.unexpected());
+        }
         let rows = self.list_versions(&version.law_id, &version.name, "3")?;
         let row = rows
             .iter()
@@ -512,6 +554,7 @@ impl<T: Transport> LawClient<T> {
         let name = doc
             .get("기본정보")
             .and_then(|info| text_field(info, "법령명_한글"))
+            .filter(|name| !self.leaks(name))
             .ok_or_else(|| body.unexpected())?;
         let rows = self.list_versions(law_id, name, "1,2,3")?;
         let mut best: Option<&VersionRow> = None;
@@ -532,22 +575,29 @@ impl<T: Transport> LawClient<T> {
     }
 
     /// `target=eflaw` 목록을 전체 건수만큼 넘기며 `law_id`의 행만 모은다.
+    /// 목록을 끝까지 확인하지 못하면(예산 초과, 빈 쪽, 같은 쪽 반복) 일부만으로 고르지 않고 실패한다.
     fn list_versions(&self, law_id: &str, name: &str, nw: &str) -> Result<Vec<VersionRow>, Error> {
         let mut versions = Vec::new();
-        let mut seen: u64 = 0;
-        for page in 1..=MAX_PAGE {
+        let mut seen_rows = std::collections::HashSet::new();
+        let mut page: u64 = 1;
+        loop {
             let body = self.fetch(
                 "lawSearch.do",
                 &[
                     ("target", "eflaw"),
                     ("query", name),
                     ("nw", nw),
-                    ("display", VERSION_PAGE_SIZE),
+                    ("display", &VERSION_PAGE_SIZE.to_string()),
                     ("page", &page.to_string()),
                 ],
             )?;
             let (total, rows) = search_rows(&body)?;
+            if total.div_ceil(VERSION_PAGE_SIZE) > MAX_VERSION_PAGES {
+                return Err(body.unexpected());
+            }
+            let before = seen_rows.len();
             for row in &rows {
+                seen_rows.insert(row.to_string());
                 if text_field(row, "법령ID") != Some(law_id) {
                     continue;
                 }
@@ -560,12 +610,16 @@ impl<T: Transport> LawClient<T> {
                     effective: effective.to_string(),
                 });
             }
-            seen += rows.len() as u64;
-            if rows.is_empty() || seen >= total {
-                break;
+            let seen = seen_rows.len() as u64;
+            if seen >= total {
+                return Ok(versions);
             }
+            // 아직 남았는데 새 행이 없으면 빈 쪽이거나 같은 쪽의 반복이다.
+            if seen_rows.len() == before || page >= MAX_VERSION_PAGES {
+                return Err(body.unexpected());
+            }
+            page += 1;
         }
-        Ok(versions)
     }
 }
 
@@ -621,4 +675,24 @@ fn build_article(unit: &Value, number: u16, branch: Option<u8>) -> Article {
         effective_date: text_field(unit, "조문시행일자").map(DateValue::from_source),
         text: text::unit_text(unit),
     }
+}
+
+/// 받은 전문·조문이 요청한 법령이고, 시행본을 골랐다면 그 시행일의 것인지 대조한다.
+/// 원천이 다른 시행본을 돌려주면 일련번호와 본문·시행일이 어긋난 결과가 되므로 거절한다.
+fn check_document(
+    body: &Body,
+    doc: &Value,
+    law_id: &str,
+    effective: Option<&str>,
+) -> Result<(), Error> {
+    let info = doc.get("기본정보").ok_or_else(|| body.unexpected())?;
+    if text_field(info, "법령ID") != Some(law_id) {
+        return Err(body.unexpected());
+    }
+    if let Some(effective) = effective
+        && text_field(info, "시행일자") != Some(effective)
+    {
+        return Err(body.unexpected());
+    }
+    Ok(())
 }
