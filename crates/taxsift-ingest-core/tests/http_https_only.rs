@@ -14,6 +14,7 @@ fn production_transport_refuses_plain_http() {
     unsafe {
         for name in [
             "ALL_PROXY",
+            "all_proxy",
             "HTTP_PROXY",
             "http_proxy",
             "HTTPS_PROXY",
@@ -24,9 +25,8 @@ fn production_transport_refuses_plain_http() {
     }
     let server = MockServer::start(200, "application/json", "{}");
 
-    let result = UreqTransport::new(Duration::from_secs(5), Duration::ZERO).send(&Request::get(
-        format!("{}/DRF/lawSearch.do?OC=secret-key", server.url),
-    ));
+    let result = UreqTransport::new(Duration::from_secs(5), Duration::ZERO)
+        .send(&Request::get(format!("{}/DRF/lawSearch.do", server.url)).query("OC", "secret-key"));
 
     assert!(result.is_err(), "평문 HTTP 요청이 나갔다: {result:?}");
 }
