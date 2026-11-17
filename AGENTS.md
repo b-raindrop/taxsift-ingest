@@ -80,7 +80,7 @@
 
 공통 기준은 `../work-hub/docs/standards/testing.md`에 있다. 동작을 바꾸는 작업은 TDD 순환(T-17)으로 진행한다.
 
-- 크기별 실행 명령과 실행 시점: 지금은 small 테스트만 있다(네트워크 없음, 프로세스 실행은 빌드한 `taxsift-ingest`만). `cargo test --workspace`로 PR마다 실행한다. 실제 원천에 요청하는 테스트를 만들면 기본 실행에서 빼고(`#[ignore]`) 실행 명령과 시점을 여기에 적는다.
+- 크기별 실행 명령과 실행 시점: 지금 있는 테스트는 모두 medium이다. 설정 테스트(`core/tests/config.rs`)와 계약 테스트(`cli/tests/output_contract.rs`)는 파일을 읽고, CLI 테스트(`cli/tests/cli_basics.rs`)는 실행 파일을 자식 프로세스로 띄운다. 모두 한 머신 안에서 돌고 네트워크를 쓰지 않으며 1초 안에 끝나므로 `cargo test --workspace`로 PR마다 실행한다. 실제 원천에 요청하는 large 테스트를 만들면 기본 실행에서 빼고(`#[ignore]`) 실행 명령과 시점을 여기에 적는다.
 - 테스트 위치와 이름 규칙: 패키지마다 `tests/`(공개 인터페이스 기준 통합 테스트)에 둔다. 가상 workspace 루트에는 테스트를 두지 않는다. 파일은 대상 모듈·기능 이름(`config.rs`, `cli_basics.rs`, `output_contract.rs`), 함수는 조건과 기대 결과를 쓴 snake_case(`empty_env_var_is_treated_as_unset`)다. 원천 응답 fixture는 사용하는 패키지의 `tests/fixtures/`에 두고, `OC` 값과 입력자 식별값을 가린다(#6에서 처음 추가).
 - snapshot·golden file 위치와 갱신 명령: 없음. 출력 계약 예시(`docs/architecture/output-examples/`)는 손으로 고치고 스키마 테스트로 검증한다.
 - flaky 테스트 격리 방법: `#[ignore = "flaky: <이슈 링크>"]`로 기본 실행에서 빼고 이슈를 만든다(T-07).

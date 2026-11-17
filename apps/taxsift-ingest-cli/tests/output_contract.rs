@@ -18,14 +18,46 @@ fn example(name: &str) -> Value {
     load(&docs_dir().join("output-examples").join(name))
 }
 
-/// 스키마 위반 목록 (`<인스턴스 경로>: <메시지>`). 비어 있으면 통과.
-fn violations(instance: &Value) -> Vec<String> {
-    let schema = load(&docs_dir().join("schemas/output.schema.json"));
-    let validator = jsonschema::draft202012::new(&schema).expect("스키마가 유효해야 한다");
-    validator
+/// 루트 스키마는 `kind`별 `oneOf`라서, 위반하면 오류 위치가 루트 하나로 뭉친다.
+/// 진단용으로 `kind`가 가리키는 `$defs` 분기에도 따로 검증해 실제 필드 경로를 얻는다.
+fn branch_for_kind(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "search_result" => "search_result",
+        "document" => "document_result",
+        "law_search_result" => "law_search_result",
+        "law_document" => "law_document_result",
+        "law_article" => "law_article_result",
+        "capabilities" => "capabilities",
+        "error" => "error_result",
+        _ => return None,
+    })
+}
+
+fn errors_against(schema: &Value, instance: &Value) -> Vec<String> {
+    jsonschema::draft202012::new(schema)
+        .expect("스키마가 유효해야 한다")
         .iter_errors(instance)
         .map(|e| format!("{}: {e}", e.instance_path()))
         .collect()
+}
+
+/// 스키마 위반 목록 (`<인스턴스 경로>: <메시지>`). 비어 있으면 통과.
+/// 루트 스키마 판정이 기준이고, 분기 검증은 위치를 알려 주는 진단이다.
+fn violations(instance: &Value) -> Vec<String> {
+    let schema = load(&docs_dir().join("schemas/output.schema.json"));
+    let root = errors_against(&schema, instance);
+    if root.is_empty() {
+        return root;
+    }
+    let Some(branch) = instance["kind"].as_str().and_then(branch_for_kind) else {
+        return root;
+    };
+    let mut branch_schema = schema.clone();
+    let object = branch_schema.as_object_mut().unwrap();
+    object.remove("oneOf");
+    object.insert("$ref".into(), json!(format!("#/$defs/{branch}")));
+    let detailed = errors_against(&branch_schema, instance);
+    if detailed.is_empty() { root } else { detailed }
 }
 
 #[test]
@@ -52,9 +84,10 @@ fn schema_rejects_unknown_error_details_key() {
     let mut doc = original;
     doc["error"]["details"]["extra"] = json!(1);
 
+    let errors = violations(&doc);
     assert!(
-        !violations(&doc).is_empty(),
-        "error.details.extra 가 통과했다"
+        errors.iter().any(|e| e.starts_with("/error/details")),
+        "error.details.extra 가 /error/details 위반으로 잡히지 않았다: {errors:?}"
     );
 }
 
