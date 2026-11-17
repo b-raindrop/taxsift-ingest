@@ -1,0 +1,186 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use taxsift_ingest_core::Error;
+use taxsift_ingest_core::config::{Platform, default_config_path, resolve_law_oc};
+
+fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+    let map: HashMap<String, String> = pairs
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    move |key| map.get(key).cloned()
+}
+
+#[test]
+fn prefixed_env_var_wins_over_law_oc_env_var() {
+    let oc = resolve_law_oc(
+        vars(&[
+            ("TAXSIFT_INGEST_LAW_OC", "prefixed-key"),
+            ("LAW_OC", "plain-key"),
+        ]),
+        None,
+    )
+    .unwrap();
+
+    assert_eq!(oc.expose(), "prefixed-key");
+}
+
+#[test]
+fn law_oc_env_var_is_used_when_prefixed_var_is_absent() {
+    let oc = resolve_law_oc(vars(&[("LAW_OC", "plain-key")]), None).unwrap();
+
+    assert_eq!(oc.expose(), "plain-key");
+}
+
+fn config_file(content: &str) -> tempfile::NamedTempFile {
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    std::io::Write::write_all(&mut file, content.as_bytes()).unwrap();
+    file
+}
+
+#[test]
+fn config_file_law_oc_is_used_when_env_vars_are_absent() {
+    let file = config_file(r#"{"law": {"oc": "file-key"}}"#);
+
+    let oc = resolve_law_oc(vars(&[]), Some(file.path())).unwrap();
+
+    assert_eq!(oc.expose(), "file-key");
+}
+
+#[test]
+fn empty_env_var_is_treated_as_unset() {
+    let oc = resolve_law_oc(
+        vars(&[("TAXSIFT_INGEST_LAW_OC", ""), ("LAW_OC", "plain-key")]),
+        None,
+    )
+    .unwrap();
+
+    assert_eq!(oc.expose(), "plain-key");
+}
+
+#[test]
+fn missing_key_everywhere_returns_config_missing_with_checked_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing_file = dir.path().join("config.json");
+
+    let err = resolve_law_oc(vars(&[]), Some(&missing_file)).unwrap_err();
+
+    assert_eq!(err.code(), "config_missing");
+    match err {
+        Error::ConfigMissing { sources_checked } => assert_eq!(
+            sources_checked,
+            vec![
+                "env:TAXSIFT_INGEST_LAW_OC".to_string(),
+                "env:LAW_OC".to_string(),
+                format!("file:{}#law.oc", missing_file.display()),
+            ]
+        ),
+        other => panic!("ConfigMissing가 아니다: {other:?}"),
+    }
+}
+
+#[test]
+fn malformed_config_file_returns_unreadable_error_without_file_content() {
+    let file = config_file(r#"{"law": {"oc": "secret-key""#);
+
+    let err = resolve_law_oc(vars(&[]), Some(file.path())).unwrap_err();
+
+    assert_eq!(err.code(), "config_missing");
+    assert!(matches!(err, Error::ConfigUnreadable { .. }), "{err:?}");
+    assert!(!err.to_string().contains("secret-key"), "{err}");
+}
+
+#[test]
+fn config_file_with_wrong_type_does_not_leak_value_in_error() {
+    let file = config_file(r#"{"law": "secret-key"}"#);
+
+    let err = resolve_law_oc(vars(&[]), Some(file.path())).unwrap_err();
+
+    assert!(matches!(err, Error::ConfigUnreadable { .. }), "{err:?}");
+    assert!(!err.to_string().contains("secret-key"), "Display: {err}");
+    assert!(!format!("{err:?}").contains("secret-key"), "Debug: {err:?}");
+}
+
+#[test]
+fn empty_law_oc_in_config_file_is_treated_as_missing() {
+    let file = config_file(r#"{"law": {"oc": ""}}"#);
+
+    let err = resolve_law_oc(vars(&[]), Some(file.path())).unwrap_err();
+
+    assert!(matches!(err, Error::ConfigMissing { .. }), "{err:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn config_path_that_cannot_be_read_returns_unreadable_not_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    let looping = dir.path().join("config.json");
+    std::os::unix::fs::symlink(&looping, &looping).unwrap();
+
+    let err = resolve_law_oc(vars(&[]), Some(&looping)).unwrap_err();
+
+    assert!(matches!(err, Error::ConfigUnreadable { .. }), "{err:?}");
+}
+
+#[test]
+fn env_var_wins_without_reading_config_file() {
+    let broken_file = config_file("not json");
+
+    let oc = resolve_law_oc(vars(&[("LAW_OC", "plain-key")]), Some(broken_file.path())).unwrap();
+
+    assert_eq!(oc.expose(), "plain-key");
+}
+
+#[test]
+fn prefixed_env_var_wins_without_reading_law_oc_env_var() {
+    let var = |key: &str| match key {
+        "TAXSIFT_INGEST_LAW_OC" => Some("prefixed-key".to_string()),
+        other => panic!("{other}를 읽으면 안 된다"),
+    };
+
+    let oc = resolve_law_oc(var, None).unwrap();
+
+    assert_eq!(oc.expose(), "prefixed-key");
+}
+
+#[test]
+fn law_oc_debug_output_hides_the_key() {
+    let oc = resolve_law_oc(vars(&[("LAW_OC", "secret-key")]), None).unwrap();
+
+    assert!(!format!("{oc:?}").contains("secret-key"));
+}
+
+#[test]
+fn unix_config_path_is_under_home_dot_config() {
+    let path = default_config_path(Platform::Unix, vars(&[("HOME", "/home/agent")]));
+
+    assert_eq!(
+        path,
+        Some(PathBuf::from(
+            "/home/agent/.config/taxsift-ingest/config.json"
+        ))
+    );
+}
+
+#[test]
+fn windows_config_path_is_under_appdata() {
+    let path = default_config_path(
+        Platform::Windows,
+        vars(&[("APPDATA", r"C:\Users\agent\AppData\Roaming")]),
+    );
+
+    assert_eq!(
+        path,
+        Some(
+            PathBuf::from(r"C:\Users\agent\AppData\Roaming")
+                .join("taxsift-ingest")
+                .join("config.json")
+        )
+    );
+}
+
+#[test]
+fn config_path_is_none_when_home_is_unset() {
+    assert_eq!(default_config_path(Platform::Unix, vars(&[])), None);
+}
