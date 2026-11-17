@@ -22,9 +22,6 @@ const VERSION_PAGE_SIZE: u64 = 100;
 /// 실측한 "상속세 및 증여세법" 목록은 223행(3쪽)이었다.
 const MAX_VERSION_PAGES: u64 = 20;
 
-/// 원천 메시지에 인증키가 들어 있어 버렸을 때 대신 남기는 문구.
-const OMITTED_MESSAGE: &str = "(인증키가 들어 있어 원천 메시지를 생략했다)";
-
 /// 법령 시행본 정보. 출력 계약 7절 `law_version`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LawVersion {
@@ -473,21 +470,20 @@ impl<T: Transport> LawClient<T> {
             .flatten()
             .ok_or_else(|| format_error(FormatReason::NotJson))?;
         if let Some(result) = value.get("result") {
-            // 판정은 원문으로 하고, 오류에 남길 값만 인증키를 확인한다.
+            // 판정은 원문으로 하고, 오류에 남길 값에 인증키가 있으면 대체 문구 없이 비운다.
+            // 대체 문구도 인증키와 겹칠 수 있기 때문이다.
             let raw_result = result.as_str().unwrap_or_default();
             let is_auth = raw_result.contains("사용자 정보 검증에 실패");
             let source_result = if self.leaks(raw_result) {
-                OMITTED_MESSAGE.to_string()
+                String::new()
             } else {
                 raw_result.to_string()
             };
-            let source_message = value.get("msg").and_then(Value::as_str).map(|m| {
-                if self.leaks(m) {
-                    OMITTED_MESSAGE.to_string()
-                } else {
-                    m.to_string()
-                }
-            });
+            let source_message = value
+                .get("msg")
+                .and_then(Value::as_str)
+                .filter(|m| !self.leaks(m))
+                .map(str::to_string);
             return Err(if is_auth {
                 Error::SourceAuth {
                     source_result,
@@ -514,12 +510,22 @@ impl<T: Transport> LawClient<T> {
     }
 
     /// 돌려줄 값에 인증키가 들어 있으면 고쳐 쓰지 않고 거절한다. 법령 문구를 바꾸면 변조가 된다(law-interface.md 2절).
+    /// 직렬화한 문자열이 아니라 문자열 값 하나하나를 본다. 이스케이프와 필드 이름에 영향받지 않는다.
     fn reject_echoed_oc<V: Serialize>(&self, body: &Body, value: &V) -> Result<(), Error> {
-        let serialized = serde_json::to_string(value).map_err(|_| body.unexpected())?;
-        if self.leaks(&serialized) {
+        let value = serde_json::to_value(value).map_err(|_| body.unexpected())?;
+        if self.any_string_leaks(&value) {
             return Err(body.unexpected());
         }
         Ok(())
+    }
+
+    fn any_string_leaks(&self, value: &Value) -> bool {
+        match value {
+            Value::String(s) => self.leaks(s),
+            Value::Array(items) => items.iter().any(|v| self.any_string_leaks(v)),
+            Value::Object(map) => map.values().any(|v| self.any_string_leaks(v)),
+            _ => false,
+        }
     }
 
     // ---------- 시행본 ----------
@@ -604,7 +610,10 @@ impl<T: Transport> LawClient<T> {
                 let effective = text_field(row, "시행일자")
                     .filter(|d| d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit()))
                     .ok_or_else(|| body.unexpected())?;
-                let serial_no = text_field(row, "법령일련번호").ok_or_else(|| body.unexpected())?;
+                // 다음 요청의 MST로 쓰므로 받는 즉시 숫자인지 본다. 되돌아온 인증키가 요청에 실리지 않는다.
+                let serial_no = text_field(row, "법령일련번호")
+                    .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+                    .ok_or_else(|| body.unexpected())?;
                 versions.push(VersionRow {
                     serial_no: serial_no.to_string(),
                     effective: effective.to_string(),

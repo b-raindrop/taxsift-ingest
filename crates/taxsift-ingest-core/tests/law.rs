@@ -1382,3 +1382,60 @@ fn oc_echoed_in_content_type_is_not_kept_in_the_error() {
 
     assert!(!format!("{error:?}").contains(OC), "{error:?}");
 }
+
+// ---------- 보안 재리뷰 회귀 ----------
+
+#[test]
+fn oc_with_json_escaped_characters_echoed_in_a_field_is_still_rejected() {
+    let oc_value = r#"k"e\y"#;
+    let mut body: Value =
+        serde_json::from_str(&sample("law-samples/search-law.response.json")).unwrap();
+    body["LawSearch"]["law"][0]["법령명한글"] = json!(format!("상속세 {oc_value}"));
+    let fake = FakeTransport::new(vec![json_ok(&body.to_string())]);
+
+    let error = client_with_oc(oc_value, fake)
+        .search("상속세", 1, 10)
+        .unwrap_err();
+
+    assert_unexpected_structure(error);
+}
+
+#[test]
+fn oc_equal_to_a_field_name_does_not_break_a_normal_response() {
+    let fake = FakeTransport::new(vec![json_ok(&sample(
+        "law-samples/search-law.response.json",
+    ))]);
+
+    let result = client_with_oc("law_id", fake)
+        .search("상속세", 1, 10)
+        .unwrap();
+
+    assert_eq!(result.items.len(), 3);
+}
+
+#[test]
+fn serial_no_echoing_oc_in_version_list_is_rejected_before_the_next_request() {
+    let mut list: Value = serde_json::from_str(&fixture("eflaw-list-001561.json")).unwrap();
+    for row in list["LawSearch"]["law"].as_array_mut().unwrap() {
+        row["법령일련번호"] = json!(OC);
+    }
+    let client = client(FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&list.to_string()),
+    ]));
+
+    assert_unexpected_structure(client.get("001561", Some("2023-06-01")).unwrap_err());
+    assert_eq!(requests(client.transport()).len(), 2);
+}
+
+#[test]
+fn omitted_source_message_never_contains_the_oc_even_if_oc_is_in_the_notice_words() {
+    let body = json!({"result": "인증키 오류", "msg": "인증키 확인"}).to_string();
+    let fake = FakeTransport::new(vec![json_ok(&body)]);
+
+    let error = client_with_oc("인증키", fake)
+        .search("상속세", 1, 10)
+        .unwrap_err();
+
+    assert!(!format!("{error:?}").contains("인증키"), "{error:?}");
+}
