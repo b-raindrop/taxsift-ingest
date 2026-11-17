@@ -31,7 +31,7 @@
 - `apps/taxsift-ingest-cli`: 실행 파일 `taxsift-ingest`. CLI → Core 단방향 의존(Core 기능을 처음 쓰는 #8에서 의존성을 추가한다).
 - `docs/`: 조사·명세 문서(#1~#4)
 - 의존성(새로 추가하거나 주 버전을 올리면 PR 본문에 이유를 쓴다, D-05):
-  - Core: `serde`(derive), `serde_json`(설정 파일·원천 JSON), `thiserror`(오류 타입), `ureq` 3(HTTP), `rustls`(기능 없이, ureq가 감싼 TLS 오류를 구분하는 데만 씀). 테스트: `tempfile`, `jsonschema`(모델을 출력 계약 `$defs`로 검증).
+  - Core: `serde`(derive), `serde_json`(설정 파일·원천 JSON), `thiserror`(오류 타입), `ureq` 3(HTTP), `rustls`(기능 없이, ureq가 감싼 TLS 오류를 구분하는 데만 씀), `scraper`(국세 상세 본문 HTML을 텍스트로 바꿈, 출력 계약 5절). 테스트: `tempfile`, `jsonschema`(모델을 출력 계약 `$defs`로 검증).
   - CLI: `clap`(derive). 테스트: `assert_cmd`(실행 파일 실행), `jsonschema`(출력 계약 검증, draft 2020-12), `serde_json`.
   - `ureq`는 동기식이고 TLS는 rustls(기본 기능)를 써서 OpenSSL 같은 시스템 라이브러리가 필요 없다. 요청을 순서대로 간격을 두고 보내므로 비동기 런타임(tokio)을 쓰지 않는다.
 
