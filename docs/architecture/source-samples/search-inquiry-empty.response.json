@@ -1,0 +1,27 @@
+{
+  "status": "SUCCESS",
+  "message": null,
+  "data": {
+    "ASIPDI002PR01": {
+      "top": [
+        {
+          "wnSessionUuid": null,
+          "dcm": null,
+          "categoryMap": {
+            "SUB_ID_CATEGORY": []
+          },
+          "smlrDcmClCtl": null
+        }
+      ],
+      "wnSessionUuid": [
+        {
+          "wnSessionUuid": "181bafd9-4580-4132-a8b4-bfccc426f048",
+          "dcm": null,
+          "categoryMap": null,
+          "smlrDcmClCtl": null
+        }
+      ],
+      "body": []
+    }
+  }
+}
