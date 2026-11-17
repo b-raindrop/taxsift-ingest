@@ -6,10 +6,8 @@
     "exit_code": 4,
     "retryable": false,
     "message": "문서 ID 999999999999999999에 해당하는 문서가 없다.",
-    "hint": "ID는 search 결과의 id 값을 그대로 쓴다. 문서번호를 알면 --number로 조회한다.",
-    "suggested_commands": [
-      "taxsift-ingest ruling search <검색어> --type inquiry"
-    ],
+    "hint": "ID는 search 결과의 id 값을 그대로 쓴다. 문서를 다시 찾으려면 ruling search에 검색어와 --type inquiry를 준다. 문서번호를 알면 --number로 조회한다.",
+    "suggested_commands": [],
     "details": {
       "target": "document",
       "id": "999999999999999999"

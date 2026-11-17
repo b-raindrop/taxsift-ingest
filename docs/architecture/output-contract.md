@@ -175,11 +175,14 @@
 | `limit` | 정수 | 이번 요청의 페이지 크기 |
 | `returned` | 정수 | `items`의 실제 건수 |
 | `total` | 정수 또는 null | 원천이 알려 준 전체 건수. 원천이 주지 않았으면 `null` |
-| `next_page` | 정수 또는 null | 다음 페이지 번호. 없거나 알 수 없으면 `null` |
+| `has_more` | 불리언 또는 null | 이 페이지 뒤에 결과가 더 있는지. 알 수 없으면 `null` |
+| `next_page` | 정수 또는 null | 다음에 요청할 페이지 번호. 더 없거나, 페이지 상한(1,000)을 넘거나, 알 수 없으면 `null` |
 
 - 국세 검색의 `total`은 `top[0].categoryMap.SUB_ID_CATEGORY`에서 `--type`의 코드(`001_<코드>`) 행의 `count`다(#1 5절). 그 행이 없으면 `null`이다. 다만 결과가 0건이고 목록 자체가 비어 있으면 0이다(#1 5절의 빈 결과).
 - 법령 검색의 `total`은 `LawSearch.totalCnt`다(#2 5절).
-- `next_page`는 `total`을 알면 `page × limit < total`일 때 `page + 1`이다. `total`이 `null`이면 `returned`가 `limit`과 같을 때 `page + 1`이고, 그 페이지는 비어 있을 수 있다.
+- `has_more`는 `total`을 알면 `page × limit < total`이다. `total`이 `null`이면 `returned`가 `limit`보다 작을 때 `false`, 같을 때 `null`(알 수 없음)이다.
+- `next_page`는 `has_more`가 `false`가 아니고 `page + 1`이 1,000 이하일 때 `page + 1`이다. `has_more`가 `null`이면 그 페이지는 비어 있을 수 있다.
+- `has_more`가 `true`인데 `next_page`가 `null`이면 페이지 상한(cli-spec.md 5절의 `--page` 최댓값)에 걸린 것이다. 더 넘기지 말고 검색어나 날짜 범위를 좁힌다.
 - 다음 페이지는 같은 `limit`으로 요청해야 이어진다(cli-spec.md 5절). `request.limit`을 그대로 쓴다.
 
 ## 7. 법령
@@ -243,19 +246,21 @@
 
 `error.details`:
 
-| 원인 코드 | 키 |
-|---|---|
-| `invalid_argument` | `argument`, `value`, 그리고 해당하면 `min`·`max`·`allowed_values`·`expected_format` |
-| `unsupported` | `argument` 또는 `command`, `value`, `issue`, `supported_values` |
-| `config_missing` | `sources_checked` (키를 찾은 위치 목록. 키 값은 넣지 않는다) |
-| `not_found` | `target`(`document`, `law`, `article`, `version`), 찾은 값(`id`, `number`, `law_id`, `article`, `as_of`) |
-| `ambiguous` | `number`, `complete`, `candidates[]` |
-| `type_mismatch` | `expected_group`, `actual_group`, `candidates[]` |
-| `lookup_incomplete` | `number`, `checked[]`(`collection`, `rows`, `complete`), `candidates[]` |
-| `source_auth` | `source`, `source_result`, `source_message` |
-| `source_error` | `source`, `source_message` |
-| `source_format` | `source`, `http_status`, `content_type`, `reason`(`not_json`, `unexpected_structure`) |
-| `network` | `source`, `reason`(`timeout`, `connect`, `tls`) |
+| 원인 코드 | 필수 키 | 선택 키 |
+|---|---|---|
+| `invalid_argument` | `argument`, `value`(값이 없으면 `null`) | `min`, `max`, `allowed_values`, `expected_format` |
+| `unsupported` | `issue`, `supported_values`, 그리고 `command`와 `argument` 중 하나 이상 | `value` |
+| `config_missing` | `sources_checked`(키를 찾아본 위치. 키 값은 넣지 않는다) | — |
+| `not_found` | `target`(`document`, `law`, `article`, `version`) | 찾은 값: `id`, `number`, `law_id`, `article`, `as_of` |
+| `ambiguous` | `number`, `complete`, `candidates[]`(2건 이상) | — |
+| `type_mismatch` | `expected_group`, `actual_group`, `candidates[]`(1건 이상) | — |
+| `lookup_incomplete` | `number`, `checked[]`(`collection`, `rows`, `complete`), `candidates[]`(0건 이상) | — |
+| `source_auth` | `source`(`law.go.kr`), `source_result`, `source_message` | — |
+| `source_error` | `source`, `source_message`(원천이 문구를 주지 않으면 `null`) | — |
+| `source_format` | `source`, `http_status`, `content_type`(모르면 `null`), `reason`(`http_status`, `not_json`, `unexpected_structure`) | — |
+| `network` | `source`, `reason`(`timeout`, `connect`, `tls`) | — |
+
+표에 없는 키는 넣지 않는다. 스키마가 원인 코드마다 `details`의 키와 타입을 검사한다.
 
 `candidates[]`의 항목은 `{id, document_number, group, type, type_code, title}`이다. `type`은 원천 코드가 3절 유형 표에 없으면 `null`이다. 에이전트는 후보의 `id`로 `get --id`를 부른다.
 
