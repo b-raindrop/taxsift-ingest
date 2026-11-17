@@ -14,15 +14,26 @@
 
 커밋 전과 PR 전에 실행하고, 결과를 PR 본문에 적는다(G-08, R-02).
 
-- 포맷/린트: 아직 정의되지 않음 (#5에서 정함)
-- 빌드: 아직 정의되지 않음 (#5에서 정함)
-- 테스트: 아직 정의되지 않음 (#5에서 정함. 단일 테스트 실행 방법도 함께 기록)
-- 문서 변경: 링크와 참조 경로가 실제로 있는지 확인한다.
+순서대로 실행한다. 저장소 루트에서 실행하고, Rust 버전은 `rust-toolchain.toml`(1.100.0)이 고정한다.
+
+1. 포맷: `cargo fmt --all -- --check`
+2. 린트: `cargo clippy --workspace --all-targets -- -D warnings`
+3. 빌드: `cargo build --workspace`
+4. 테스트: `cargo test --workspace`
+   - 패키지 하나: `cargo test -p taxsift-ingest-core`
+   - 테스트 파일 하나: `cargo test -p taxsift-ingest-core --test config`
+   - 테스트 하나: `cargo test -p taxsift-ingest-core --test config <테스트 이름>`
+- 문서 변경: 링크와 참조 경로가 실제로 있는지 확인한다. `docs/architecture/output-examples/`나 `schemas/`를 바꾸면 `cargo test -p taxsift-ingest-cli --test output_contract`도 실행한다.
 
 ## 구조
 
-- `docs/`: 조사·명세 문서 (#1~#4에서 추가)
-- Rust workspace 구조는 #5에서 정한다. 예정: `crates/taxsift-ingest-core`, `apps/taxsift-ingest-cli`
+- `crates/taxsift-ingest-core`: core library. 원천별 모듈 `nts`(국세법령정보시스템), `law`(국가법령정보), 공통 `config`, `Error`. 프로세스 종료와 stdout 출력을 하지 않고, CLI·MCP SDK·외부 AI API에 의존하지 않는다.
+- `apps/taxsift-ingest-cli`: 실행 파일 `taxsift-ingest`. CLI → Core 단방향 의존(Core 기능을 처음 쓰는 #8에서 의존성을 추가한다).
+- `docs/`: 조사·명세 문서(#1~#4)
+- 의존성(새로 추가하거나 주 버전을 올리면 PR 본문에 이유를 쓴다, D-05):
+  - Core: `serde`(derive), `serde_json`(설정 파일·원천 JSON), `thiserror`(오류 타입). 테스트: `tempfile`.
+  - CLI: `clap`(derive). 테스트: `assert_cmd`(실행 파일 실행), `jsonschema`(출력 계약 검증, draft 2020-12), `serde_json`.
+  - HTTP 클라이언트는 실제 요청이 생기는 #6에서 `ureq` 3을 추가한다. 동기식이고 TLS는 rustls(기본 기능)를 써서 OpenSSL 같은 시스템 라이브러리가 필요 없다. 요청을 순서대로 간격을 두고 보내므로 비동기 런타임(tokio)을 쓰지 않는다.
 
 ## 프로젝트 규칙
 
@@ -42,7 +53,7 @@
   - 참고 코드의 동작을 그대로 믿지 않는다. 요청·응답 구조는 직접 검증한 결과와 fixture로 확인한다.
 - 국가법령정보 인증키(`LAW_OC`):
   - 읽는 순서: 환경 변수 `TAXSIFT_INGEST_LAW_OC` → 환경 변수 `LAW_OC` → 사용자 설정 파일 `~/.config/taxsift-ingest/config.json`의 `law.oc`. 앞에서 값을 찾으면 뒤는 읽지 않는다.
-  - 설정 파일은 사용자 홈에만 두고 저장소에 넣지 않는다. Windows에서의 위치는 #5에서 정한다.
+  - 설정 파일은 사용자 홈에만 두고 저장소에 넣지 않는다. Windows에서는 `%APPDATA%\taxsift-ingest\config.json`이다.
   - 키 값을 저장소, 로그, fixture, 오류 메시지, PR 본문에 남기지 않는다. 요청 URL을 기록할 때는 `OC` 값을 가린다.
 - 두 원천 모두 공개 조회 기능만 사용한다. 인증이나 접근 제한을 우회하지 않고 대량 수집을 하지 않는다.
 - 라이선스는 아직 정하지 않았다. LICENSE 파일을 임의로 추가하지 않는다.
@@ -69,9 +80,9 @@
 
 공통 기준은 `../work-hub/docs/standards/testing.md`에 있다. 동작을 바꾸는 작업은 TDD 순환(T-17)으로 진행한다.
 
-- 크기별 실행 명령과 실행 시점: 작성 필요 (#5에서 정함)
-- 테스트 위치와 이름 규칙: 작성 필요 (#5에서 정함)
-- snapshot·golden file 위치와 갱신 명령: 없음
-- flaky 테스트 격리 방법: 작성 필요 (#5에서 정함)
+- 크기별 실행 명령과 실행 시점: 지금 있는 테스트는 모두 medium이다. 설정 테스트(`core/tests/config.rs`)와 계약 테스트(`cli/tests/output_contract.rs`)는 파일을 읽고, CLI 테스트(`cli/tests/cli_basics.rs`)는 실행 파일을 자식 프로세스로 띄운다. 모두 한 머신 안에서 돌고 네트워크를 쓰지 않으며 1초 안에 끝나므로 `cargo test --workspace`로 PR마다 실행한다. 실제 원천에 요청하는 large 테스트를 만들면 기본 실행에서 빼고(`#[ignore]`) 실행 명령과 시점을 여기에 적는다.
+- 테스트 위치와 이름 규칙: 패키지마다 `tests/`(공개 인터페이스 기준 통합 테스트)에 둔다. 가상 workspace 루트에는 테스트를 두지 않는다. 파일은 대상 모듈·기능 이름(`config.rs`, `cli_basics.rs`, `output_contract.rs`), 함수는 조건과 기대 결과를 쓴 snake_case(`empty_env_var_is_treated_as_unset`)다. 원천 응답 fixture는 사용하는 패키지의 `tests/fixtures/`에 두고, `OC` 값과 입력자 식별값을 가린다(#6에서 처음 추가).
+- snapshot·golden file 위치와 갱신 명령: 없음. 출력 계약 예시(`docs/architecture/output-examples/`)는 손으로 고치고 스키마 테스트로 검증한다.
+- flaky 테스트 격리 방법: `#[ignore = "flaky: <이슈 링크>"]`로 기본 실행에서 빼고 이슈를 만든다(T-07).
 - TDD(T-17)를 적용하지 않는 작업: 원천 시스템 조사(#1, #2)의 탐색용 요청과 스크립트
 - 바꾼 기본 규칙과 이유: 없음

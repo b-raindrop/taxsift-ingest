@@ -1,0 +1,16 @@
+[package]
+name = "taxsift-ingest-core"
+description = "국세법령정보시스템과 국가법령정보 공개자료를 검색·조회하는 core library"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+
+[dev-dependencies]
+tempfile = "3.27.0"
