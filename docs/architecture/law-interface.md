@@ -42,7 +42,7 @@ GET https://www.law.go.kr/DRF/lawSearch.do?OC=<키>&target=<대상>&type=JSON&..
 GET https://www.law.go.kr/DRF/lawService.do?OC=<키>&target=<대상>&type=JSON&...  (본문)
 ```
 
-- `type=JSON`으로만 정상 응답을 받았다. `type=XML`로 보낸 요청 3건(`law` 검색, `eflaw` 검색, `law` 본문)은 모두 "미신청된 목록/본문" HTML을 받았다(실측). 같은 키로 JSON 요청은 성공했으므로 XML만 막힌 원인은 확인하지 못했다. 구현은 JSON을 쓴다.
+- `type=JSON`으로만 정상 응답을 받았다. IP 등록 후 `type=XML`로 보낸 요청 3건(`law` 검색, `eflaw` 검색, `law` 본문)은 모두 "미신청된 목록/본문" HTML을 받았다(실측). IP 등록 전에 보낸 XML 요청 1건은 10절의 인증 실패를 XML(`<Response><result>…<msg>`)로 받았다. 같은 키로 JSON 요청은 성공했으므로 XML만 막힌 원인은 확인하지 못했다. 구현은 JSON을 쓴다.
 - 검색 결과의 `법령상세링크`에는 요청에 쓴 `OC` 값이 그대로 들어 있다(실측). 응답을 기록하거나 출력할 때는 이 값도 가려야 한다.
 - 참고 코드는 Referer가 없으면 인증에 실패한다고 주석에 적었지만, 이번 실측에서는 Referer 없이도 IP 등록 후 인증에 성공했다.
 
@@ -173,7 +173,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://www.law.go.kr/DRF/lawSearch
 | 인증 실패(IP 미등록) | `{"result":"사용자 정보 검증에 실패하였습니다.","msg":"OPEN API 호출 시 사용자 검증을 위하여 정확한 서버장비의 IP주소 및 도메인주소를 등록해 주세요."}` | 최상위에 `result`가 있으면 원천 오류다. 이 문구면 인증 오류로 본다 |
 | 없는 OC | 위와 같은 응답 | IP 미등록과 구별할 수 없다. 둘 다 인증 오류로 묶고, 키와 IP 등록을 함께 확인하라고 안내한다 |
 | OC 누락 | `{"result":"필수입력요소 검증에 실패하였습니다.","msg":"필수 입력값이 존재하지 않습니다. 요청 URL을 확인해 주세요."}` | 요청 오류. CLI는 키가 없으면 요청 전에 설정 누락으로 끝내므로 정상 흐름에서는 나오지 않는다 |
-| 미신청 API, 잘못된 `efYd`, `eflaw` MST 단독, XML 요청 | `Content-Type: text/html`, 1,649바이트 HTML. 본문은 "미신청된 목록/본문에 대한 접근입니다" | 원인이 여러 가지라 문구로 나눌 수 없다. `Content-Type`이 JSON이 아니면 "원천 응답 형식 오류"로 보고, `efYd`를 준 요청이면 시행일이 맞는지 확인하라고 안내한다 |
+| 미신청 API, 잘못된 `efYd`, `eflaw` MST 단독, IP 등록 후 XML 요청 | `Content-Type: text/html`, 1,649바이트 HTML. 본문은 "미신청된 목록/본문에 대한 접근입니다" | 원인이 여러 가지라 문구로 나눌 수 없다. `Content-Type`이 JSON이 아니면 "원천 응답 형식 오류"로 보고, `efYd`를 준 요청이면 시행일이 맞는지 확인하라고 안내한다 |
 | 검색 결과 없음 | `totalCnt` `"0"`, `law` 키 없음 | 정상 응답의 빈 결과 |
 | 없는 법령ID | `{"Law":"일치하는 법령이 없습니다.  법령명을 확인하여 주십시오."}` | 최상위 키가 `법령`이 아니라 `Law`이면 "법령 없음" |
 | 없는 조문 | `법령`에 `조문` 키가 없음 | "조문 없음" |
@@ -192,7 +192,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://www.law.go.kr/DRF/lawSearch
 | 항목 | 참고 코드 (`bb76de8`) | 이번 실측 (2026-11-17) |
 |---|---|---|
 | 인증 실패 원인 | Referer 누락이 실제 원인이라고 주석에 적음 | Referer 없이 IP 등록 후 성공. 등록 전에는 같은 키로 실패 |
-| 응답 형식 | 검색은 XML, 본문은 JSON | 이 OC로는 XML이 모두 "미신청" HTML. JSON만 성공 |
+| 응답 형식 | 검색은 XML, 본문은 JSON | IP 등록 후 이 OC로 보낸 XML 요청 3건이 모두 "미신청" HTML. JSON만 성공 |
 | 잘못된 `efYd`, `JO` 없음 | 빈 객체 | "미신청" HTML |
 | `목` 위치 | `항` 단위의 형제 배열 | `호` 안에 중첩(제2조제1호) |
 | User-Agent | Node 기본 UA는 봇으로 거부된다며 브라우저 UA를 보냄 | 연구용 UA로 거부되지 않음 |
