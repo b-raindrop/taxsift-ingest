@@ -5,6 +5,7 @@
 
 pub mod config;
 mod error;
+pub mod html_text;
 pub mod http;
 pub mod law;
 pub mod model;
