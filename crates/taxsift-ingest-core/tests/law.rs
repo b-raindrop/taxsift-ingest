@@ -1,0 +1,1467 @@
+mod support;
+
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use support::{FakeTransport, MockServer, assert_matches_schema_def, response, sample};
+use taxsift_ingest_core::config::{LawOc, resolve_law_oc};
+use taxsift_ingest_core::http::{Request, TransportError, UreqTransport};
+use taxsift_ingest_core::law::{BASE_URL, LawClient, jo, parse_article};
+use taxsift_ingest_core::model::Source;
+use taxsift_ingest_core::{Error, FormatReason, NotFoundTarget};
+
+const OC: &str = "TEST-OC-9f3a71";
+const BASE: &str = "https://law.test";
+
+fn oc() -> LawOc {
+    resolve_law_oc(|k| (k == "LAW_OC").then(|| OC.to_string()), None).unwrap()
+}
+
+fn client(fake: FakeTransport) -> LawClient<FakeTransport> {
+    LawClient::new(fake, BASE, oc())
+}
+
+fn json_ok(body: &str) -> Result<taxsift_ingest_core::http::Response, TransportError> {
+    Ok(response(200, Some("application/json;charset=UTF-8"), body))
+}
+
+fn fixture(name: &str) -> String {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/law")
+        .join(name);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+fn param<'a>(request: &'a Request, key: &str) -> Option<&'a str> {
+    request
+        .query
+        .iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v.as_str())
+}
+
+/// 모든 요청이 OC를 query로만 보냈고, URL과 Debug에는 값이 없다.
+fn assert_oc_only_as_query(fake: &FakeTransport) {
+    for request in fake.requests.borrow().iter() {
+        assert_eq!(param(request, "OC"), Some(OC));
+        assert_eq!(param(request, "type"), Some("JSON"));
+        assert!(!request.url.contains(OC), "{}", request.url);
+        assert!(!format!("{request:?}").contains(OC));
+    }
+}
+
+fn requests(fake: &FakeTransport) -> Vec<Request> {
+    fake.requests.borrow().clone()
+}
+
+fn assert_unexpected_structure(error: Error) {
+    assert!(
+        matches!(
+            error,
+            Error::SourceFormat {
+                system: Source::Law,
+                reason: FormatReason::UnexpectedStructure,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}
+
+// ---------- 검색 ----------
+
+fn search_sample_client() -> LawClient<FakeTransport> {
+    client(FakeTransport::new(vec![json_ok(&sample(
+        "law-samples/search-law.response.json",
+    ))]))
+}
+
+#[test]
+fn search_sample_returns_three_laws_in_source_order() {
+    let result = search_sample_client()
+        .search("상속세 및 증여세법", 1, 10)
+        .unwrap();
+
+    let names: Vec<&str> = result.items.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "상속세 및 증여세법",
+            "상속세 및 증여세법 시행령",
+            "상속세 및 증여세법 시행규칙"
+        ]
+    );
+    let ids: Vec<&str> = result.items.iter().map(|i| i.law_id.as_str()).collect();
+    assert_eq!(ids, ["001561", "003814", "007388"]);
+}
+
+#[test]
+fn search_item_maps_fields_from_the_first_sample_row() {
+    let result = search_sample_client()
+        .search("상속세 및 증여세법", 1, 10)
+        .unwrap();
+    let item = serde_json::to_value(&result.items[0]).unwrap();
+
+    assert_eq!(
+        item,
+        json!({
+            "law_id": "001561",
+            "law_serial_no": "276123",
+            "law_key": null,
+            "name": "상속세 및 증여세법",
+            "short_name": null,
+            "law_kind": "법률",
+            "promulgation_date": {"value": "2025-10-01", "raw": "20251001"},
+            "promulgation_no": "21065",
+            "effective_date": {"value": "2026-01-02", "raw": "20260102"},
+            "revision_type": "타법개정",
+            "status": "현행",
+            "ministry": {"code": "1053000", "name": "재정경제부"}
+        })
+    );
+}
+
+#[test]
+fn search_keeps_leading_zeros_of_promulgation_no() {
+    let result = search_sample_client()
+        .search("상속세 및 증여세법", 1, 10)
+        .unwrap();
+
+    assert_eq!(result.items[2].promulgation_no, "00015");
+}
+
+#[test]
+fn search_items_match_law_version_schema() {
+    let result = search_sample_client()
+        .search("상속세 및 증여세법", 1, 10)
+        .unwrap();
+
+    for item in &result.items {
+        assert_matches_schema_def(&serde_json::to_value(item).unwrap(), "law_version");
+    }
+    assert_matches_schema_def(
+        &serde_json::to_value(&result.pagination).unwrap(),
+        "pagination",
+    );
+}
+
+#[test]
+fn search_pagination_total_comes_from_total_cnt() {
+    let result = search_sample_client()
+        .search("상속세 및 증여세법", 1, 10)
+        .unwrap();
+
+    assert_eq!(result.pagination.total, Some(3));
+    assert_eq!(result.pagination.returned, 3);
+    assert_eq!(result.pagination.has_more, Some(false));
+    assert_eq!(result.pagination.next_page, None);
+}
+
+#[test]
+fn search_sends_target_query_display_page_with_oc_as_query_param() {
+    let client = search_sample_client();
+    client.search("상속세 및 증여세법", 2, 30).unwrap();
+
+    let sent = requests(client.transport());
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].url, format!("{BASE}/DRF/lawSearch.do"));
+    assert_eq!(param(&sent[0], "target"), Some("law"));
+    assert_eq!(param(&sent[0], "query"), Some("상속세 및 증여세법"));
+    assert_eq!(param(&sent[0], "display"), Some("30"));
+    assert_eq!(param(&sent[0], "page"), Some("2"));
+}
+
+#[test]
+fn search_request_never_leaks_oc_into_url_or_debug() {
+    let client = search_sample_client();
+    client.search("상속세", 1, 10).unwrap();
+
+    assert_oc_only_as_query(client.transport());
+}
+
+#[test]
+fn search_without_law_key_and_zero_total_returns_empty_items() {
+    let client = client(FakeTransport::new(vec![json_ok(&sample(
+        "law-samples/search-law-empty.response.json",
+    ))]));
+
+    let result = client.search("zqxjv존재하지않는법령", 1, 10).unwrap();
+
+    assert!(result.items.is_empty());
+    assert_eq!(result.pagination.total, Some(0));
+    assert_eq!(result.pagination.has_more, Some(false));
+}
+
+#[test]
+fn search_single_object_law_is_treated_as_one_item() {
+    let mut body: Value =
+        serde_json::from_str(&sample("law-samples/search-law.response.json")).unwrap();
+    let first = body["LawSearch"]["law"][0].clone();
+    body["LawSearch"]["law"] = first;
+    body["LawSearch"]["totalCnt"] = json!("1");
+    let client = client(FakeTransport::new(vec![json_ok(&body.to_string())]));
+
+    let result = client.search("상속세", 1, 10).unwrap();
+
+    assert_eq!(result.items.len(), 1);
+    assert_eq!(result.items[0].law_id, "001561");
+}
+
+#[test]
+fn search_nonempty_short_name_is_kept() {
+    let mut body: Value =
+        serde_json::from_str(&sample("law-samples/search-law.response.json")).unwrap();
+    body["LawSearch"]["law"][0]["법령약칭명"] = json!("상증세법");
+    let client = client(FakeTransport::new(vec![json_ok(&body.to_string())]));
+
+    let result = client.search("상속세", 1, 10).unwrap();
+
+    assert_eq!(result.items[0].short_name.as_deref(), Some("상증세법"));
+}
+
+#[test]
+fn search_without_law_key_but_positive_total_is_unexpected_structure() {
+    let body = json!({"LawSearch": {"totalCnt": "5", "page": "1"}});
+    let client = client(FakeTransport::json(&body.to_string()));
+
+    assert_unexpected_structure(client.search("상속세", 1, 10).unwrap_err());
+}
+
+#[test]
+fn search_row_missing_law_id_is_unexpected_structure() {
+    let mut body: Value =
+        serde_json::from_str(&sample("law-samples/search-law.response.json")).unwrap();
+    body["LawSearch"]["law"][1]
+        .as_object_mut()
+        .unwrap()
+        .remove("법령ID");
+    let client = client(FakeTransport::json(&body.to_string()));
+
+    assert_unexpected_structure(client.search("상속세", 1, 10).unwrap_err());
+}
+
+// ---------- 전문(현행) ----------
+
+/// 현행 전문 요청 뒤, 법령일련번호를 찾는 시행본 목록 요청이 이어진다.
+fn current_get_client() -> LawClient<FakeTransport> {
+    client(FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&fixture("eflaw-list-001561.json")),
+    ]))
+}
+
+#[test]
+fn get_current_maps_basic_info_to_law_version() {
+    let doc = current_get_client().get("001561", None).unwrap();
+
+    assert_eq!(
+        serde_json::to_value(&doc.law).unwrap(),
+        json!({
+            "law_id": "001561",
+            "law_serial_no": "276123",
+            "law_key": "0015612025100121065",
+            "name": "상속세 및 증여세법",
+            "short_name": null,
+            "law_kind": "법률",
+            "promulgation_date": {"value": "2025-10-01", "raw": "20251001"},
+            "promulgation_no": "21065",
+            "effective_date": {"value": "2026-01-02", "raw": "20260102"},
+            "revision_type": "타법개정",
+            "status": null,
+            "ministry": {"code": "1053000", "name": "재정경제부"}
+        })
+    );
+}
+
+#[test]
+fn get_current_law_version_matches_schema() {
+    let doc = current_get_client().get("001561", None).unwrap();
+
+    assert_matches_schema_def(&serde_json::to_value(&doc.law).unwrap(), "law_version");
+}
+
+#[test]
+fn get_current_text_joins_chapter_article_clause_item_and_sub_item_lines() {
+    let doc = current_get_client().get("001561", None).unwrap();
+
+    let lines: Vec<&str> = doc.text.lines().collect();
+    assert_eq!(lines[0], "제1장 총칙 <개정 2010.1.1>");
+    assert_eq!(
+        lines[1],
+        "제1조(목적) 이 법은 상속세 및 증여세의 과세(課稅) 요건과 절차를 규정함으로써 상속세 및 증여세의 공정한 과세, 납세의무의 적정한 이행 확보 및 재정수입의 원활한 조달에 이바지함을 목적으로 한다."
+    );
+    assert_eq!(
+        lines[2],
+        "제2조(정의) 이 법에서 사용하는 용어의 뜻은 다음과 같다. <개정 2020.12.22>"
+    );
+    assert_eq!(
+        lines[3],
+        "1. \"상속\"이란 「민법」 제5편에 따른 상속을 말하며, 다음 각 목의 것을 포함한다."
+    );
+    assert_eq!(lines[4], "가. 유증(遺贈)");
+}
+
+#[test]
+fn get_current_text_excludes_addenda_and_revision_notes() {
+    let doc = current_get_client().get("001561", None).unwrap();
+
+    assert!(!doc.text.contains("(생략)"));
+}
+
+#[test]
+fn get_current_requests_eflaw_by_id_then_looks_up_serial_no() {
+    let client = current_get_client();
+    client.get("001561", None).unwrap();
+
+    let fake = client.transport();
+    let sent = requests(fake);
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0].url, format!("{BASE}/DRF/lawService.do"));
+    assert_eq!(param(&sent[0], "target"), Some("eflaw"));
+    assert_eq!(param(&sent[0], "ID"), Some("001561"));
+    assert_eq!(param(&sent[0], "MST"), None);
+    assert_eq!(sent[1].url, format!("{BASE}/DRF/lawSearch.do"));
+    assert_eq!(param(&sent[1], "target"), Some("eflaw"));
+    assert_eq!(param(&sent[1], "query"), Some("상속세 및 증여세법"));
+    assert_eq!(param(&sent[1], "nw"), Some("3"));
+    assert_eq!(param(&sent[1], "display"), Some("100"));
+    assert_oc_only_as_query(fake);
+}
+
+#[test]
+fn get_current_without_matching_current_row_is_unexpected_structure() {
+    let mut list: Value = serde_json::from_str(&fixture("eflaw-list-001561.json")).unwrap();
+    list["LawSearch"]["law"] = json!([list["LawSearch"]["law"][1].clone()]);
+    list["LawSearch"]["totalCnt"] = json!("1");
+    let client = client(FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&list.to_string()),
+    ]));
+
+    assert_unexpected_structure(client.get("001561", None).unwrap_err());
+}
+
+#[test]
+fn get_missing_law_id_is_not_found_law() {
+    let client = client(FakeTransport::json(&sample(
+        "law-samples/get-law-missing-id.response.json",
+    )));
+
+    let error = client.get("999999", None).unwrap_err();
+
+    assert!(
+        matches!(&error, Error::NotFound { target: NotFoundTarget::Law { law_id } } if law_id == "999999"),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn get_response_without_basic_info_is_unexpected_structure() {
+    let client = client(FakeTransport::json(
+        r#"{"법령": {"법령키": "x", "조문": {"조문단위": []}}}"#,
+    ));
+
+    assert_unexpected_structure(client.get("001561", None).unwrap_err());
+}
+
+// ---------- 시행본 선택(as_of) ----------
+
+/// 현행 전문(이름 확인) → 시행본 목록 → 선택한 시행본 전문.
+fn as_of_get_client(list_pages: Vec<String>) -> LawClient<FakeTransport> {
+    as_of_get_client_with_doc(
+        list_pages,
+        sample("law-samples/get-eflaw-mst-efyd.response.json"),
+    )
+}
+
+fn as_of_get_client_with_doc(
+    list_pages: Vec<String>,
+    selected_doc: String,
+) -> LawClient<FakeTransport> {
+    let mut responses = vec![json_ok(&sample("law-samples/get-eflaw-id.response.json"))];
+    responses.extend(list_pages.iter().map(|p| json_ok(p)));
+    responses.push(json_ok(&selected_doc));
+    client(FakeTransport::new(responses))
+}
+
+/// 2023-01-01 시행본 표본의 `기본정보.시행일자`를 바꾼 응답. 다른 시행본을 고른 테스트에서 선택과 응답을 맞춘다.
+fn selected_doc_effective_on(effective: &str) -> String {
+    let mut doc: Value =
+        serde_json::from_str(&sample("law-samples/get-eflaw-mst-efyd.response.json")).unwrap();
+    doc["법령"]["기본정보"]["시행일자"] = json!(effective);
+    doc.to_string()
+}
+
+#[test]
+fn get_as_of_picks_latest_version_effective_on_or_before_the_date() {
+    let client = as_of_get_client_with_doc(
+        vec![fixture("eflaw-list-001561.json")],
+        selected_doc_effective_on("20240101"),
+    );
+
+    let doc = client.get("001561", Some("2025-01-01")).unwrap();
+
+    let sent = requests(client.transport());
+    let last = sent.last().unwrap();
+    assert_eq!(param(last, "target"), Some("eflaw"));
+    assert_eq!(param(last, "MST"), Some("262111"));
+    assert_eq!(param(last, "efYd"), Some("20240101"));
+    assert_eq!(param(last, "ID"), None);
+    assert_eq!(doc.law.law_serial_no, "262111");
+}
+
+#[test]
+fn get_as_of_equal_to_effective_date_selects_that_version() {
+    let client = as_of_get_client(vec![fixture("eflaw-list-001561.json")]);
+
+    client.get("001561", Some("2023-01-01")).unwrap();
+
+    let sent = requests(client.transport());
+    assert_eq!(param(sent.last().unwrap(), "MST"), Some("247439"));
+    assert_eq!(param(sent.last().unwrap(), "efYd"), Some("20230101"));
+}
+
+#[test]
+fn get_as_of_ignores_other_laws_in_the_name_search() {
+    // 003814 행은 시행일자 20230101이고 목록 앞쪽에 있어도 고르지 않는다.
+    let client = as_of_get_client(vec![fixture("eflaw-list-001561.json")]);
+
+    client.get("001561", Some("2023-06-01")).unwrap();
+
+    let sent = requests(client.transport());
+    assert_eq!(param(sent.last().unwrap(), "MST"), Some("247439"));
+}
+
+#[test]
+fn get_as_of_document_uses_selected_serial_no_and_response_dates() {
+    let client = as_of_get_client(vec![fixture("eflaw-list-001561.json")]);
+
+    let doc = client.get("001561", Some("2023-06-01")).unwrap();
+
+    assert_eq!(doc.law.law_serial_no, "247439");
+    assert_eq!(doc.law.law_key.as_deref(), Some("0015612022123119195"));
+    assert_eq!(doc.law.effective_date.raw, "20230101");
+    assert_eq!(doc.law.promulgation_date.raw, "20221231");
+    assert_eq!(doc.law.promulgation_no, "19195");
+    assert_eq!(doc.law.status, None);
+    assert_matches_schema_def(&serde_json::to_value(&doc.law).unwrap(), "law_version");
+}
+
+#[test]
+fn get_as_of_request_sequence_is_current_doc_then_version_list_then_selected_doc() {
+    let client = as_of_get_client(vec![fixture("eflaw-list-001561.json")]);
+    client.get("001561", Some("2023-06-01")).unwrap();
+
+    let fake = client.transport();
+    let sent = requests(fake);
+    assert_eq!(sent.len(), 3);
+    assert_eq!(sent[0].url, format!("{BASE}/DRF/lawService.do"));
+    assert_eq!(param(&sent[0], "ID"), Some("001561"));
+    assert_eq!(sent[1].url, format!("{BASE}/DRF/lawSearch.do"));
+    assert_eq!(param(&sent[1], "target"), Some("eflaw"));
+    assert_eq!(param(&sent[1], "query"), Some("상속세 및 증여세법"));
+    assert_eq!(param(&sent[1], "nw"), Some("1,2,3"));
+    assert_eq!(param(&sent[1], "display"), Some("100"));
+    assert_eq!(param(&sent[1], "page"), Some("1"));
+    assert_eq!(param(&sent[1], "LID"), None);
+    assert_eq!(sent[2].url, format!("{BASE}/DRF/lawService.do"));
+    assert_oc_only_as_query(fake);
+}
+
+#[test]
+fn get_as_of_pages_through_version_list_until_total_is_seen() {
+    let full: Value = serde_json::from_str(&fixture("eflaw-list-001561.json")).unwrap();
+    let rows = full["LawSearch"]["law"].as_array().unwrap().clone();
+    let page = |rows: &[Value], n: &str| {
+        json!({"LawSearch": {"totalCnt": "4", "page": n, "law": rows}}).to_string()
+    };
+    // 2023-06-01 이하 시행본(247439)은 둘째 쪽에만 있다.
+    let client = as_of_get_client(vec![page(&rows[..2], "1"), page(&rows[2..], "2")]);
+
+    client.get("001561", Some("2023-06-01")).unwrap();
+
+    let sent = requests(client.transport());
+    assert_eq!(sent.len(), 4);
+    assert_eq!(param(&sent[1], "page"), Some("1"));
+    assert_eq!(param(&sent[2], "page"), Some("2"));
+    assert_eq!(param(&sent[3], "MST"), Some("247439"));
+}
+
+#[test]
+fn get_as_of_before_first_version_is_not_found_version() {
+    let client = as_of_get_client(vec![fixture("eflaw-list-001561.json")]);
+
+    let error = client.get("001561", Some("2022-12-31")).unwrap_err();
+
+    assert!(
+        matches!(
+            &error,
+            Error::NotFound { target: NotFoundTarget::Version { law_id, as_of } }
+                if law_id == "001561" && as_of == "2022-12-31"
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn get_as_of_empty_object_response_is_not_found_version() {
+    let client = client(FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&fixture("eflaw-list-001561.json")),
+        json_ok(&sample(
+            "law-samples/article-eflaw-id-efyd-empty.response.json",
+        )),
+    ]));
+
+    let error = client.get("001561", Some("2023-06-01")).unwrap_err();
+
+    assert!(
+        matches!(&error, Error::NotFound { target: NotFoundTarget::Version { as_of, .. } } if as_of == "2023-06-01"),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn get_as_of_html_page_for_selected_version_is_not_json() {
+    let client = client(FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&fixture("eflaw-list-001561.json")),
+        Ok(response(
+            200,
+            Some("text/html;charset=UTF-8"),
+            &sample("law-samples/error-html-page.response.html"),
+        )),
+    ]));
+
+    let error = client.get("001561", Some("2023-06-01")).unwrap_err();
+
+    assert!(
+        matches!(
+            error,
+            Error::SourceFormat {
+                reason: FormatReason::NotJson,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}
+
+// ---------- 조문 ----------
+
+/// `get-eflaw-id` 표본(조문 4건만 남음)에 제18조의2 단위를 덧붙인 현행 전문. 직접 만든 값이다.
+fn full_text_with_article_18_2() -> String {
+    let mut full: Value =
+        serde_json::from_str(&sample("law-samples/get-eflaw-id.response.json")).unwrap();
+    let article: Value =
+        serde_json::from_str(&sample("law-samples/article-law-id-jo.response.json")).unwrap();
+    let unit = article["법령"]["조문"]["조문단위"].clone();
+    full["법령"]["조문"]["조문단위"]
+        .as_array_mut()
+        .unwrap()
+        .push(unit);
+    full.to_string()
+}
+
+fn current_article_client(full: &str) -> LawClient<FakeTransport> {
+    client(FakeTransport::new(vec![
+        json_ok(full),
+        json_ok(&fixture("eflaw-list-001561.json")),
+    ]))
+}
+
+#[test]
+fn article_current_picks_branch_article_from_full_text() {
+    let client = current_article_client(&full_text_with_article_18_2());
+
+    let result = client.article("001561", "제18조의2", None).unwrap();
+
+    let article = &result.article;
+    assert_eq!(article.number, 18);
+    assert_eq!(article.branch, Some(2));
+    assert_eq!(article.label, "제18조의2");
+    assert_eq!(article.jo, "001802");
+    assert_eq!(article.title.as_deref(), Some("가업상속공제"));
+    assert_eq!(article.effective_date.as_ref().unwrap().raw, "20251001");
+    assert!(
+        article
+            .text
+            .starts_with("제18조의2(가업상속공제)\n① 거주자의 사망으로")
+    );
+    // output-contract.md 7절은 2,754자라고 적었다. 22줄을 \n으로 이으면 2,753자이고(표본에서 따로 센 값),
+    // 문서의 값은 마지막 줄 뒤 개행까지 센 것으로 보인다.
+    assert_eq!(article.text.chars().count(), 2753);
+    assert!(!article.text.ends_with('\n'));
+    assert_eq!(result.law.law_serial_no, "276123");
+    assert_eq!(result.law.effective_date.raw, "20260102");
+}
+
+#[test]
+fn article_current_requests_full_text_by_id_without_jo() {
+    let client = current_article_client(&full_text_with_article_18_2());
+    client.article("001561", "18의2", None).unwrap();
+
+    let fake = client.transport();
+    let sent = requests(fake);
+    assert_eq!(param(&sent[0], "target"), Some("eflaw"));
+    assert_eq!(param(&sent[0], "ID"), Some("001561"));
+    assert_eq!(param(&sent[0], "JO"), None);
+    assert_oc_only_as_query(fake);
+}
+
+#[test]
+fn article_current_without_branch_matches_article_one_of_the_sample() {
+    let client = client(FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&fixture("eflaw-list-001561.json")),
+    ]));
+
+    let result = client.article("001561", "제1조", None).unwrap();
+
+    // docs/architecture/output-examples/law-article.json과 같은 값.
+    assert_eq!(
+        serde_json::to_value(&result.article).unwrap(),
+        json!({
+            "number": 1,
+            "branch": null,
+            "label": "제1조",
+            "jo": "000100",
+            "title": "목적",
+            "effective_date": {"value": "2026-01-02", "raw": "20260102"},
+            "text": "제1조(목적) 이 법은 상속세 및 증여세의 과세(課稅) 요건과 절차를 규정함으로써 상속세 및 증여세의 공정한 과세, 납세의무의 적정한 이행 확보 및 재정수입의 원활한 조달에 이바지함을 목적으로 한다."
+        })
+    );
+}
+
+#[test]
+fn article_current_ignores_chapter_row_with_same_number() {
+    // 전문 행(제1장)도 조문번호가 "1"이다. 제1조는 조문 행이어야 한다.
+    let client = client(FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&fixture("eflaw-list-001561.json")),
+    ]));
+
+    let result = client.article("001561", "1", None).unwrap();
+
+    assert!(result.article.text.starts_with("제1조(목적)"));
+}
+
+#[test]
+fn article_current_missing_in_full_text_is_not_found_article() {
+    let client = current_article_client(&sample("law-samples/get-eflaw-id.response.json"));
+
+    let error = client.article("001561", "제999조", None).unwrap_err();
+
+    assert!(
+        matches!(
+            &error,
+            Error::NotFound { target: NotFoundTarget::Article { law_id, article } }
+                if law_id == "001561" && article == "제999조"
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn article_current_does_not_match_branch_article_for_plain_number() {
+    // 전문에는 제18조의2만 있고 제18조는 없다.
+    let client = current_article_client(&full_text_with_article_18_2());
+
+    let error = client.article("001561", "18", None).unwrap_err();
+
+    assert!(matches!(
+        error,
+        Error::NotFound {
+            target: NotFoundTarget::Article { .. }
+        }
+    ));
+}
+
+#[test]
+fn article_current_missing_law_is_not_found_law() {
+    let client = client(FakeTransport::json(&sample(
+        "law-samples/get-law-missing-id.response.json",
+    )));
+
+    let error = client.article("999999", "1", None).unwrap_err();
+
+    assert!(matches!(
+        error,
+        Error::NotFound {
+            target: NotFoundTarget::Law { .. }
+        }
+    ));
+}
+
+fn as_of_article_client(article_response: &str) -> LawClient<FakeTransport> {
+    client(FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&fixture("eflaw-list-001561.json")),
+        json_ok(article_response),
+    ]))
+}
+
+#[test]
+fn article_as_of_sample_returns_the_2023_version_of_article_18_2() {
+    let client = as_of_article_client(&sample(
+        "law-samples/article-eflaw-mst-efyd-jo.response.json",
+    ));
+
+    let result = client
+        .article("001561", "18의2", Some("2023-06-01"))
+        .unwrap();
+
+    assert_eq!(result.article.number, 18);
+    assert_eq!(result.article.branch, Some(2));
+    assert_eq!(result.article.jo, "001802");
+    assert_eq!(result.article.label, "제18조의2");
+    assert_eq!(
+        result.article.effective_date.as_ref().unwrap().raw,
+        "20230101"
+    );
+    assert!(result.article.text.starts_with("제18조의2(가업상속공제)\n"));
+    assert_eq!(result.law.law_serial_no, "247439");
+    assert_eq!(result.law.effective_date.raw, "20230101");
+}
+
+#[test]
+fn article_as_of_requests_selected_version_with_jo() {
+    let client = as_of_article_client(&sample(
+        "law-samples/article-eflaw-mst-efyd-jo.response.json",
+    ));
+    client
+        .article("001561", "18의2", Some("2023-06-01"))
+        .unwrap();
+
+    let fake = client.transport();
+    let sent = requests(fake);
+    assert_eq!(sent.len(), 3);
+    let last = &sent[2];
+    assert_eq!(last.url, format!("{BASE}/DRF/lawService.do"));
+    assert_eq!(param(last, "target"), Some("eflaw"));
+    assert_eq!(param(last, "MST"), Some("247439"));
+    assert_eq!(param(last, "efYd"), Some("20230101"));
+    assert_eq!(param(last, "JO"), Some("001802"));
+    assert_oc_only_as_query(fake);
+}
+
+#[test]
+fn article_as_of_result_matches_article_schema() {
+    let client = as_of_article_client(&sample(
+        "law-samples/article-eflaw-mst-efyd-jo.response.json",
+    ));
+    let result = client
+        .article("001561", "제18조의2", Some("2023-06-01"))
+        .unwrap();
+
+    let mut envelope: Value =
+        serde_json::from_str(&sample("output-examples/law-article.json")).unwrap();
+    envelope["law"] = serde_json::to_value(&result.law).unwrap();
+    envelope["article"] = serde_json::to_value(&result.article).unwrap();
+    assert_matches_schema_def(&envelope, "law_article_result");
+}
+
+#[test]
+fn article_as_of_returning_a_different_article_is_unexpected_structure() {
+    // 제19조를 요청했는데 원천이 제18조의2를 돌려준다.
+    let client = as_of_article_client(&sample(
+        "law-samples/article-eflaw-mst-efyd-jo.response.json",
+    ));
+
+    let error = client
+        .article("001561", "19", Some("2023-06-01"))
+        .unwrap_err();
+
+    assert_unexpected_structure(error);
+}
+
+#[test]
+fn article_as_of_response_without_article_key_is_not_found_article() {
+    // 표본은 현행(20251001) 응답이다. 선택한 2023-01-01 시행본의 응답이 되도록 시행일자만 맞춘다.
+    let mut missing: Value =
+        serde_json::from_str(&sample("law-samples/article-law-missing-jo.response.json")).unwrap();
+    missing["법령"]["기본정보"]["시행일자"] = json!("20230101");
+    let client = as_of_article_client(&missing.to_string());
+
+    let error = client
+        .article("001561", "999", Some("2023-06-01"))
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            &error,
+            Error::NotFound { target: NotFoundTarget::Article { article, .. } } if article == "999"
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn article_as_of_before_first_version_is_not_found_version() {
+    let client = client(FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&fixture("eflaw-list-001561.json")),
+    ]));
+
+    let error = client
+        .article("001561", "18의2", Some("2020-01-01"))
+        .unwrap_err();
+
+    assert!(matches!(
+        error,
+        Error::NotFound {
+            target: NotFoundTarget::Version { .. }
+        }
+    ));
+}
+
+// ---------- 본문 조립 ----------
+
+fn text_shapes_document() -> taxsift_ingest_core::law::LawDocument {
+    let client = client(FakeTransport::new(vec![
+        json_ok(&fixture("text-shapes.json")),
+        json_ok(
+            &json!({"LawSearch": {"totalCnt": "1", "law": [{
+                "현행연혁코드": "현행", "법령일련번호": "900001", "법령명한글": "가상 법령",
+                "법령구분명": "법률", "공포번호": "00001", "제개정구분명": "제정",
+                "법령ID": "009999", "시행일자": "20200101", "공포일자": "20200101",
+                "법령약칭명": "가상법"
+            }]}})
+            .to_string(),
+        ),
+    ]));
+    client.get("009999", None).unwrap()
+}
+
+#[test]
+fn text_assembly_handles_every_array_object_and_absent_shape() {
+    let doc = text_shapes_document();
+
+    let expected = [
+        "제1장 총칙",
+        "제1조(첫째) 본문",
+        "둘째 줄",
+        "① 항1",
+        "1. 호1",
+        "가. 목1",
+        "나. 목2a",
+        "다. 목2b",
+        "② 항2",
+        "제2조(둘째)",
+        "1. 호 단독",
+        "가. 단일 목",
+        "제3조 삭제",
+        "제4조의2(형제 목)",
+        "① x",
+        "1. y",
+        "가. z",
+    ]
+    .join("\n");
+    assert_eq!(doc.text, expected);
+}
+
+#[test]
+fn text_assembly_excludes_addenda_amendment_text_and_reasons() {
+    let doc = text_shapes_document();
+
+    for excluded in ["부칙 제외 문구", "개정문 제외 문구", "제개정이유 제외 문구"]
+    {
+        assert!(!doc.text.contains(excluded), "{excluded}");
+    }
+}
+
+#[test]
+fn text_shapes_law_version_uses_short_name_and_ministry_object() {
+    let doc = text_shapes_document();
+
+    assert_eq!(doc.law.short_name.as_deref(), Some("가상법"));
+    assert_eq!(doc.law.ministry.as_ref().unwrap().code, "1000000");
+    assert_eq!(
+        doc.law.ministry.as_ref().unwrap().name.as_deref(),
+        Some("가상부")
+    );
+}
+
+// ---------- 오류 판정 ----------
+
+fn search_error(
+    responses: Vec<Result<taxsift_ingest_core::http::Response, TransportError>>,
+) -> Error {
+    client(FakeTransport::new(responses))
+        .search("상속세", 1, 10)
+        .unwrap_err()
+}
+
+#[test]
+fn transport_failure_is_network_error_for_law() {
+    let error = search_error(vec![Err(TransportError::Timeout)]);
+
+    assert!(
+        matches!(
+            error,
+            Error::Network {
+                system: Source::Law,
+                reason: TransportError::Timeout
+            }
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn non_2xx_status_is_source_format_http_status() {
+    let error = search_error(vec![Ok(response(500, Some("text/plain"), "oops"))]);
+
+    assert!(
+        matches!(
+            error,
+            Error::SourceFormat {
+                system: Source::Law,
+                http_status: Some(500),
+                reason: FormatReason::HttpStatus,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn html_page_is_source_format_not_json() {
+    let error = search_error(vec![Ok(response(
+        200,
+        Some("text/html;charset=UTF-8"),
+        &sample("law-samples/error-html-page.response.html"),
+    ))]);
+
+    assert!(
+        matches!(
+            error,
+            Error::SourceFormat {
+                system: Source::Law,
+                http_status: Some(200),
+                reason: FormatReason::NotJson,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn valid_json_with_html_content_type_is_source_format_not_json() {
+    // law-interface.md 10절: Content-Type이 JSON이 아니면 본문이 JSON이어도 형식 오류다.
+    // 매개변수에 json이 들어 있어도 미디어 타입이 HTML이면 JSON이 아니다.
+    for content_type in ["text/html;charset=UTF-8", "text/html; profile=json"] {
+        let error = search_error(vec![Ok(response(
+            200,
+            Some(content_type),
+            &sample("law-samples/search-law.response.json"),
+        ))]);
+
+        assert!(
+            matches!(
+                error,
+                Error::SourceFormat {
+                    reason: FormatReason::NotJson,
+                    ..
+                }
+            ),
+            "{content_type}: {error:?}"
+        );
+    }
+}
+
+#[test]
+fn user_verification_failure_is_source_auth_with_result_and_message() {
+    let error = search_error(vec![json_ok(&sample(
+        "law-samples/error-auth-failed.response.json",
+    ))]);
+
+    match error {
+        Error::SourceAuth {
+            source_result,
+            source_message,
+        } => {
+            assert_eq!(source_result, "사용자 정보 검증에 실패하였습니다.");
+            assert_eq!(
+                source_message.as_deref(),
+                Some(
+                    "OPEN API 호출 시 사용자 검증을 위하여 정확한 서버장비의 IP주소 및 도메인주소를 등록해 주세요."
+                )
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn unknown_oc_response_is_source_auth() {
+    let error = search_error(vec![json_ok(&sample(
+        "law-samples/error-oc-unknown.response.json",
+    ))]);
+
+    assert!(matches!(error, Error::SourceAuth { .. }), "{error:?}");
+}
+
+#[test]
+fn missing_oc_response_is_source_error_with_message() {
+    let error = search_error(vec![json_ok(&sample(
+        "law-samples/error-oc-missing.response.json",
+    ))]);
+
+    match error {
+        Error::SourceError {
+            system: Source::Law,
+            source_message,
+        } => assert_eq!(
+            source_message.as_deref(),
+            Some("필수 입력값이 존재하지 않습니다. 요청 URL을 확인해 주세요.")
+        ),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn auth_error_redacts_oc_echoed_by_the_source() {
+    let body = json!({
+        "result": "사용자 정보 검증에 실패하였습니다.",
+        "msg": format!("{OC} 는 등록되지 않았다")
+    });
+
+    let error = search_error(vec![json_ok(&body.to_string())]);
+
+    assert!(!format!("{error:?}").contains(OC));
+}
+
+#[test]
+fn search_response_with_unrelated_top_level_is_unexpected_structure() {
+    let error = search_error(vec![json_ok(r#"{"foo": 1}"#)]);
+
+    assert_unexpected_structure(error);
+}
+
+// ---------- 검증 ----------
+
+fn assert_invalid(error: Error, argument: &str) {
+    match error {
+        Error::InvalidArgument { argument: a, .. } => assert_eq!(a, argument),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn invalid_search_arguments_are_rejected_before_any_request() {
+    let long = "가".repeat(201);
+    let cases: [(&str, u32, u32, &str); 7] = [
+        ("", 1, 10, "<QUERY>"),
+        ("   ", 1, 10, "<QUERY>"),
+        (long.as_str(), 1, 10, "<QUERY>"),
+        ("상속세", 0, 10, "--page"),
+        ("상속세", 1001, 10, "--page"),
+        ("상속세", 1, 0, "--limit"),
+        ("상속세", 1, 101, "--limit"),
+    ];
+    for (query, page, limit, argument) in cases {
+        let client = client(FakeTransport::new(vec![]));
+
+        assert_invalid(client.search(query, page, limit).unwrap_err(), argument);
+        assert!(requests(client.transport()).is_empty());
+    }
+}
+
+#[test]
+fn search_accepts_boundary_arguments() {
+    let long = "가".repeat(200);
+    for (query, page, limit) in [("상", 1, 1), (long.as_str(), 1000, 100)] {
+        let client = client(FakeTransport::json(r#"{"LawSearch": {"totalCnt": "0"}}"#));
+
+        client.search(query, page, limit).unwrap();
+    }
+}
+
+#[test]
+fn invalid_law_id_is_rejected_before_any_request() {
+    for law_id in ["", "1561", "0015611", "00156a", "００１５６１", " 01561"] {
+        let client = client(FakeTransport::new(vec![]));
+
+        assert_invalid(client.get(law_id, None).unwrap_err(), "--law-id");
+        assert_invalid(client.article(law_id, "1", None).unwrap_err(), "--law-id");
+        assert!(requests(client.transport()).is_empty(), "{law_id}");
+    }
+}
+
+#[test]
+fn zero_stripped_law_id_error_suggests_padded_value() {
+    let client = client(FakeTransport::new(vec![]));
+
+    match client.get("1561", None).unwrap_err() {
+        Error::InvalidArgument { reason, .. } => assert!(reason.contains("001561"), "{reason}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn invalid_as_of_is_rejected_before_any_request() {
+    for as_of in [
+        "",
+        "20230101",
+        "2023-1-1",
+        "2023-13-01",
+        "2023-02-30",
+        "2023/01/01",
+        "2023-01-01 ",
+        "1899-12-31",
+    ] {
+        let client = client(FakeTransport::new(vec![]));
+
+        assert_invalid(client.get("001561", Some(as_of)).unwrap_err(), "--as-of");
+        assert_invalid(
+            client.article("001561", "1", Some(as_of)).unwrap_err(),
+            "--as-of",
+        );
+        assert!(requests(client.transport()).is_empty(), "{as_of}");
+    }
+}
+
+#[test]
+fn invalid_article_is_rejected_before_any_request() {
+    let client = client(FakeTransport::new(vec![]));
+
+    assert_invalid(
+        client.article("001561", "18-2", None).unwrap_err(),
+        "--article",
+    );
+    assert!(requests(client.transport()).is_empty());
+}
+
+#[test]
+fn leap_day_as_of_is_accepted() {
+    let client = as_of_get_client_with_doc(
+        vec![fixture("eflaw-list-001561.json")],
+        selected_doc_effective_on("20240101"),
+    );
+
+    client.get("001561", Some("2024-02-29")).unwrap();
+}
+
+// ---------- 조문 번호 ----------
+
+#[test]
+fn parse_article_accepts_the_four_documented_forms() {
+    let cases = [
+        ("18", (18, None)),
+        ("18의2", (18, Some(2))),
+        ("제18조", (18, None)),
+        ("제18조의2", (18, Some(2))),
+        ("1", (1, None)),
+        ("9999", (9999, None)),
+        ("제9999조의99", (9999, Some(99))),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(parse_article(input).unwrap(), expected, "{input}");
+    }
+}
+
+#[test]
+fn parse_article_rejects_everything_else() {
+    let cases = [
+        "",
+        "18-2",
+        "18조의2",
+        "제18조 의2",
+        "제18조제1항",
+        "0",
+        "10000",
+        "18의0",
+        "18의100",
+        "제0조",
+        "제18",
+        "18조",
+        "제18조의",
+        "18의",
+        "의2",
+        "-1",
+        "+18",
+        " 18",
+        "18 ",
+        "１８",
+        "제18조의2의3",
+        "18의2의3",
+    ];
+    for input in cases {
+        match parse_article(input) {
+            Err(Error::InvalidArgument { argument, .. }) => {
+                assert_eq!(argument, "--article", "{input}")
+            }
+            other => panic!("{input}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn jo_pads_article_to_four_and_branch_to_two_digits() {
+    assert_eq!(jo(18, Some(2)), "001802");
+    assert_eq!(jo(18, None), "001800");
+    assert_eq!(jo(2, None), "000200");
+    assert_eq!(jo(9999, Some(99)), "999999");
+}
+
+// ---------- 실제 전송: OC는 query 파라미터로만 ----------
+
+#[test]
+fn oc_is_sent_only_as_a_query_parameter_over_the_wire() {
+    let server = MockServer::start(
+        200,
+        "application/json;charset=UTF-8",
+        r#"{"LawSearch": {"totalCnt": "0"}}"#,
+    );
+    let transport = UreqTransport::without_proxy(Duration::from_secs(5), Duration::ZERO);
+    let client = LawClient::new(transport, server.url.clone(), oc());
+
+    client.search("상속세", 1, 10).unwrap();
+
+    let received = server.received();
+    assert_eq!(received.method, "GET");
+    let (path, query) = received.target.split_once('?').unwrap();
+    assert_eq!(path, "/DRF/lawSearch.do");
+    let pairs: Vec<&str> = query.split('&').collect();
+    assert!(pairs.contains(&format!("OC={OC}").as_str()), "{query}");
+    assert!(pairs.contains(&"type=JSON"), "{query}");
+    assert!(pairs.contains(&"target=law"), "{query}");
+    assert_eq!(query.matches(OC).count(), 1, "{query}");
+    assert!(received.headers.iter().all(|(_, v)| !v.contains(OC)));
+    assert!(received.body.is_empty());
+}
+
+#[test]
+fn base_url_constant_is_the_production_host() {
+    assert_eq!(BASE_URL, "https://www.law.go.kr");
+}
+
+// ---------- 리뷰 회귀: 시행본 목록의 완전성과 응답 대조 ----------
+
+fn list_page(total: &str, rows: &[Value]) -> String {
+    json!({"LawSearch": {"totalCnt": total, "law": rows}}).to_string()
+}
+
+fn list_rows() -> Vec<Value> {
+    let full: Value = serde_json::from_str(&fixture("eflaw-list-001561.json")).unwrap();
+    full["LawSearch"]["law"].as_array().unwrap().clone()
+}
+
+#[test]
+fn version_list_ending_early_is_unexpected_structure_not_partial_result() {
+    let rows = list_rows();
+    // 전체 4건이라면서 둘째 쪽이 비어 있다. 247439(2023-01-01)는 받지 못한 쪽에 있을 수 있다.
+    let client = as_of_get_client(vec![list_page("4", &rows[..2]), list_page("4", &[])]);
+
+    assert_unexpected_structure(client.get("001561", Some("2023-06-01")).unwrap_err());
+}
+
+#[test]
+fn version_list_repeating_the_same_page_stops_with_unexpected_structure() {
+    let rows = list_rows();
+    let client = client(FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&list_page("6", &rows[..2])),
+        json_ok(&list_page("6", &rows[..2])),
+    ]));
+
+    assert_unexpected_structure(client.get("001561", Some("2023-06-01")).unwrap_err());
+    assert_eq!(requests(client.transport()).len(), 3);
+}
+
+#[test]
+fn version_list_larger_than_request_budget_fails_without_paging_through() {
+    let rows = list_rows();
+    let client = client(FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&list_page("100000", &rows)),
+    ]));
+
+    assert_unexpected_structure(client.get("001561", Some("2023-06-01")).unwrap_err());
+    assert_eq!(requests(client.transport()).len(), 2);
+}
+
+#[test]
+fn as_of_document_with_other_effective_date_than_selected_is_unexpected_structure() {
+    // 2025-01-01이면 262111(20240101)을 고르지만 원천이 2023-01-01 시행본을 돌려준다.
+    let client = as_of_get_client(vec![fixture("eflaw-list-001561.json")]);
+
+    assert_unexpected_structure(client.get("001561", Some("2025-01-01")).unwrap_err());
+}
+
+#[test]
+fn as_of_article_with_other_effective_date_than_selected_is_unexpected_structure() {
+    let client = client(FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&fixture("eflaw-list-001561.json")),
+        json_ok(&sample(
+            "law-samples/article-eflaw-mst-efyd-jo.response.json",
+        )),
+    ]));
+
+    assert_unexpected_structure(
+        client
+            .article("001561", "18의2", Some("2025-01-01"))
+            .unwrap_err(),
+    );
+}
+
+#[test]
+fn current_document_of_another_law_id_is_unexpected_structure() {
+    let client = client(FakeTransport::new(vec![json_ok(&sample(
+        "law-samples/get-eflaw-id.response.json",
+    ))]));
+
+    assert_unexpected_structure(client.get("003814", None).unwrap_err());
+}
+
+// ---------- 보안 리뷰 회귀: 원천이 되돌려 준 OC ----------
+
+fn client_with_oc(oc_value: &str, fake: FakeTransport) -> LawClient<FakeTransport> {
+    let oc = resolve_law_oc(|k| (k == "LAW_OC").then(|| oc_value.to_string()), None).unwrap();
+    LawClient::new(fake, BASE, oc)
+}
+
+#[test]
+fn auth_failure_is_judged_on_the_original_text_even_if_oc_is_part_of_it() {
+    let fake = FakeTransport::new(vec![json_ok(&sample(
+        "law-samples/error-auth-failed.response.json",
+    ))]);
+
+    let error = client_with_oc("사용자", fake)
+        .search("상속세", 1, 10)
+        .unwrap_err();
+
+    assert!(matches!(error, Error::SourceAuth { .. }), "{error:?}");
+    assert!(!format!("{error:?}").contains("사용자"), "{error:?}");
+}
+
+#[test]
+fn oc_made_of_mask_characters_never_survives_in_errors() {
+    let body = json!({"result": "검증 실패 ***", "msg": "키 ***"}).to_string();
+    let fake = FakeTransport::new(vec![json_ok(&body)]);
+
+    let error = client_with_oc("***", fake)
+        .search("상속세", 1, 10)
+        .unwrap_err();
+
+    assert!(!format!("{error:?}").contains("***"), "{error:?}");
+}
+
+#[test]
+fn oc_echoed_in_a_model_field_is_rejected_not_returned() {
+    let mut body: Value =
+        serde_json::from_str(&sample("law-samples/search-law.response.json")).unwrap();
+    body["LawSearch"]["law"][0]["법령명한글"] = json!(format!("상속세 {OC}"));
+    let error = search_error(vec![json_ok(&body.to_string())]);
+
+    assert_unexpected_structure(error);
+}
+
+#[test]
+fn oc_echoed_in_a_name_used_for_the_next_request_stops_before_sending_it() {
+    let mut doc: Value =
+        serde_json::from_str(&sample("law-samples/get-eflaw-id.response.json")).unwrap();
+    doc["법령"]["기본정보"]["법령명_한글"] = json!(format!("상속세 {OC}"));
+    let client = client(FakeTransport::new(vec![json_ok(&doc.to_string())]));
+
+    assert_unexpected_structure(client.get("001561", Some("2023-06-01")).unwrap_err());
+    assert_eq!(requests(client.transport()).len(), 1);
+}
+
+#[test]
+fn oc_echoed_in_content_type_is_not_kept_in_the_error() {
+    let error = search_error(vec![Ok(response(
+        200,
+        Some(&format!("text/html; x={OC}")),
+        "<html></html>",
+    ))]);
+
+    assert!(!format!("{error:?}").contains(OC), "{error:?}");
+}
+
+// ---------- 보안 재리뷰 회귀 ----------
+
+#[test]
+fn oc_with_json_escaped_characters_echoed_in_a_field_is_still_rejected() {
+    let oc_value = r#"k"e\y"#;
+    let mut body: Value =
+        serde_json::from_str(&sample("law-samples/search-law.response.json")).unwrap();
+    body["LawSearch"]["law"][0]["법령명한글"] = json!(format!("상속세 {oc_value}"));
+    let fake = FakeTransport::new(vec![json_ok(&body.to_string())]);
+
+    let error = client_with_oc(oc_value, fake)
+        .search("상속세", 1, 10)
+        .unwrap_err();
+
+    assert_unexpected_structure(error);
+}
+
+#[test]
+fn oc_equal_to_a_field_name_does_not_break_a_normal_response() {
+    let fake = FakeTransport::new(vec![json_ok(&sample(
+        "law-samples/search-law.response.json",
+    ))]);
+
+    let result = client_with_oc("law_id", fake)
+        .search("상속세", 1, 10)
+        .unwrap();
+
+    assert_eq!(result.items.len(), 3);
+}
+
+#[test]
+fn serial_no_echoing_oc_in_version_list_is_rejected_before_the_next_request() {
+    let mut list: Value = serde_json::from_str(&fixture("eflaw-list-001561.json")).unwrap();
+    for row in list["LawSearch"]["law"].as_array_mut().unwrap() {
+        row["법령일련번호"] = json!(OC);
+    }
+    let client = client(FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&list.to_string()),
+    ]));
+
+    assert_unexpected_structure(client.get("001561", Some("2023-06-01")).unwrap_err());
+    assert_eq!(requests(client.transport()).len(), 2);
+}
+
+#[test]
+fn omitted_source_message_never_contains_the_oc_even_if_oc_is_in_the_notice_words() {
+    let body = json!({"result": "인증키 오류", "msg": "인증키 확인"}).to_string();
+    let fake = FakeTransport::new(vec![json_ok(&body)]);
+
+    let error = client_with_oc("인증키", fake)
+        .search("상속세", 1, 10)
+        .unwrap_err();
+
+    assert!(!format!("{error:?}").contains("인증키"), "{error:?}");
+}
+
+/// 숫자로만 된 OC가 시행본 목록의 `field`로 되돌아오면, 다음 요청을 보내기 전에 거절한다.
+fn numeric_oc_echoed_in_version_field_is_not_sent(oc_value: &str, field: &str) {
+    let mut list: Value = serde_json::from_str(&fixture("eflaw-list-001561.json")).unwrap();
+    for row in list["LawSearch"]["law"].as_array_mut().unwrap() {
+        row[field] = json!(oc_value);
+    }
+    let fake = FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&list.to_string()),
+    ]);
+    let client = client_with_oc(oc_value, fake);
+
+    assert_unexpected_structure(client.get("001561", Some("2099-12-31")).unwrap_err());
+    assert_eq!(requests(client.transport()).len(), 2);
+}
+
+#[test]
+fn numeric_oc_echoed_as_serial_no_is_not_sent_as_mst() {
+    numeric_oc_echoed_in_version_field_is_not_sent("990011", "법령일련번호");
+}
+
+#[test]
+fn eight_digit_oc_echoed_as_effective_date_is_not_sent_as_efyd() {
+    numeric_oc_echoed_in_version_field_is_not_sent("20200101", "시행일자");
+}
