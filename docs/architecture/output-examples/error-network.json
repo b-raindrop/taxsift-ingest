@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "kind": "error",
+  "error": {
+    "code": "network",
+    "exit_code": 8,
+    "retryable": true,
+    "message": "taxlaw.nts.go.kr에 연결하지 못했다(시간 초과).",
+    "hint": "잠시 뒤 같은 명령을 다시 실행한다.",
+    "suggested_commands": [
+      "taxsift-ingest ruling search 상속주택 --type inquiry"
+    ],
+    "details": {
+      "source": "taxlaw.nts.go.kr",
+      "reason": "timeout"
+    }
+  }
+}

@@ -1,0 +1,351 @@
+# taxsift-ingest 출력 계약
+
+이 문서는 이슈 #4의 결과다. `taxsift-ingest`가 stdout과 stderr에 쓰는 JSON의 필드, 필수 여부, null의 의미, 종료 코드를 정한다. 명령 문법과 오류가 생기는 조건은 [CLI 명세](cli-spec.md)(#3)가 정하고, 이 문서는 그 결과를 어떻게 표현하는지 정한다.
+
+- 스키마: [`schemas/output.schema.json`](schemas/output.schema.json) (JSON Schema 2020-12)
+- 예시: [`output-examples/`](output-examples/) (12절)
+- 원천 값의 근거: [국세법령정보시스템 조사](source-interface.md)(#1), [국가법령정보 조사](law-interface.md)(#2)
+
+## 1. 원칙
+
+- 에이전트는 출력 하나만 보고 성공, 빈 결과, 판단이 필요한 결과, 실패를 구분할 수 있어야 한다. 모든 출력의 최상위 `kind`가 그 구분을 맡는다.
+- 원천의 식별자와 번호는 문자열로 보존한다. 앞의 0을 지우거나 숫자로 바꾸지 않는다.
+- 원천 값을 정규화할 때는 원천 값도 함께 둔다. 정규화에 실패하면 정규화 값을 `null`로 두고 원천 값은 그대로 둔다.
+- 값이 없거나 확인하지 못한 경우는 `null`로 표시하고, 빈 문자열이나 0으로 대신하지 않는다. 필드마다 `null`의 의미를 표에 적었다.
+- 본문을 고쳐 쓰거나 요약하지 않는다. HTML을 텍스트로 바꿀 때도 줄바꿈과 공백만 정리한다(5절).
+
+## 2. 공통 구조
+
+### 출력 스트림
+
+| 상황 | stdout | stderr | 종료 코드 |
+|---|---|---|---|
+| 성공(빈 결과 포함) | 성공 JSON 1개 | 비어 있음 | 0 |
+| 실패 | 비어 있음 | 오류 JSON 1개(`kind`=`error`) | 9절 |
+
+- JSON은 한 줄로 쓰고 끝에 줄바꿈 하나를 붙인다. `output-examples/`의 예시는 읽기 쉽게 들여쓰기를 했지만, 실제 출력은 한 줄이다.
+- 인코딩은 UTF-8이다. 한글은 `\uXXXX`로 바꾸지 않고 그대로 쓴다.
+- `--format text`의 출력은 사람이 읽는 형식이고 이 계약의 대상이 아니다. 종료 코드는 같다.
+
+### 최상위 필드
+
+| 필드 | 타입 | 필수 | 의미 |
+|---|---|---|---|
+| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.0"`이다(11절) |
+| `kind` | 문자열 | 예 | `search_result`, `document`, `law_search_result`, `law_document`, `law_article`, `capabilities`, `error` 중 하나 |
+| `source` | 문자열 | `capabilities`·`error` 제외 필수 | `taxlaw.nts.go.kr` 또는 `law.go.kr` |
+| `request` | 객체 | `capabilities`·`error` 제외 필수 | 실제로 실행한 요청. 기본값을 채우고 입력을 정규화한 값이다. 에이전트는 이 값으로 다음 페이지나 이어 읽기 명령을 만든다 |
+| `retrieved_at` | 문자열 | `capabilities`·`error` 제외 필수 | 원천 응답을 받은 시각. UTC, `YYYY-MM-DDThh:mm:ssZ` |
+
+### 날짜와 시각
+
+| 형태 | 구조 | 예 |
+|---|---|---|
+| 날짜 | `{"value": "YYYY-MM-DD" 또는 null, "raw": 원천 문자열}` | `{"value": "2026-10-29", "raw": "20261029000000"}` |
+| 원천 시각 | `{"value": "YYYY-MM-DDThh:mm:ss" 또는 null, "raw": 원천 문자열}` | `{"value": "2026-10-29T13:41:35", "raw": "20261029134135"}` |
+
+- `value`가 `null`이면 원천 값을 날짜로 해석하지 못한 것이다. `raw`는 항상 원천 값 그대로다.
+- 원천 시각에는 시간대를 붙이지 않는다. 원천이 한국 시간으로 보이지만 확인하지 못했다.
+- 국세 자료의 생산일자(`DCM_RGT_DTM`, `ntstDcmRgtDt`)와 등록일시(`frsRgtDtm`)는 다른 필드로 둔다(#1 5·6절).
+
+### 문자열 정리
+
+- 국세 검색 응답의 강조 표시 `<!HS>`, `<!HE>`는 지운다(#1 5·7절). 그 밖의 글자는 바꾸지 않는다.
+- 문자열 앞뒤 공백은 지운다(#2 7절의 `"① "`처럼 원천이 붙여 보내는 공백).
+- 응답 안의 `OC` 값과 입력자 내부 식별값(`INPT_OPTR_*`, `*UserId`)은 어떤 필드에도 넣지 않는다.
+
+## 3. 국세 검색 (`kind`=`search_result`)
+
+`ruling search`, `precedent search`의 출력이다.
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `request.group` | `ruling`, `precedent` | 아님 | 명령 그룹 |
+| `request.type` | 자료 유형 값 | 아님 | `--type` |
+| `request.query`, `page`, `limit`, `sort` | | 아님 | 입력과 기본값 |
+| `request.from`, `request.to` | `YYYY-MM-DD` | 지정하지 않음 | `--from`, `--to` |
+| `pagination` | 객체 | 아님 | 6절 |
+| `items[]` | 배열 | 아님. 결과가 없으면 `[]` | `body[].dcm` |
+
+`items[]`의 필드:
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `id` | 숫자 문자열 | 아님 | `DOC_ID`. `get --id`에 그대로 넣는다 |
+| `document_number` | 문자열 | 아님 | `NTST_DCM_DSCM_CNTN`, 강조 표시 제거 |
+| `group`, `type` | 문자열 | 아님 | 원천 코드로 정한다 |
+| `type_code` | 문자열 | 아님 | `NTST_DCM_CL_CD` (`02` 등) |
+| `type_name` | 문자열 | 아님 | `LBL1_TTL` (`질의회신` 등) |
+| `title` | 문자열 | 아님 | `TTL`, 강조 표시 제거 |
+| `summary` | 문자열 | 원천에 요지가 없음 | `GIST_CNTN`, 강조 표시 제거 |
+| `tax_category` | `{code, name}` | 원천에 세목이 없음 | `NTST_TLAW_CL_CD`, `NTST_TLAW_CL_NM` |
+| `produced_date` | 날짜 | 아님 | `DCM_RGT_DTM` |
+| `url` | 문자열 | 아님 | `https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=<id>`. 브라우저에서 본문이 보이는지는 확인하지 못했다(#1 6절) |
+| `full_text_status` | `"not_fetched"` | 아님 | 검색은 상세를 조회하지 않는다는 표시. 본문은 `get`으로 받는다 |
+
+- 검색 결과에는 등록일시를 넣지 않는다. 검색 응답의 `FRS_RGT_DTM`은 상세의 `frsRgtDtm`과 값이 달랐고, 상세와 같은 값을 가진 `DATE`는 의미를 확인하지 못했다(#1 5절, 이번에 `200000000000024072`로 다시 확인).
+- 검색 결과의 유형은 `--type`으로 거른 유형과 같다.
+
+## 4. 국세 상세 (`kind`=`document`)
+
+`ruling get`, `precedent get`의 출력이다.
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `request.by` | `id`, `number` | 아님 | 쓴 옵션 |
+| `request.id`, `request.number` | 문자열 | 쓰지 않은 쪽 | `--id`, `--number` |
+| `request.max_chars`, `request.offset` | 정수 | 아님 | 입력과 기본값 |
+| `document.id` | 숫자 문자열 | 아님 | `dcmDVO.ntstDcmId` |
+| `document.document_number` | 문자열 | 아님 | `ntstDcmDscmCntn` |
+| `document.group`, `type`, `type_code` | 문자열 | 아님 | `ntstDcmClCd` |
+| `document.type_name` | 문자열 | 아님 | 유형 표(cli-spec.md 3절)의 이름 |
+| `document.title` | 문자열 | 아님 | `ntstDcmTtl` |
+| `document.summary` | 문자열 | 원천에 요지가 없음 | `ntstDcmGistCntn` |
+| `document.conclusion` | `{status, text}` | 아님 | `ntstDcmCntn`. 아래 설명 |
+| `document.tax_category` | `{code, name}` | 원천에 세목이 없음 | `ntstTlawClCd`. 이름은 세목 코드표에서 찾고, 없으면 `name`이 `null` |
+| `document.decision_type_code` | 문자열 | 원천에 값이 없음 | `ntstDcmDcsClCd`. 해석례는 `ZZ` |
+| `document.producing_org` | `{code, name}` | 원천에 값이 없음 | `ntstDcmSrcsOrgnClCd`. 이름은 실측한 `01` 국세청, `04` 조세심판원, `52` 행정법원만 넣고 나머지는 `null` |
+| `document.produced_date` | 날짜 | 아님 | `ntstDcmRgtDt` |
+| `document.registered_at` | 원천 시각 | 원천에 값이 없음 | `frsRgtDtm` |
+| `document.related_laws[]` | `{name}` 배열 | 아님. 없으면 `[]` | `dcmRltnStttList[].ntstTextNm` |
+| `document.related_documents` | 객체 | 아님 | `trilPsagList`. 아래 설명 |
+| `document.attachments` | 항상 `null` | 1.0에서는 항상 null | 첨부 정보를 해석하지 않는다는 뜻. "첨부 없음"이 아니다 |
+| `document.full_text` | 객체 | 아님 | 5절 |
+| `document.url` | 문자열 | 아님 | 3절과 같은 형식 |
+
+`conclusion.status`:
+
+| 값 | 뜻 | `text` |
+|---|---|---|
+| `provided` | 회신·결정 요약 문장이 있다 | 문장 |
+| `notice_only` | 원천이 "판결 내용은 붙임과 같습니다."처럼 안내 문장만 줬다(#1 6절). 실제 내용은 `full_text`에 있다 | 안내 문장 |
+| `not_provided` | 원천에 값이 없다 | `null` |
+
+`notice_only`는 구현이 관리하는 안내 문장 목록과 정확히 같을 때만 쓴다. 목록의 첫 항목은 #1에서 본 문장이고, 판례 상세를 구현할 때(#12) 다시 확인한다.
+
+`related_documents`는 관련 문서 목록이다. 한 문서에 1,820건까지 왔으므로(#1 6절) 앞의 20건만 넣는다.
+
+| 필드 | 뜻 |
+|---|---|
+| `total` | 원천이 준 전체 건수 |
+| `truncated` | `total`이 20보다 크면 `true` |
+| `items[]` | `{id, document_number, produced_date}` 최대 20건. 원천 순서 그대로 |
+
+첨부 파일은 1.0에서 다루지 않는다. 확인한 상세 응답 2건(`detail-advance-ruling` 표본과 2026-11-17에 조회한 `200000000000024072`)에서 첨부 필드(`fleDVOList`)는 모두 `null`이었고, 첨부만 있는 문서는 보지 못했다. 그런 문서가 본문 HTML을 주지 않으면 `full_text.status`가 `not_provided`로 나온다. 첨부 구조를 확인하면 `attachments`를 배열로 바꾸는 minor 버전을 낸다(11절).
+
+## 5. 본문 (`full_text`)
+
+국세 상세와 법령 전문이 같은 구조를 쓴다.
+
+| 필드 | 타입 | 뜻 |
+|---|---|---|
+| `status` | `provided`, `not_provided` | 원천이 본문을 줬는지 |
+| `format` | `"text"` | 본문 형식. 1.0에서는 텍스트만 |
+| `text` | 문자열 또는 null | `offset`부터 `max_chars`자까지의 본문. `not_provided`이면 `null` |
+| `offset` | 정수 | 이번 출력이 시작한 글자 위치. `request.offset`과 같다 |
+| `returned_chars` | 정수 | `text`의 글자 수 |
+| `total_chars` | 정수 또는 null | 전체 본문 글자 수. `not_provided`이면 `null` |
+| `truncated` | 불리언 | 뒤에 남은 본문이 있으면 `true` |
+| `next_offset` | 정수 또는 null | 이어 읽을 때 `--offset`에 줄 값. `truncated`가 `false`이면 `null` |
+
+- 글자는 Unicode 문자(코드 포인트) 단위로 센다.
+- 에이전트는 `truncated`가 `true`이면 같은 명령에 `--offset <next_offset>`을 붙여 이어 읽는다.
+- 본문이 빈 문자열이면 `status`는 `provided`, `total_chars`는 0이다. 원천이 본문 자체를 주지 않았을 때만 `not_provided`다.
+
+### 국세 본문의 텍스트 변환
+
+원천 본문은 `dcmHwpEditorDVOList[]`에서 `dcmFleTy`가 `html`인 항목의 HTML이다(#1 6절). 다음 규칙으로 텍스트로 바꾼다.
+
+1. `script`, `style` 요소를 지운다.
+2. 블록 요소(`p`, `div`, `br`, `li`, `tr`, `td`, `th`, `table`, 제목 요소)의 경계에서 줄을 바꾼다.
+3. 태그를 지우고 HTML 엔티티를 글자로 바꾼다. `&nbsp;`는 공백이 된다.
+4. 줄마다 앞뒤 공백을 지우고, 빈 줄을 지운다.
+
+표는 칸마다 한 줄이 되어 행·열 구조가 사라진다. 이 손실은 1.0에서 받아들인다. 원문 HTML 출력은 예정 옵션으로 남긴다(13절). 질의회신 `서면-2025-법규재산-4289`의 본문 HTML은 111,277바이트였고, 위 규칙으로 바꾸면 2,511자였다(2026-11-17 조회, 규칙 초안으로 센 값). 정확한 변환 결과는 #7의 테스트에서 확정한다.
+
+### 법령 본문의 텍스트 변환
+
+`조문.조문단위[]` 순서대로 `조문내용`, `항내용`, `호내용`, `목내용`을 한 줄씩 잇는다. 장·절 제목 행(`조문여부`=`전문`)도 포함한다. `항`·`호`·`목`이 배열, 객체, 없음 중 어느 형태로 와도 같은 순서로 처리한다(#2 6절). 부칙, 개정문, 제개정이유는 1.0의 본문에 넣지 않는다.
+
+## 6. 페이지 (`pagination`)
+
+| 필드 | 타입 | 뜻 |
+|---|---|---|
+| `page` | 정수 | 이번 페이지 번호 |
+| `limit` | 정수 | 이번 요청의 페이지 크기 |
+| `returned` | 정수 | `items`의 실제 건수 |
+| `total` | 정수 또는 null | 원천이 알려 준 전체 건수. 원천이 주지 않았으면 `null` |
+| `has_more` | 불리언 또는 null | 이 페이지 뒤에 결과가 더 있는지. 알 수 없으면 `null` |
+| `next_page` | 정수 또는 null | 다음에 요청할 페이지 번호. 더 없거나, 페이지 상한(1,000)을 넘거나, 알 수 없으면 `null` |
+
+- 국세 검색의 `total`은 `top[0].categoryMap.SUB_ID_CATEGORY`에서 `--type`의 코드(`001_<코드>`) 행의 `count`다(#1 5절). 그 행이 없으면 `null`이다. 다만 결과가 0건이고 목록 자체가 비어 있으면 0이다(#1 5절의 빈 결과).
+- 법령 검색의 `total`은 `LawSearch.totalCnt`다(#2 5절).
+- `has_more`는 `total`을 알면 `page × limit < total`이다. `total`이 `null`이면 `returned`가 `limit`보다 작을 때 `false`, 같을 때 `null`(알 수 없음)이다.
+- `next_page`는 `has_more`가 `false`가 아니고 `page + 1`이 1,000 이하일 때 `page + 1`이다. `has_more`가 `null`이면 그 페이지는 비어 있을 수 있다.
+- `has_more`가 `true`인데 `next_page`가 `null`이면 페이지 상한(cli-spec.md 5절의 `--page` 최댓값)에 걸린 것이다. 더 넘기지 말고 검색어나 날짜 범위를 좁힌다.
+- 다음 페이지는 같은 `limit`으로 요청해야 이어진다(cli-spec.md 5절). `request.limit`을 그대로 쓴다.
+
+## 7. 법령
+
+### 법령 정보 (`law_version`)
+
+`law_search_result.items[]`, `law_document.law`, `law_article.law`가 같은 구조를 쓴다.
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `law_id` | 6자리 숫자 문자열 | 아님 | `법령ID` |
+| `law_serial_no` | 숫자 문자열 | 아님 | `법령일련번호`(MST). 공포본 하나 |
+| `law_key` | 19자리 숫자 문자열 | 검색 결과(원천이 주지 않음) | `법령키` |
+| `name` | 문자열 | 아님 | `법령명한글`, `법령명_한글` |
+| `short_name` | 문자열 | 약칭 없음(원천의 빈 문자열) | `법령약칭명`, `법령명약칭` |
+| `law_kind` | 문자열 | 아님 | `법령구분명`, `법종구분.content` |
+| `promulgation_date` | 날짜 | 아님 | `공포일자` |
+| `promulgation_no` | 문자열 | 아님 | `공포번호`. 앞의 0 보존 |
+| `effective_date` | 날짜 | 아님 | 이 시행본의 `시행일자` |
+| `revision_type` | 문자열 | 원천에 값이 없음 | `제개정구분명`, `제개정구분` |
+| `status` | `현행`, `연혁`, `시행예정` | 원천이 주지 않음(본문 응답) | `현행연혁코드` |
+| `ministry` | `{code, name}` | 원천에 값이 없음 | `소관부처코드`·`소관부처명`, `소관부처` |
+
+- 시행본 하나는 (`law_serial_no`, `effective_date`)로 가리킨다(#2 9절).
+- 현행 법령의 `effective_date`는 `target=eflaw` 응답의 시행일자다. `target=law`의 시행일자는 공포본의 첫 시행일일 수 있어서 쓰지 않는다(#2 6절).
+- 법령 출력에는 최상위 `attribution`(`"법제처 국가법령정보센터"`)을 항상 넣는다(#2 2절).
+
+### 결과 종류
+
+| `kind` | 명령 | 본문 필드 |
+|---|---|---|
+| `law_search_result` | `law search` | `pagination`, `items[]` (`law_version`) |
+| `law_document` | `law get` | `law`, `full_text`(5절) |
+| `law_article` | `law article` | `law`, `article` |
+
+`article`의 필드:
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `number` | 정수 | 아님 | `조문번호` |
+| `branch` | 정수 | 가지 번호 없음 | `조문가지번호`(없으면 키가 없다, #2 7절) |
+| `label` | 문자열 | 아님 | `제18조의2`처럼 만든 표시 |
+| `jo` | 6자리 문자열 | 아님 | 요청한 `JO` |
+| `title` | 문자열 | 원천에 제목이 없음 | `조문제목` |
+| `effective_date` | 날짜 | 원천에 값이 없음 | `조문시행일자` |
+| `text` | 문자열 | 아님 | 5절의 법령 텍스트 변환을 이 조문에만 적용한 값 |
+
+`law article`의 조문 텍스트는 자르지 않는다. 표본의 제18조의2는 위 규칙으로 2,754자였다.
+
+## 8. 오류 (`kind`=`error`)
+
+| 필드 | 타입 | 뜻 |
+|---|---|---|
+| `error.code` | 문자열 | 원인 코드(cli-spec.md 9절의 11개) |
+| `error.exit_code` | 정수 | 프로세스 종료 코드와 같은 값 |
+| `error.retryable` | 불리언 | 입력·설정을 바꾸지 않고 잠시 뒤 같은 명령을 다시 실행해 볼 만한지 |
+| `error.message` | 문자열 | 무엇이 실패했는지. 한국어 한 문장 |
+| `error.hint` | 문자열 | 어떻게 고치는지 |
+| `error.suggested_commands` | 문자열 배열 | 바로 실행할 수 있는 명령. 없으면 `[]` |
+| `error.details` | 객체 | 원인 코드별 구조화된 정보(아래 표) |
+
+`error.details`:
+
+| 원인 코드 | 필수 키 | 선택 키 |
+|---|---|---|
+| `invalid_argument` | `argument`, `value`(값이 없으면 `null`) | `min`, `max`, `allowed_values`, `expected_format` |
+| `unsupported` | `issue`, `supported_values`, 그리고 `command`와 `argument` 중 하나 이상 | `value` |
+| `config_missing` | `sources_checked`(키를 찾아본 위치. 키 값은 넣지 않는다) | — |
+| `not_found` | `target`(`document`, `law`, `article`, `version`) | 찾은 값: `id`, `number`, `law_id`, `article`, `as_of` |
+| `ambiguous` | `number`, `complete`, `candidates[]`(2건 이상) | — |
+| `type_mismatch` | `expected_group`, `actual_group`, `candidates[]`(1건 이상) | — |
+| `lookup_incomplete` | `number`, `checked[]`(`collection`, `rows`, `complete`), `candidates[]`(0건 이상) | — |
+| `source_auth` | `source`(`law.go.kr`), `source_result`, `source_message` | — |
+| `source_error` | `source`, `source_message`(원천이 문구를 주지 않으면 `null`) | — |
+| `source_format` | `source`, `http_status`, `content_type`(모르면 `null`), `reason`(`http_status`, `not_json`, `unexpected_structure`) | — |
+| `network` | `source`, `reason`(`timeout`, `connect`, `tls`) | — |
+
+표에 없는 키는 넣지 않는다. 스키마가 원인 코드마다 `details`의 키와 타입을 검사한다.
+
+`candidates[]`의 항목은 `{id, document_number, group, type, type_code, title}`이다. `type`은 원천 코드가 3절 유형 표에 없으면 `null`이다. 에이전트는 후보의 `id`로 `get --id`를 부른다.
+
+## 9. 종료 코드
+
+| 종료 코드 | 원인 코드 | `retryable` | 에이전트가 할 일 |
+|---|---|---|---|
+| 0 | 성공(빈 결과 포함) | — | 결과를 쓴다 |
+| 2 | `invalid_argument`, `unsupported` | false | 명령을 고친다 |
+| 3 | `config_missing` | false | 사용자에게 키 설정을 요청한다 |
+| 4 | `not_found` | false | 검색으로 다시 찾는다 |
+| 5 | `ambiguous`, `type_mismatch`, `lookup_incomplete` | false | 후보 중에서 고르거나 다른 그룹으로 다시 부른다 |
+| 6 | `source_auth` | false | 사용자에게 키와 IP 등록 확인을 요청한다 |
+| 7 | `source_error`, `source_format` | true | 잠시 뒤 다시 시도한다. 계속되면 보고한다 |
+| 8 | `network` | true | 잠시 뒤 다시 시도한다 |
+
+- 1은 쓰지 않는다. 예상하지 못한 내부 오류(패닉 등)로 1이 나오면 출력 계약을 지키지 못한 것이므로 버그로 본다.
+- 종료 코드는 원인 코드보다 거칠다. 같은 종료 코드 안의 구분은 `error.code`로 한다.
+- `--format text`에서도 종료 코드는 같다.
+
+## 10. `capabilities` (`kind`=`capabilities`)
+
+| 필드 | 뜻 |
+|---|---|
+| `cli_version` | CLI 버전 |
+| `global_arguments[]` | 모든 명령에 쓰는 인자(`--format`, `--help`, `--version`) |
+| `commands[]` | `name`, `status`(`supported`, `planned`), `issue`, `source`, `arguments[]`, `constraints[]` |
+| `commands[].arguments[]` | `name`, `kind`(`positional`, `option`, `flag`), `value_type`(`string`, `integer`, `date`, `enum`, `none`), `required`, `default`, `min`, `max`, `values`, `status`, `issue` |
+| `types[]` | 자료 유형 값마다 `group`, `value`, `code`, `name`, `status`, `issue` |
+| `errors[]` | 원인 코드마다 `code`, `exit_code`, `retryable` |
+| `config.law_oc` | 인증키를 읽는 환경 변수와 설정 파일. 키 값과 설정 여부는 넣지 않는다 |
+
+- `--type`의 `values`에는 그룹의 모든 값을 넣는다. 값마다 지원 여부는 `types[]`의 `status`로 확인한다.
+- 문자열 인자의 `min`·`max`는 글자 수다.
+- `constraints[]`는 인자 사이의 제약을 영어 한 문장으로 적는다. 기계가 해석할 형식은 1.0에서 정하지 않는다.
+
+## 11. 버전과 호환성
+
+- `schema_version`은 `"major.minor"`다. 1.0에서 시작한다.
+- minor를 올리는 변경: 선택 필드나 객체 안의 키 추가, enum 값 추가(`kind`, `error.code`, 자료 유형 등), `null`만 오던 필드에 다른 타입 추가(`attachments`).
+- major를 올리는 변경: 필드 삭제·이름 변경, 타입 변경, 필드 의미 변경, 종료 코드 대응 변경.
+- 에이전트는 모르는 필드를 무시하고, 모르는 enum 값은 "알 수 없음"으로 처리한다. 모르는 `error.code`는 `exit_code`와 `retryable`로 판단한다.
+- 스키마는 `additionalProperties: false`로 엄격하게 둔다. 구현이 계약에 없는 필드를 내보내면 #5의 검증 테스트가 실패해야 하기 때문이다. 필드를 추가할 때는 스키마와 이 문서를 함께 고치고 minor를 올린다.
+- major 버전이 바뀌면 `schemas/`에 이전 버전을 남기지 않고 Git 기록으로 추적한다. 배포가 시작되면(#14) 이 방침을 다시 정한다.
+
+## 12. 예시
+
+`output-examples/`의 파일이다. 값의 근거가 "실측"이면 #1·#2의 표본이나 2026-11-17의 조회 결과에서 가져왔다. "가상"은 원천에서 아직 보지 못한 경우를 표현하려고 만든 값이다.
+
+| 파일 | 명령 | 스트림 | 종료 코드 | 근거 |
+|---|---|---|---|---|
+| `search-inquiry.json` | `ruling search 상속주택 --type inquiry --limit 2` | stdout | 0 | 실측(`search-inquiry-page1`). `retrieved_at`만 예시 값 |
+| `search-empty.json` | `ruling search zqxjv존재하지않는검색어 --type inquiry` | stdout | 0 | 실측(`search-inquiry-empty`) |
+| `document-inquiry-truncated.json` | `ruling get --number 서면-2025-법규재산-4289 --max-chars 300` | stdout | 0 | 실측(2026-11-17 상세 조회 1회). 본문은 5절 규칙 초안으로 바꾼 값 |
+| `document-full-text-not-provided.json` | `ruling get --id 200000000000024072` | stdout | 0 | 가상. 같은 문서에서 본문만 없앴다 |
+| `law-search.json` | `law search "상속세 및 증여세법"` | stdout | 0 | 실측(`search-law`) |
+| `law-document-truncated.json` | `law get --law-id 001561 --max-chars 300` | stdout | 0 | 실측(`get-eflaw-id`). 표본이 잘려 있어 `total_chars`는 예시 값 |
+| `law-article.json` | `law article --law-id 001561 --article 제1조` | stdout | 0 | 실측(`get-eflaw-id`의 제1조) |
+| `capabilities.json` | `capabilities` | stdout | 0 | cli-spec.md에서 만든 값. `cli_version`은 예시 값 |
+| `error-invalid-argument.json` | `ruling search 상속주택 --type inquiry --limit 500` | stderr | 2 | cli-spec.md 11절 |
+| `error-unsupported.json` | `ruling search 상속주택 --type advance-ruling` | stderr | 2 | cli-spec.md 11절 |
+| `error-config-missing.json` | `law search 상속세` (키 없음) | stderr | 3 | cli-spec.md 8절 |
+| `error-not-found.json` | `ruling get --id 999999999999999999` | stderr | 4 | 실측(`detail-missing-id`) |
+| `error-ambiguous.json` | `ruling get --number 서면-2025-법규재산-4289` | stderr | 5 | 가상. 두 번째 후보는 만든 값이다 |
+| `error-type-mismatch.json` | `ruling get --id 200000000000023931` | stderr | 5 | 실측 값(`search-tribunal`)으로 만든 오류 |
+| `error-lookup-incomplete.json` | `ruling get --number 서면-2025-법규재산-4289` | stderr | 5 | 가상. 한도에 걸린 경우를 가정했다 |
+| `error-source-auth.json` | `law search 상속세` (IP 미등록) | stderr | 6 | 실측(`error-auth-failed`) |
+| `error-source-format.json` | `law get --law-id 001561 --as-of 2023-01-02` | stderr | 7 | 실측(`error-html-page`) |
+| `error-network.json` | `ruling search 상속주택 --type inquiry` (시간 초과) | stderr | 8 | 가상 |
+
+#4 완료 조건의 일곱 경우는 성공(`search-inquiry`, `document-inquiry-truncated`), 빈 검색(`search-empty`), 상세 없음(`error-not-found`), 원문 미제공(`document-full-text-not-provided`), 복수 후보(`error-ambiguous`), 통신 오류(`error-network`), 파싱 실패(`error-source-format`)다.
+
+`error-source-format.json`은 원천이 JSON이 아닌 HTML을 돌려준 경우다. `--as-of`가 시행일이 아닌 날짜이면 이 응답이 온다(#2 8절). 다만 cli-spec.md 8절의 흐름은 시행본 목록에서 시행일을 골라 요청하므로, 정상 흐름에서는 이 요청을 보내지 않는다. 예시는 원천이 예상과 다르게 응답한 경우를 보여 준다.
+
+## 13. 검증
+
+- 이 PR에서 한 검증: 모든 스키마와 예시 파일을 JSON으로 파싱했다. 문서의 필드 표, 스키마의 `required`·`null` 허용, 예시를 리뷰에서 서로 대조했다.
+- 예시를 스키마로 검증하는 자동 테스트는 #5에서 만든다. Rust workspace와 테스트 도구를 그 이슈에서 정하기 때문이다.
+- 정보 손실 점검: 18자리 문서 ID와 6자리 법령ID는 문자열이라 앞의 0이 남는다. 문서번호와 한글은 강조 표시만 지운다. 날짜는 `raw`를 함께 둔다. 첨부만 있는 문서는 1.0에서 본문 미제공으로 나오며, 첨부 정보는 잃는다(4절).
+
+## 14. 후속 이슈에 넘기는 것
+
+- #5: `output-examples/*.json`을 `schemas/output.schema.json`으로 검증하는 테스트.
+- #6·#7·#8: 이 계약대로 출력한다. 본문 텍스트 변환 규칙(5절)을 테스트로 확정한다. 안내 문장 목록(`notice_only`)을 둔다.
+- #9: 다른 정렬과 필터를 추가하면 `request`에 필드를 더하고 minor를 올린다.
+- #12: 판례 상세의 `conclusion.status`가 `notice_only`인지 확인한다.
+- #19: 법령 출력. 현행 조문의 `effective_date`를 `eflaw` 기준으로 채운다(7절).
+- 예정: 원문 HTML을 그대로 출력하는 옵션, 첨부 정보(`attachments`).

@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0",
+  "kind": "document",
+  "source": "taxlaw.nts.go.kr",
+  "request": {
+    "group": "ruling",
+    "by": "id",
+    "id": "200000000000024072",
+    "number": null,
+    "max_chars": 20000,
+    "offset": 0
+  },
+  "retrieved_at": "2026-11-17T14:30:00Z",
+  "document": {
+    "id": "200000000000024072",
+    "document_number": "서면-2025-법규재산-4289",
+    "group": "ruling",
+    "type": "inquiry",
+    "type_code": "02",
+    "type_name": "질의회신",
+    "title": "동일세대원이 주택과 부수토지를 각각 소유한 경우 부수토지의 장특공제 표2 적용시 거주기간 산정방법",
+    "summary": "동일세대원이 주택의 건물부분과 부수토지 부분을 각각 소유한 경우로서 「소득세법」 제95조제2항 단서에 해당하여 [표2]의 공제를 적용하는 경우 거주기간별 공제율은 동일세대원으로서 주택의 건물부분 소유자와 함께 거주한 기간으로 산정하는 것임",
+    "conclusion": {
+      "status": "provided",
+      "text": "동일세대원이 주택의 건물부분과 부수토지 부분을 각각 소유하다가 주택의 건물부분을 토지소유자에게 증여하여 단독명의로 전환한 경우로서 「소득세법」 제95조제2항 단서에 해당하여 [표2]의 공제를 적용하는 경우, 부수토지의 거주기간별 공제율은 동일세대원으로서 주택의 건물부분 소유자와 함께 거주한 기간으로 산정하는 것입니다."
+    },
+    "tax_category": { "code": "307", "name": "양도소득세" },
+    "decision_type_code": "ZZ",
+    "producing_org": { "code": "01", "name": "국세청" },
+    "produced_date": { "value": "2026-10-29", "raw": "20261029" },
+    "registered_at": { "value": "2026-10-29T13:41:35", "raw": "20261029134135" },
+    "related_laws": [
+      { "name": "소득세법 제95조" },
+      { "name": "소득세법 시행령 제159조의4" }
+    ],
+    "related_documents": {
+      "total": 1,
+      "truncated": false,
+      "items": [
+        {
+          "id": "200000000000024072",
+          "document_number": "서면-2025-법규재산-4289",
+          "produced_date": { "value": "2026-10-29", "raw": "20261029" }
+        }
+      ]
+    },
+    "attachments": null,
+    "full_text": {
+      "status": "not_provided",
+      "format": "text",
+      "text": null,
+      "offset": 0,
+      "returned_chars": 0,
+      "total_chars": null,
+      "truncated": false,
+      "next_offset": null
+    },
+    "url": "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=200000000000024072"
+  }
+}
