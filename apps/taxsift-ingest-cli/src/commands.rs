@@ -72,28 +72,29 @@ fn planned(command: &str) -> CliError {
 }
 
 fn ruling_get(args: &GetArgs, ctx: &Context) -> Result<Value, CliError> {
-    if let Some(number) = &args.number {
-        let issue = spec::arg_status("ruling get", "--number").issue();
-        return Err(errors::unsupported_argument(
-            "ruling get",
-            "--number",
-            number,
-            issue,
-            &["--id"],
-            "--number는 아직 지원하지 않는다.".to_string(),
-        ));
-    }
-    let id = args.id.clone().unwrap_or_default();
-    let document = client(ctx)
-        .get_by_id(&id, args.max_chars, args.offset)
-        .map_err(|e| errors::from_core(&e, "ruling get"))?;
+    // clap의 ArgGroup이 --id와 --number 중 정확히 하나만 받게 한다.
+    let (document, by) = match (&args.id, &args.number) {
+        (_, Some(number)) => (
+            client(ctx).get_by_number(Group::Ruling, number, args.max_chars, args.offset),
+            "number",
+        ),
+        (id, None) => (
+            client(ctx).get_by_id(
+                id.as_deref().unwrap_or_default(),
+                args.max_chars,
+                args.offset,
+            ),
+            "id",
+        ),
+    };
+    let document = document.map_err(|e| errors::from_core(&e, "ruling get"))?;
     let mut output = envelope(
         "document",
         json!({
             "group": "ruling",
-            "by": "id",
-            "id": id,
-            "number": null,
+            "by": by,
+            "id": args.id,
+            "number": args.number,
             "max_chars": args.max_chars,
             "offset": args.offset,
         }),
