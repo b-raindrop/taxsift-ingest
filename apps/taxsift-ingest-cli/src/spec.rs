@@ -1,7 +1,7 @@
 //! clap 정의에 없는 명세: 오류 코드표, 지원 상태·구현 이슈 번호, 인자의 최솟값·최댓값.
 //! `capabilities`와 실행 경로의 `unsupported`·`invalid_argument` 판정이 모두 이 표를 읽어 서로 어긋나지 않는다.
 
-use taxsift_ingest_core::nts::NtsType;
+use taxsift_ingest_core::nts::{self, NtsType};
 
 /// 출력 계약 9절의 종료 코드와 `retryable`. 원인 코드마다 한 줄.
 pub const ERRORS: [(&str, i32, bool); 11] = [
@@ -68,14 +68,6 @@ pub fn command_status(command: &str) -> Status {
     }
 }
 
-/// 명령 안에서 인자 하나의 지원 상태. 명령이 지원이어도 일부 인자는 예정이다.
-pub fn arg_status(command: &str, arg: &str) -> Status {
-    match (command, arg) {
-        ("ruling search", "--exclude" | "--tax" | "--date-field") => Status::Planned(9),
-        _ => command_status(command),
-    }
-}
-
 pub fn type_status(nts_type: NtsType) -> Status {
     match nts_type {
         NtsType::Inquiry => Status::Supported,
@@ -88,12 +80,21 @@ pub fn type_status(nts_type: NtsType) -> Status {
 pub fn limits(command: &str, arg: &str) -> (Option<i64>, Option<i64>) {
     match arg {
         "QUERY" | "<QUERY>" => (Some(1), Some(200)),
+        "--exclude" => (Some(1), i64::try_from(nts::MAX_EXCLUDE_CHARS).ok()),
         "--page" => (Some(1), Some(1000)),
         "--limit" if command == "law search" => (Some(1), Some(100)),
         "--limit" => (Some(1), Some(50)),
         "--max-chars" => (Some(1), Some(200_000)),
         "--offset" => (Some(0), None),
         _ => (None, None),
+    }
+}
+
+/// clap 기본값이 아니라 검증 뒤에 채우는 기본값. `--date-field`는 명시했는지 알아야 해서 clap에 기본값을 두지 않는다.
+pub fn applied_default(arg: &str) -> Option<&'static str> {
+    match arg {
+        "--date-field" => Some("produced"),
+        _ => None,
     }
 }
 
@@ -115,7 +116,12 @@ pub fn source_of(command: &str) -> Option<&'static str> {
 /// 인자 사이의 제약을 영어 한 문장씩.
 pub fn constraints(command: &str) -> &'static [&'static str] {
     match command {
-        "ruling search" | "precedent search" => &["--from must not be later than --to"],
+        "ruling search" | "precedent search" => &[
+            "--from must not be later than --to",
+            "--exclude is repeatable: at most 10 values, each 1 to 50 characters after trimming, duplicates removed",
+            "--tax is repeatable: several values match any of them (union)",
+            "--date-field requires --from or --to",
+        ],
         "ruling get" | "precedent get" => &["exactly one of --id or --number"],
         "law search" => &["requires LAW_OC"],
         "law get" => &["requires LAW_OC", "--law-id is 6 digits with leading zeros"],

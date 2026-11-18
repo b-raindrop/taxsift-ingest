@@ -1,5 +1,7 @@
 //! 국세법령정보시스템(`taxlaw.nts.go.kr`) 조회. 검색은 #6, 상세는 #7에서 구현한다.
 
+use std::collections::HashSet;
+
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -24,6 +26,10 @@ const DOCUMENT_URL: &str = "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=
 const SEARCH_ACTION_ID: &str = "ASIPDI002PR01";
 const MAX_QUERY_CHARS: usize = 200;
 const MAX_LIMIT: u32 = 50;
+/// `--exclude`로 줄 수 있는 값의 최대 개수. 개수를 값마다 글자 수보다 먼저 검사한다.
+pub const MAX_EXCLUDE: usize = 10;
+/// `--exclude` 값 하나의 최대 글자 수(최소는 1).
+pub const MAX_EXCLUDE_CHARS: usize = 50;
 const MIN_DATE: &str = "1900-01-01";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -112,6 +118,142 @@ impl NtsType {
     }
 }
 
+/// 세목(`NTST_TLAW_CL_CD`). 검색 화면의 세목 코드표(`cmnClsfCd` 19387, source-interface.md 5절).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TaxCategory {
+    NationalTaxBasic,
+    NationalTaxCollection,
+    Corporate,
+    ComprehensiveIncome,
+    ValueAdded,
+    Capital,
+    InheritanceGift,
+    SpecialTaxTreatment,
+    International,
+    ComprehensiveRealEstate,
+    Withholding,
+    Consumption,
+    Liquor,
+    Education,
+    Other,
+}
+
+impl TaxCategory {
+    /// 코드표 순서(코드 오름차순)의 전체 값.
+    pub const ALL: [TaxCategory; 15] = [
+        TaxCategory::NationalTaxBasic,
+        TaxCategory::NationalTaxCollection,
+        TaxCategory::Corporate,
+        TaxCategory::ComprehensiveIncome,
+        TaxCategory::ValueAdded,
+        TaxCategory::Capital,
+        TaxCategory::InheritanceGift,
+        TaxCategory::SpecialTaxTreatment,
+        TaxCategory::International,
+        TaxCategory::ComprehensiveRealEstate,
+        TaxCategory::Withholding,
+        TaxCategory::Consumption,
+        TaxCategory::Liquor,
+        TaxCategory::Education,
+        TaxCategory::Other,
+    ];
+
+    pub fn code(self) -> &'static str {
+        self.entry().0
+    }
+
+    /// 코드표의 한국어 이름(`cdVvalKrnNm`).
+    pub fn name(self) -> &'static str {
+        self.entry().1
+    }
+
+    pub fn from_code(code: &str) -> Option<TaxCategory> {
+        Self::ALL.into_iter().find(|t| t.code() == code)
+    }
+
+    pub fn from_name(name: &str) -> Option<TaxCategory> {
+        Self::ALL.into_iter().find(|t| t.name() == name)
+    }
+
+    fn entry(self) -> (&'static str, &'static str) {
+        match self {
+            TaxCategory::NationalTaxBasic => ("301", "국세기본"),
+            TaxCategory::NationalTaxCollection => ("302", "국세징수"),
+            TaxCategory::Corporate => ("303", "법인세"),
+            TaxCategory::ComprehensiveIncome => ("305", "종합소득세"),
+            TaxCategory::ValueAdded => ("306", "부가가치세"),
+            TaxCategory::Capital => ("307", "양도소득세"),
+            TaxCategory::InheritanceGift => ("308", "상속증여세"),
+            TaxCategory::SpecialTaxTreatment => ("309", "조세특례"),
+            TaxCategory::International => ("310", "국제조세"),
+            TaxCategory::ComprehensiveRealEstate => ("311", "종합부동산세"),
+            TaxCategory::Withholding => ("312", "원천세"),
+            TaxCategory::Consumption => ("313", "소비세"),
+            TaxCategory::Liquor => ("314", "주세"),
+            TaxCategory::Education => ("315", "교육세"),
+            TaxCategory::Other => ("999", "기타"),
+        }
+    }
+}
+
+/// `--date-field`: `--from`·`--to`가 걸리는 날짜.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DateField {
+    /// 생산일자(`DCM_RGT_DTM`).
+    Produced,
+    /// 등록일자(`FRS_RGT_DTM`).
+    Registered,
+}
+
+impl DateField {
+    /// 원천 `schDtBase`.
+    fn source_field(self) -> &'static str {
+        match self {
+            DateField::Produced => "DCM_RGT_DTM",
+            DateField::Registered => "FRS_RGT_DTM",
+        }
+    }
+
+    /// 출력 계약의 `request.date_field` 값.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DateField::Produced => "produced",
+            DateField::Registered => "registered",
+        }
+    }
+}
+
+/// `--sort`: 정렬 기준과 방향.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sort {
+    ProducedDesc,
+    ProducedAsc,
+    RegisteredDesc,
+    RegisteredAsc,
+}
+
+impl Sort {
+    /// 원천 `sortField`.
+    fn source_field(self) -> &'static str {
+        match self {
+            Sort::ProducedDesc => "DCM_RGT_DTM/DESC",
+            Sort::ProducedAsc => "DCM_RGT_DTM/ASC",
+            Sort::RegisteredDesc => "FRS_RGT_DTM/DESC",
+            Sort::RegisteredAsc => "FRS_RGT_DTM/ASC",
+        }
+    }
+
+    /// 출력 계약의 `request.sort` 값(kebab-case).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Sort::ProducedDesc => "produced-desc",
+            Sort::ProducedAsc => "produced-asc",
+            Sort::RegisteredDesc => "registered-desc",
+            Sort::RegisteredAsc => "registered-asc",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchRequest {
     pub group: Group,
@@ -123,12 +265,30 @@ pub struct SearchRequest {
     pub from: Option<String>,
     /// `YYYY-MM-DD`.
     pub to: Option<String>,
+    /// 제외어. 앞뒤 공백을 지우고 중복을 없앤다.
+    pub exclude: Vec<String>,
+    /// 세목. 여럿이면 합집합(OR)이다.
+    pub tax: Vec<TaxCategory>,
+    /// `None`은 기본값(생산일자)이다. 직접 준 값은 날짜 범위와 함께만 쓸 수 있다.
+    pub date_field: Option<DateField>,
+    pub sort: Sort,
 }
 
 impl SearchRequest {
     /// 요청을 보내지 않고 인자만 검증한다. `search`가 요청 전에 하는 검증과 같다.
     pub fn validate(&self) -> Result<(), Error> {
         validate(self).map(|_| ())
+    }
+
+    /// 검증한 뒤 검색어를 다듬고 제외어·세목의 중복을 없앤 요청을 돌려준다. 출력의 `request`가 이 값을 쓴다.
+    pub fn normalized(&self) -> Result<SearchRequest, Error> {
+        let validated = validate(self)?;
+        Ok(SearchRequest {
+            query: validated.query,
+            exclude: validated.exclude,
+            tax: validated.tax,
+            ..self.clone()
+        })
     }
 }
 
@@ -173,18 +333,18 @@ impl<T: Transport> NtsClient<T> {
         let param_data = json!({
             "startCount": request.page,
             "viewCount": request.limit,
-            "schDtBase": "DCM_RGT_DTM",
+            "schDtBase": request.date_field.unwrap_or(DateField::Produced).source_field(),
             "bltnStrtDt": validated.from,
             "bltnEndDt": validated.to,
             "collectionName": request.group.collection(),
             "dcmClCdCtl": [format!("001_{}", request.nts_type.code())],
             "icldVcbCtl": [validated.query],
-            "exclVcbCtl": [],
-            "ntstTlawClCdList": [],
-            "sortField": "DCM_RGT_DTM/DESC",
+            "exclVcbCtl": validated.exclude,
+            "ntstTlawClCdList": validated.tax.iter().map(|t| t.code()).collect::<Vec<_>>(),
+            "sortField": request.sort.source_field(),
         });
         let (data, meta) = self.action(SEARCH_ACTION_ID, &param_data)?;
-        parse_search(&data, request).ok_or_else(|| meta.unexpected())
+        parse_search(&data, request, &meta)
     }
 
     /// `action.do`를 부르고 봉투를 확인해 `data.<actionId>`를 돌려준다.
@@ -287,6 +447,8 @@ struct Validated {
     query: String,
     from: String,
     to: String,
+    exclude: Vec<String>,
+    tax: Vec<TaxCategory>,
 }
 
 fn invalid(argument: &'static str, value: impl Into<String>, reason: &str) -> Error {
@@ -341,11 +503,51 @@ fn validate(request: &SearchRequest) -> Result<Validated, Error> {
     {
         return Err(invalid("--from", from, "--to보다 늦을 수 없다"));
     }
+    // 날짜 기준만 있고 범위가 없으면 아무 일도 하지 않는 요청이다. 무시하지 않고 거절한다.
+    if let Some(field) = request.date_field
+        && from.is_none()
+        && to.is_none()
+    {
+        return Err(invalid(
+            "--date-field",
+            field.as_str(),
+            "--from이나 --to와 함께 써야 한다",
+        ));
+    }
     let compact = |d: Option<&str>| d.map(|d| d.replace('-', "")).unwrap_or_default();
+    if request.exclude.len() > MAX_EXCLUDE {
+        return Err(invalid(
+            "--exclude",
+            request.exclude.len().to_string(),
+            "제외어는 10개 이하여야 한다",
+        ));
+    }
+    let mut exclude: Vec<String> = Vec::new();
+    for word in &request.exclude {
+        let word = word.trim();
+        if !(1..=MAX_EXCLUDE_CHARS).contains(&word.chars().count()) {
+            return Err(invalid(
+                "--exclude",
+                word,
+                "제외어는 1자 이상 50자 이하여야 한다",
+            ));
+        }
+        if !exclude.iter().any(|seen| seen == word) {
+            exclude.push(word.to_string());
+        }
+    }
+    let mut tax: Vec<TaxCategory> = Vec::new();
+    for category in &request.tax {
+        if !tax.contains(category) {
+            tax.push(*category);
+        }
+    }
     Ok(Validated {
         query: query.to_string(),
         from: compact(from),
         to: compact(to),
+        exclude,
+        tax,
     })
 }
 
@@ -388,19 +590,61 @@ fn str_field<'a>(dcm: &'a Value, key: &str) -> Option<&'a str> {
     dcm.get(key).and_then(Value::as_str)
 }
 
-/// 구조가 예상과 다르면 `None`.
-fn parse_search(data: &Value, request: &SearchRequest) -> Option<SearchResult> {
-    let body = data.get("body")?.as_array()?;
-    let items = body
+/// 쪽 하나의 본문 행. 중복을 뺀 행과, 원천이 보낸 행 수다.
+pub(crate) struct PageRows<'a> {
+    /// `DOC_ID`가 같은 행은 처음 나온 것만 남긴 `body[]` 원소.
+    pub rows: Vec<&'a Value>,
+    /// 중복을 빼기 전의 행 수. `total`을 모를 때 다음 쪽이 있는지는 이 수로 판단한다.
+    pub raw: usize,
+}
+
+/// `data.body`를 읽어 쪽 하나의 행을 돌려준다(검색과 문서번호 조회가 함께 쓴다).
+/// 요청한 행 수(`limit`)보다 많이 오면 구조가 예상과 다른 것으로 본다.
+pub(crate) fn page_rows<'a>(
+    data: &'a Value,
+    limit: usize,
+    meta: &Meta,
+) -> Result<PageRows<'a>, Error> {
+    let body = data
+        .get("body")
+        .and_then(Value::as_array)
+        .filter(|body| body.len() <= limit)
+        .ok_or_else(|| meta.unexpected())?;
+    let mut seen = HashSet::new();
+    let rows = body
+        .iter()
+        .filter(|entry| {
+            // ID가 없는 행은 거르지 않는다. 행 해석이 구조 오류로 알린다.
+            entry
+                .get("dcm")
+                .and_then(|dcm| str_field(dcm, "DOC_ID"))
+                .is_none_or(|id| seen.insert(id))
+        })
+        .collect();
+    Ok(PageRows {
+        rows,
+        raw: body.len(),
+    })
+}
+
+fn parse_search(data: &Value, request: &SearchRequest, meta: &Meta) -> Result<SearchResult, Error> {
+    let page = page_rows(
+        data,
+        usize::try_from(request.limit).unwrap_or(usize::MAX),
+        meta,
+    )?;
+    let items = page
+        .rows
         .iter()
         .map(|entry| parse_item(entry.get("dcm").unwrap_or(&Value::Null), request))
-        .collect::<Option<Vec<_>>>()?;
-    let total = parse_total(data, request.nts_type, body.is_empty());
-    let returned = u32::try_from(items.len()).unwrap_or(u32::MAX);
-    Some(SearchResult {
-        pagination: Pagination::new(request.page, request.limit, returned, total),
-        items,
-    })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| meta.unexpected())?;
+    let total = parse_total(data, request.nts_type, page.raw == 0);
+    // `has_more`와 `next_page`는 원천이 보낸 행 수로 정한다. 중복을 뺀 수로 정하면 쪽이 가득 찼는데도 끝난 것으로 본다.
+    let raw = u32::try_from(page.raw).unwrap_or(u32::MAX);
+    let mut pagination = Pagination::new(request.page, request.limit, raw, total);
+    pagination.returned = u32::try_from(items.len()).unwrap_or(u32::MAX);
+    Ok(SearchResult { items, pagination })
 }
 
 fn parse_item(dcm: &Value, request: &SearchRequest) -> Option<SearchItem> {

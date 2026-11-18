@@ -95,13 +95,35 @@ curl -sS -A 'taxsift-ingest-research/0.1' \
 | `collectionName` | 해석례는 `question,question_gr`, 결정례·판례는 `precedent,precedent_gr` |
 | `dcmClCdCtl` | `["001_<코드>"]` 형식의 문서구분 필터 |
 | `icldVcbCtl` | 포함 검색어 배열. 문서번호도 이 필드로 찾는다 |
-| `exclVcbCtl` | 제외 검색어 배열 (참고: NOT으로 동작. 이번에 다시 확인하지 않음) |
-| `ntstTlawClCdList` | 세목 코드 필터 (참고: 예 `307` 양도소득세. 이번에 다시 확인하지 않음) |
-| `schDtBase` | 날짜 필터 기준. 화면 라벨은 `DCM_RGT_DTM`이 "생산일자", `FRS_RGT_DTM`이 "등록일자"다 |
+| `exclVcbCtl` | 제외 검색어 배열. NOT으로 동작한다(실측, 아래) |
+| `ntstTlawClCdList` | 세목 코드 필터. 여러 개면 합집합이다(실측, 아래). 코드는 세목 코드표에서 온다 |
+| `schDtBase` | 날짜 필터 기준. 화면 라벨은 `DCM_RGT_DTM`이 "생산일자", `FRS_RGT_DTM`이 "등록일자"다. 둘 다 범위가 먹는다(실측, 아래) |
 | `bltnStrtDt`, `bltnEndDt` | `YYYYMMDD`. 빈 문자열은 제한 없음. 시작일과 끝일을 같은 날로 주면 그날 문서가 나오므로 **양끝을 포함한다**(실측, `DCM_RGT_DTM` 기준) |
-| `sortField` | `DCM_RGT_DTM/DESC`는 정상. `RANK/DESC`는 오류 없이 0건(실측) |
+| `sortField` | `DCM_RGT_DTM/DESC`, `DCM_RGT_DTM/ASC`, `FRS_RGT_DTM/DESC`, `FRS_RGT_DTM/ASC`가 정상. `RANK/DESC`는 오류 없이 0건(실측) |
 
-검색 연산(배열 원소끼리 AND, `|`가 OR 등)은 참고 문서의 결과를 이번에 다시 확인하지 않았다. #3에서 지원할 연산을 정할 때 확인한다.
+이 CLI가 쓰는 검색 필터와 정렬의 동작은 아래와 같다(2026-11-18 23:36~23:38 KST 실측, 질의회신 "상속주택" 15회 요청, 기준 총건수 6,636건).
+
+- **제외어(`exclVcbCtl`)는 NOT이다.** `["증여"]`는 3,470건이고 첫 20행의 제목·요지에 증여가 없었다(기준은 2행). `["증여","양도"]`는 323건이고 20행 모두 두 낱말이 없었다. 배열 원소가 늘수록 줄어든다.
+- **세목 코드(`ntstTlawClCdList`)는 합집합(OR)이다.** `["307"]`은 4,629건이고 20행 모두 `NTST_TLAW_CL_CD=307`이었다. `["307","308"]`은 5,912건으로 한 세목보다 많다.
+- **`schDtBase=FRS_RGT_DTM`도 범위가 먹는다.** 2025-01-01~2025-12-31이 89건이고 20행의 `FRS_RGT_DTM`이 모두 2025년이었다. `DCM_RGT_DTM`은 같은 범위에서 63건이고 `DCM_RGT_DTM`이 모두 2025년이었다.
+- **정렬 값 4개가 모두 된다.** `DCM_RGT_DTM/ASC`는 가장 오래된 것(19850107…)부터, `FRS_RGT_DTM/DESC`는 등록일시 내림차순, `FRS_RGT_DTM/ASC`는 오름차순(19910701…)으로 왔고 총건수는 그대로(6,636건)였다.
+- **쪽 이동.** `startCount=2`는 1쪽과 겹치지 않는 20행을 줬다. `startCount=10000`은 0행이고 `top`의 총건수는 그대로였다.
+
+포함 검색어(`icldVcbCtl`) 안의 `|` 같은 연산은 확인하지 않았다. CLI는 `<QUERY>`를 문자열 하나로 보낸다(cli-spec.md 5절).
+
+### 세목 코드표(`ACMCMA001MR01`)
+
+`{"cmCodeDVOList":[{"cmnClsfCd":"19387"}]}`로 조회한다(`source-samples/codes-tax-19387`). 79개 코드가 오고, 검색 화면(`/pd/USEPDI001M.do`)은 `cdVval`이 3으로 시작하는 코드와 999, 15개만 세목 필터로 보여 준다. 필터 값(`ntstTlawClCdList`)은 이 `cdVval`이고, 이름은 `cdVvalKrnNm`이다. CLI의 `--tax`와 상세의 세목 이름이 이 표를 쓴다.
+
+| `cdVval` | 이름 | `cdVval` | 이름 | `cdVval` | 이름 |
+|---|---|---|---|---|---|
+| 301 | 국세기본 | 302 | 국세징수 | 303 | 법인세 |
+| 305 | 종합소득세 | 306 | 부가가치세 | 307 | 양도소득세 |
+| 308 | 상속증여세 | 309 | 조세특례 | 310 | 국제조세 |
+| 311 | 종합부동산세 | 312 | 원천세 | 313 | 소비세 |
+| 314 | 주세 | 315 | 교육세 | 999 | 기타 |
+
+304는 표에 없다. 상세 응답은 세목 이름을 주지 않아 이 표에서 찾고, 표에 없는 코드는 이름을 `null`로 둔다(output-contract.md 4절). 검색 결과는 원천이 주는 `NTST_TLAW_CL_NM`을 그대로 쓴다.
 
 ### 응답
 
@@ -209,3 +231,11 @@ curl -sS -A 'taxsift-ingest-research/0.1' \
 | `error-unknown-action` | 없는 액션 ID |
 
 이 표본은 조사 근거다. 테스트 fixture로 쓸 위치와 형식은 #5에서 정한다.
+
+2026-11-18(#9)에 더한 표본이다. 응답의 `wnSessionUuid`(검색 엔진 세션 값)도 `MASKED`로 바꿨다.
+
+| 파일 이름 앞부분 | 내용 |
+|---|---|
+| `search-inquiry-exclude` | 질의회신 "상속주택", `exclVcbCtl=["증여"]`, `viewCount=20`. 응답은 `body`의 첫 2행만 남겼다(`top`은 그대로, 총 3,470건) |
+| `search-inquiry-tax` | 같은 검색, `ntstTlawClCdList=["307"]`. `body`의 첫 2행만 남겼다(`top`은 그대로, 총 4,629건) |
+| `codes-tax-19387` | 세목 코드표 조회(`ACMCMA001MR01`, `cmnClsfCd=19387`). 검색 화면이 보여 주는 15개(`cdVval`이 3으로 시작하는 코드와 999)만 남기고, 항목마다 `cdVval`, `cdVvalKrnNm`, `cmnClsfCd` 세 필드만 남겼다 |

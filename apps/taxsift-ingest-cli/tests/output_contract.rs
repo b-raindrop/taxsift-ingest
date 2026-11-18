@@ -121,3 +121,129 @@ fn all_output_examples_match_schema() {
         failures.join("\n")
     );
 }
+
+/// 필터를 모두 쓴 검색 문서. 예시의 `request`만 바꾼다.
+fn filtered_search() -> Value {
+    let mut doc = example("search-inquiry.json");
+    doc["request"]["sort"] = json!("registered-asc");
+    doc["request"]["from"] = json!("2025-01-01");
+    doc["request"]["exclude"] = json!(["증여", "양도"]);
+    doc["request"]["tax"] = json!(["양도소득세", "상속증여세"]);
+    doc["request"]["date_field"] = json!("registered");
+    doc
+}
+
+#[test]
+fn schema_accepts_a_search_request_with_every_filter() {
+    let errors = violations(&filtered_search());
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn schema_accepts_every_sort_value_and_both_date_fields() {
+    for sort in [
+        "produced-desc",
+        "produced-asc",
+        "registered-desc",
+        "registered-asc",
+    ] {
+        let mut doc = filtered_search();
+        doc["request"]["sort"] = json!(sort);
+        assert!(violations(&doc).is_empty(), "{sort}");
+    }
+    for field in ["produced", "registered"] {
+        let mut doc = filtered_search();
+        doc["request"]["date_field"] = json!(field);
+        assert!(violations(&doc).is_empty(), "{field}");
+    }
+}
+
+#[test]
+fn schema_rejects_invalid_search_request_filters() {
+    let long_word = "가".repeat(51);
+    let eleven: Vec<String> = (0..11).map(|i| format!("제외{i}")).collect();
+    let cases = [
+        ("sort", json!("relevance")),
+        ("date_field", json!("created")),
+        ("tax", json!(["income"])),
+        ("tax", json!(["양도소득세", "양도소득세"])),
+        ("tax", json!("양도소득세")),
+        ("exclude", json!([""])),
+        ("exclude", json!([long_word])),
+        ("exclude", json!(eleven)),
+        ("exclude", json!(["증여", "증여"])),
+        ("exclude", json!("증여")),
+    ];
+    for (field, value) in cases {
+        let mut doc = filtered_search();
+        doc["request"][field] = value.clone();
+        let errors = violations(&doc);
+        assert!(!errors.is_empty(), "{field}={value}가 통과했다");
+    }
+}
+
+#[test]
+fn schema_requires_the_new_search_request_fields() {
+    for field in ["exclude", "tax", "date_field"] {
+        let mut doc = filtered_search();
+        doc["request"].as_object_mut().unwrap().remove(field);
+        assert!(!violations(&doc).is_empty(), "{field} 없이 통과했다");
+    }
+}
+
+#[test]
+fn every_example_declares_schema_version_one_point_one() {
+    for entry in fs::read_dir(docs_dir().join("output-examples")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|x| x == "json") {
+            assert_eq!(load(&path)["schema_version"], "1.1", "{}", path.display());
+        }
+    }
+}
+
+/// 1.0 계약의 검색 출력(main 311b3f7의 `search-inquiry.json`과 같은 내용).
+fn search_output_1_0() -> Value {
+    let mut doc = example("search-inquiry.json");
+    doc["schema_version"] = json!("1.0");
+    let request = doc["request"].as_object_mut().unwrap();
+    for field in ["exclude", "tax", "date_field"] {
+        request.remove(field);
+    }
+    doc
+}
+
+#[test]
+fn schema_accepts_a_one_point_zero_search_output_without_the_new_fields() {
+    let errors = violations(&search_output_1_0());
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn schema_rejects_a_one_point_one_search_output_missing_any_new_field() {
+    for field in ["exclude", "tax", "date_field"] {
+        let mut doc = search_output_1_0();
+        doc["schema_version"] = json!("1.1");
+        let mut with_two = doc.clone();
+        for other in ["exclude", "tax", "date_field"] {
+            with_two["request"][other] = match other {
+                "date_field" => json!("produced"),
+                _ => json!([]),
+            };
+        }
+        with_two["request"].as_object_mut().unwrap().remove(field);
+        assert!(
+            !violations(&with_two).is_empty(),
+            "{field} 없는 1.1이 통과했다"
+        );
+    }
+    let mut none = search_output_1_0();
+    none["schema_version"] = json!("1.1");
+    assert!(!violations(&none).is_empty());
+}
+
+#[test]
+fn schema_still_validates_new_field_values_in_a_one_point_zero_labelled_document() {
+    let mut doc = search_output_1_0();
+    doc["request"]["tax"] = json!(["income"]);
+    assert!(!violations(&doc).is_empty());
+}

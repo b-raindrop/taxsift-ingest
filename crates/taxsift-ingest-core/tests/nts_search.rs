@@ -9,7 +9,9 @@ use serde_json::{Value, json};
 use support::{FakeTransport, MockServer, assert_matches_schema_def, response, sample};
 use taxsift_ingest_core::http::{Request, Response, Transport, TransportError, UreqTransport};
 use taxsift_ingest_core::model::Source;
-use taxsift_ingest_core::nts::{BASE_URL, Group, NtsClient, NtsType, SearchRequest};
+use taxsift_ingest_core::nts::{
+    BASE_URL, DateField, Group, NtsClient, NtsType, SearchRequest, Sort, TaxCategory,
+};
 use taxsift_ingest_core::{Error, FormatReason};
 
 fn request(query: &str) -> SearchRequest {
@@ -21,6 +23,10 @@ fn request(query: &str) -> SearchRequest {
         limit: 2,
         from: None,
         to: None,
+        exclude: vec![],
+        tax: vec![],
+        date_field: None,
+        sort: Sort::ProducedDesc,
     }
 }
 
@@ -569,6 +575,27 @@ fn search_sends_nothing_for_invalid_arguments() {
             },
             "--from",
         ),
+        (
+            SearchRequest {
+                exclude: vec!["증여".into(), "  ".into()],
+                ..request("a")
+            },
+            "--exclude",
+        ),
+        (
+            SearchRequest {
+                exclude: vec!["가".repeat(51)],
+                ..request("a")
+            },
+            "--exclude",
+        ),
+        (
+            SearchRequest {
+                exclude: (0..11).map(|i| format!("제외{i}")).collect(),
+                ..request("a")
+            },
+            "--exclude",
+        ),
     ];
     for (req, argument) in cases {
         let (client, fake) = client_with(FakeTransport::new(vec![]));
@@ -668,4 +695,391 @@ fn search_posts_form_with_ajax_header_and_korean_query_to_mock_server() {
             "sortField": "DCM_RGT_DTM/DESC"
         })
     );
+}
+
+// ---------- 검색 필터·정렬(#9) ----------
+
+/// 요청을 보내고 원천에 간 `paramData`를 돌려준다.
+fn sent_param_data(req: &SearchRequest) -> Value {
+    let (client, fake) = client_with(FakeTransport::json(&sample_json("search-inquiry-empty")));
+    client.search(req).unwrap();
+    let sent = fake.requests.borrow();
+    serde_json::from_str(&form_value(&sent[0], "paramData")).unwrap()
+}
+
+#[test]
+fn tax_category_table_maps_code_and_name_both_ways() {
+    let table = [
+        ("301", "국세기본"),
+        ("302", "국세징수"),
+        ("303", "법인세"),
+        ("305", "종합소득세"),
+        ("306", "부가가치세"),
+        ("307", "양도소득세"),
+        ("308", "상속증여세"),
+        ("309", "조세특례"),
+        ("310", "국제조세"),
+        ("311", "종합부동산세"),
+        ("312", "원천세"),
+        ("313", "소비세"),
+        ("314", "주세"),
+        ("315", "교육세"),
+        ("999", "기타"),
+    ];
+    assert_eq!(TaxCategory::ALL.len(), table.len());
+    for (category, (code, name)) in TaxCategory::ALL.into_iter().zip(table) {
+        assert_eq!((category.code(), category.name()), (code, name));
+        assert_eq!(TaxCategory::from_code(code), Some(category));
+        assert_eq!(TaxCategory::from_name(name), Some(category));
+    }
+    for unknown in ["", "304", "30", "1000", "307 "] {
+        assert_eq!(TaxCategory::from_code(unknown), None, "{unknown:?}");
+    }
+    for unknown in ["", "양도", "income", "양도소득세 "] {
+        assert_eq!(TaxCategory::from_name(unknown), None, "{unknown:?}");
+    }
+}
+
+#[test]
+fn exclude_sample_param_data_matches_and_response_maps() {
+    let req = SearchRequest {
+        limit: 20,
+        exclude: vec!["증여".into()],
+        ..request("상속주택")
+    };
+    let (client, fake) = client_with(FakeTransport::json(&sample_json("search-inquiry-exclude")));
+    let result = client.search(&req).unwrap();
+    let sent = fake.requests.borrow();
+    let param: Value = serde_json::from_str(&form_value(&sent[0], "paramData")).unwrap();
+    assert_eq!(param, sample_param_data("search-inquiry-exclude"));
+    assert_eq!(result.items.len(), 2);
+    assert_eq!(result.pagination.total, Some(3470));
+    assert_eq!(result.pagination.has_more, Some(true));
+}
+
+#[test]
+fn tax_sample_param_data_matches_and_response_maps() {
+    let req = SearchRequest {
+        limit: 20,
+        tax: vec![TaxCategory::Capital],
+        ..request("상속주택")
+    };
+    let (client, fake) = client_with(FakeTransport::json(&sample_json("search-inquiry-tax")));
+    let result = client.search(&req).unwrap();
+    let sent = fake.requests.borrow();
+    let param: Value = serde_json::from_str(&form_value(&sent[0], "paramData")).unwrap();
+    assert_eq!(param, sample_param_data("search-inquiry-tax"));
+    assert_eq!(result.pagination.total, Some(4629));
+    assert!(
+        result
+            .items
+            .iter()
+            .all(|i| i.tax_category.as_ref().unwrap().code == "307")
+    );
+}
+
+#[test]
+fn exclude_words_are_trimmed_and_deduplicated_keeping_the_first() {
+    let req = SearchRequest {
+        exclude: vec![
+            " 증여 ".into(),
+            "양도".into(),
+            "증여".into(),
+            "양도\t".into(),
+        ],
+        ..request("상속주택")
+    };
+    assert_eq!(sent_param_data(&req)["exclVcbCtl"], json!(["증여", "양도"]));
+}
+
+#[test]
+fn several_tax_categories_are_sent_as_codes_in_order_without_duplicates() {
+    let req = SearchRequest {
+        tax: vec![
+            TaxCategory::InheritanceGift,
+            TaxCategory::Capital,
+            TaxCategory::InheritanceGift,
+        ],
+        ..request("상속주택")
+    };
+    assert_eq!(
+        sent_param_data(&req)["ntstTlawClCdList"],
+        json!(["308", "307"])
+    );
+}
+
+#[test]
+fn date_field_selects_the_date_the_range_applies_to() {
+    let range = SearchRequest {
+        from: Some("2025-01-01".into()),
+        to: Some("2025-12-31".into()),
+        ..request("상속주택")
+    };
+    for (field, base) in [
+        (DateField::Produced, "DCM_RGT_DTM"),
+        (DateField::Registered, "FRS_RGT_DTM"),
+    ] {
+        let param = sent_param_data(&SearchRequest {
+            date_field: Some(field),
+            ..range.clone()
+        });
+        assert_eq!(param["schDtBase"], base, "{field:?}");
+        assert_eq!(param["bltnStrtDt"], "20250101");
+        assert_eq!(param["bltnEndDt"], "20251231");
+    }
+}
+
+#[test]
+fn sort_values_map_to_source_sort_fields() {
+    for (sort, field) in [
+        (Sort::ProducedDesc, "DCM_RGT_DTM/DESC"),
+        (Sort::ProducedAsc, "DCM_RGT_DTM/ASC"),
+        (Sort::RegisteredDesc, "FRS_RGT_DTM/DESC"),
+        (Sort::RegisteredAsc, "FRS_RGT_DTM/ASC"),
+    ] {
+        let param = sent_param_data(&SearchRequest {
+            sort,
+            ..request("상속주택")
+        });
+        assert_eq!(param["sortField"], field, "{sort:?}");
+    }
+}
+
+#[test]
+fn exclude_boundaries_are_accepted() {
+    let req = SearchRequest {
+        exclude: (0..9)
+            .map(|i| format!("제외{i}"))
+            .chain(["가".repeat(50)])
+            .collect(),
+        ..request("상속주택")
+    };
+    assert_eq!(
+        sent_param_data(&req)["exclVcbCtl"]
+            .as_array()
+            .unwrap()
+            .len(),
+        10
+    );
+}
+
+#[test]
+fn exclude_count_is_checked_on_the_given_values_and_the_reason_names_the_range() {
+    let req = SearchRequest {
+        exclude: vec!["증여".into(); 11],
+        ..request("a")
+    };
+    let Err(Error::InvalidArgument {
+        argument, reason, ..
+    }) = req.validate()
+    else {
+        panic!("InvalidArgument가 아니다");
+    };
+    assert_eq!(argument, "--exclude");
+    assert!(reason.contains("10"), "{reason}");
+    let long = SearchRequest {
+        exclude: vec!["가".repeat(51)],
+        ..request("a")
+    };
+    let Err(Error::InvalidArgument { reason, .. }) = long.validate() else {
+        panic!("InvalidArgument가 아니다");
+    };
+    assert!(reason.contains("1자 이상 50자 이하"), "{reason}");
+}
+
+#[test]
+fn normalized_request_trims_query_and_deduplicates_exclude_and_tax() {
+    let req = SearchRequest {
+        exclude: vec![" 증여 ".into(), "증여".into(), "양도".into()],
+        tax: vec![
+            TaxCategory::Capital,
+            TaxCategory::Capital,
+            TaxCategory::Other,
+        ],
+        ..request("  상속주택 ")
+    };
+    let normalized = req.normalized().unwrap();
+    assert_eq!(normalized.query, "상속주택");
+    assert_eq!(normalized.exclude, ["증여", "양도"]);
+    assert_eq!(normalized.tax, [TaxCategory::Capital, TaxCategory::Other]);
+}
+
+/// 표본 응답의 `top`을 비워 전체 건수를 모르게 하고, 본문을 `rows`로 바꾼 응답.
+fn body_without_total(rows: &[usize]) -> String {
+    let mut value: Value = serde_json::from_str(&sample_json("search-inquiry-page1")).unwrap();
+    let data = &mut value["data"]["ASIPDI002PR01"];
+    let original = data["body"].as_array().unwrap().clone();
+    data["body"] = Value::Array(rows.iter().map(|&i| original[i].clone()).collect());
+    data["top"] = json!([]);
+    value.to_string()
+}
+
+#[test]
+fn more_rows_than_limit_is_unexpected_structure() {
+    let req = SearchRequest {
+        limit: 1,
+        ..request("상속주택")
+    };
+    let error = search_with(&sample_json("search-inquiry-page1"), &req).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            Error::SourceFormat {
+                reason: FormatReason::UnexpectedStructure,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn duplicate_doc_id_in_a_page_keeps_the_first_row() {
+    let result = search_with(
+        &body_without_total(&[0, 1, 0]),
+        &SearchRequest {
+            limit: 3,
+            ..request("상속주택")
+        },
+    )
+    .unwrap();
+    let ids: Vec<_> = result.items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, ["200000000000024072", "200000000000023677"]);
+    assert_eq!(result.pagination.returned, 2);
+}
+
+#[test]
+fn dedupe_does_not_end_paging_early_when_total_is_unknown() {
+    // 원천이 limit만큼 행을 보냈으니 다음 쪽이 있을 수 있다. 중복을 뺀 건수로 판단하면 여기서 끝나 버린다.
+    let result = search_with(&body_without_total(&[0, 0]), &request("상속주택")).unwrap();
+    assert_eq!(result.items.len(), 1);
+    let p = &result.pagination;
+    assert_eq!((p.returned, p.has_more, p.next_page), (1, None, Some(2)));
+}
+
+#[test]
+fn short_raw_page_with_duplicates_still_ends_paging() {
+    let result = search_with(
+        &body_without_total(&[0, 0]),
+        &SearchRequest {
+            limit: 3,
+            ..request("상속주택")
+        },
+    )
+    .unwrap();
+    let p = &result.pagination;
+    assert_eq!(
+        (p.returned, p.has_more, p.next_page),
+        (1, Some(false), None)
+    );
+}
+
+#[test]
+fn dedupe_with_known_total_uses_the_total_for_has_more() {
+    let mut value: Value = serde_json::from_str(&sample_json("search-inquiry-page1")).unwrap();
+    let body = value["data"]["ASIPDI002PR01"]["body"]
+        .as_array_mut()
+        .unwrap();
+    let first = body[0].clone();
+    body[1] = first;
+    let result = search_with(&value.to_string(), &request("상속주택")).unwrap();
+    let p = &result.pagination;
+    assert_eq!(
+        (p.returned, p.total, p.has_more, p.next_page),
+        (1, Some(6636), Some(true), Some(2))
+    );
+}
+
+#[test]
+fn sort_and_date_field_names_are_the_cli_values() {
+    assert_eq!(DateField::Produced.as_str(), "produced");
+    assert_eq!(DateField::Registered.as_str(), "registered");
+    assert_eq!(Sort::ProducedDesc.as_str(), "produced-desc");
+    assert_eq!(Sort::ProducedAsc.as_str(), "produced-asc");
+    assert_eq!(Sort::RegisteredDesc.as_str(), "registered-desc");
+    assert_eq!(Sort::RegisteredAsc.as_str(), "registered-asc");
+}
+
+#[test]
+fn tax_category_table_matches_the_code_list_sample() {
+    let sample: Value =
+        serde_json::from_str(&sample("source-samples/codes-tax-19387.response.json")).unwrap();
+    let entries = sample["data"]["ACMCMA001MR01"][0]["cmCodeDVOList"]
+        .as_array()
+        .unwrap();
+    let from_sample: Vec<(&str, &str)> = entries
+        .iter()
+        .map(|e| {
+            (
+                e["cdVval"].as_str().unwrap(),
+                e["cdVvalKrnNm"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    let from_table: Vec<(&str, &str)> = TaxCategory::ALL
+        .iter()
+        .map(|t| (t.code(), t.name()))
+        .collect();
+    assert_eq!(from_table, from_sample);
+}
+
+// ---------- --date-field는 날짜 범위와 함께만 ----------
+
+#[test]
+fn explicit_date_field_without_a_date_range_is_rejected_by_validate_and_search() {
+    for field in [DateField::Produced, DateField::Registered] {
+        let req = SearchRequest {
+            date_field: Some(field),
+            ..request("상속주택")
+        };
+        for result in [req.validate(), req.normalized().map(drop)] {
+            let Err(Error::InvalidArgument {
+                argument,
+                value,
+                reason,
+            }) = result
+            else {
+                panic!("InvalidArgument가 아니다: {field:?}");
+            };
+            assert_eq!(argument, "--date-field");
+            assert_eq!(value, field.as_str());
+            assert!(reason.contains("--from"), "{reason}");
+        }
+        let (client, fake) = client_with(FakeTransport::new(vec![]));
+        assert!(matches!(
+            client.search(&req),
+            Err(Error::InvalidArgument {
+                argument: "--date-field",
+                ..
+            })
+        ));
+        assert!(fake.requests.borrow().is_empty());
+    }
+}
+
+#[test]
+fn explicit_date_field_with_either_bound_is_accepted_and_keeps_being_explicit() {
+    for (from, to) in [(Some("2025-01-01"), None), (None, Some("2025-12-31"))] {
+        let req = SearchRequest {
+            date_field: Some(DateField::Produced),
+            from: from.map(Into::into),
+            to: to.map(Into::into),
+            ..request("상속주택")
+        };
+        assert!(req.validate().is_ok());
+        // 정리한 요청도 명시 여부를 잃지 않는다.
+        assert_eq!(
+            req.normalized().unwrap().date_field,
+            Some(DateField::Produced)
+        );
+        assert_eq!(sent_param_data(&req)["schDtBase"], "DCM_RGT_DTM");
+    }
+}
+
+#[test]
+fn omitted_date_field_needs_no_range_and_means_produced() {
+    let req = request("상속주택");
+    assert!(req.validate().is_ok());
+    assert_eq!(req.normalized().unwrap().date_field, None);
+    assert_eq!(sent_param_data(&req)["schDtBase"], "DCM_RGT_DTM");
 }
