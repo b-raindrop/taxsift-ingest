@@ -43,12 +43,12 @@ impl CliError {
         })
     }
 
-    /// `--format text`의 오류 문장.
+    /// `--format text`의 오류 문장. 메시지에는 인자와 원천 문구가 들어갈 수 있어 제어 문자를 글자로 바꾼다.
     pub fn to_text(&self) -> String {
-        format!(
+        crate::text::escape_controls(&format!(
             "오류({}): {}\n힌트: {}\n",
             self.code, self.message, self.hint
-        )
+        ))
     }
 }
 
@@ -295,8 +295,10 @@ fn group_name(group: Group) -> &'static str {
 pub fn from_core(error: &Error, command: &str) -> CliError {
     match error {
         Error::InvalidArgument {
-            argument, value, ..
-        } => invalid_from_core(error, command, argument, value),
+            argument,
+            value,
+            reason,
+        } => invalid_from_core(error, command, argument, value, reason),
         Error::NotFound { target } => not_found(error, target),
         Error::ConfigMissing { sources_checked } => simple(
             error,
@@ -459,9 +461,18 @@ fn not_found(error: &Error, target: &NotFoundTarget) -> CliError {
     }
 }
 
-/// 범위가 있는 인자는 허용 범위를, 날짜 인자는 형식을 details와 hint에 넣는다.
-fn invalid_from_core(error: &Error, command: &str, argument: &str, value: &str) -> CliError {
+/// 범위가 있는 인자는 허용 범위를, 날짜 인자는 형식을 details에 넣는다. hint는 실제 원인을 말한다:
+/// 값이 범위 밖이거나 날짜 모양이 틀렸을 때만 범위·형식을 안내하고, 그 밖에는 core가 준 이유를 쓴다
+/// (본문 길이를 넘는 `--offset`, `--to`보다 늦은 `--from`, 달력에 없는 날짜).
+fn invalid_from_core(
+    error: &Error,
+    command: &str,
+    argument: &str,
+    value: &str,
+    reason: &str,
+) -> CliError {
     let (min, max) = spec::limits(command, argument);
+    let is_date = spec::is_date_arg(argument);
     let mut details = json!({"argument": argument, "value": value});
     if let Some(min) = min {
         details["min"] = json!(min);
@@ -469,15 +480,23 @@ fn invalid_from_core(error: &Error, command: &str, argument: &str, value: &str) 
     if let Some(max) = max {
         details["max"] = json!(max);
     }
-    if spec::is_date_arg(argument) {
+    if is_date {
         details["expected_format"] = json!("YYYY-MM-DD");
     }
+    // 숫자가 아니면(검색어 길이 등) 범위 위반으로 본다.
+    let out_of_range = value.parse::<i64>().map_or(true, |v| {
+        min.is_some_and(|m| v < m) || max.is_some_and(|m| v > m)
+    });
     let hint = match (min, max) {
-        (Some(min), Some(max)) => format!("{argument}은(는) {min} 이상 {max} 이하여야 한다."),
-        (Some(min), None) => format!("{argument}은(는) {min} 이상이어야 한다."),
-        _ if spec::is_date_arg(argument) => {
+        (Some(min), Some(max)) if out_of_range => {
+            format!("{argument}은(는) {min} 이상 {max} 이하여야 한다.")
+        }
+        (Some(min), None) if out_of_range => format!("{argument}은(는) {min} 이상이어야 한다."),
+        _ if is_date && !is_date_shaped(value) => {
             format!("{argument}은(는) 달력에 있는 날짜를 YYYY-MM-DD 형식으로 쓴다.")
         }
+        (Some(_), _) | (_, Some(_)) => format!("{argument} {value}: {reason}."),
+        _ if is_date => format!("{argument} {value}: {reason}."),
         _ => CAPABILITIES_HINT.to_string(),
     };
     CliError {
@@ -487,6 +506,16 @@ fn invalid_from_core(error: &Error, command: &str, argument: &str, value: &str) 
         suggested_commands: Vec::new(),
         details,
     }
+}
+
+/// `YYYY-MM-DD` 모양인지만 본다. 달력에 있는 날짜인지는 core가 판단한다.
+fn is_date_shaped(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 10
+        && bytes.iter().enumerate().all(|(i, b)| match i {
+            4 | 7 => *b == b'-',
+            _ => b.is_ascii_digit(),
+        })
 }
 
 #[cfg(test)]

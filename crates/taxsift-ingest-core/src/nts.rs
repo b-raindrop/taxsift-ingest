@@ -125,6 +125,13 @@ pub struct SearchRequest {
     pub to: Option<String>,
 }
 
+impl SearchRequest {
+    /// 요청을 보내지 않고 인자만 검증한다. `search`가 요청 전에 하는 검증과 같다.
+    pub fn validate(&self) -> Result<(), Error> {
+        validate(self).map(|_| ())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SearchItem {
     pub id: String,

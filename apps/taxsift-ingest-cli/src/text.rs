@@ -18,11 +18,26 @@ fn date(value: &Value, pointer: &str) -> String {
 
 /// 성공 JSON 문서를 사람이 읽는 텍스트로 바꾼다.
 pub fn render(document: &Value) -> String {
-    match field(document, "/kind") {
+    let text = match field(document, "/kind") {
         "search_result" => search(document),
         "document" => detail(document),
         _ => format!("{document}\n"),
+    };
+    escape_controls(&text)
+}
+
+/// 터미널이 해석할 수 있는 제어 문자를 `\u{1b}` 같은 글자로 바꾼다. 원천 문자열과 인자는 믿지 않는다.
+/// 줄바꿈과 탭은 본문 모양에 필요해서 남긴다. JSON 출력은 serde가 이미 이스케이프한다.
+pub fn escape_controls(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_control() && c != '\n' && c != '\t' {
+            out.push_str(&format!("\\u{{{:x}}}", u32::from(c)));
+        } else {
+            out.push(c);
+        }
     }
+    out
 }
 
 fn search(document: &Value) -> String {

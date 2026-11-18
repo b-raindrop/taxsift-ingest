@@ -937,3 +937,128 @@ fn every_capabilities_argument_appears_in_that_commands_help() {
         }
     }
 }
+
+// ---------- 보안 리뷰: text 출력의 터미널 제어 문자 ----------
+
+#[test]
+fn text_output_escapes_terminal_control_characters_from_the_source() {
+    // 원천 제목에 ESC 시퀀스(화면 지우기)와 BEL이 들어 있어도 터미널이 해석하지 않게 글자로 바꾼다.
+    let mut body: serde_json::Value = serde_json::from_str(&inquiry_page1()).unwrap();
+    body["data"]["ASIPDI002PR01"]["body"][0]["dcm"]["TTL"] =
+        serde_json::json!("제목\u{1b}[2J\u{7}");
+    let run = text_run(
+        &[
+            "ruling",
+            "search",
+            "상속주택",
+            "--type",
+            "inquiry",
+            "--limit",
+            "2",
+        ],
+        vec![json_response(&body.to_string())],
+    );
+
+    assert_eq!(run.outcome.exit_code, 0);
+    assert!(
+        !run.outcome.stdout.contains('\u{1b}'),
+        "{:?}",
+        run.outcome.stdout
+    );
+    assert!(
+        !run.outcome.stdout.contains('\u{7}'),
+        "{:?}",
+        run.outcome.stdout
+    );
+    assert!(
+        run.outcome.stdout.contains("제목\\u{1b}[2J\\u{7}"),
+        "{:?}",
+        run.outcome.stdout
+    );
+}
+
+#[test]
+fn text_error_escapes_control_characters_from_arguments() {
+    // --id 값은 오류 메시지에 그대로 들어간다.
+    let run = text_run(&["ruling", "get", "--id", "12\u{1b}[2J34"], vec![]);
+
+    assert_eq!(run.outcome.exit_code, 2);
+    assert!(
+        run.outcome.stderr.contains("12\\u{1b}[2J34"),
+        "{:?}",
+        run.outcome.stderr
+    );
+    assert!(
+        !run.outcome.stderr.contains('\u{1b}'),
+        "{:?}",
+        run.outcome.stderr
+    );
+}
+
+// ---------- 코드 리뷰: 추천 명령은 실행 가능해야 하고 힌트는 실제 원인을 말해야 한다 ----------
+
+#[test]
+fn planned_type_with_another_invalid_argument_suggests_no_command() {
+    // inquiry로 바꿔도 --limit 500 때문에 실패하므로 추천하지 않는다.
+    let run = run_offline(&[
+        "ruling",
+        "search",
+        "상속주택",
+        "--type",
+        "advance-ruling",
+        "--limit",
+        "500",
+    ]);
+    let error = failure(&run);
+    assert_eq!(error["code"], "unsupported");
+    assert_eq!(error["suggested_commands"], serde_json::json!([]));
+}
+
+#[test]
+fn planned_option_with_dates_out_of_order_suggests_no_command() {
+    let run = run_offline(&[
+        "ruling",
+        "search",
+        "상속주택",
+        "--type",
+        "inquiry",
+        "--tax",
+        "income",
+        "--from",
+        "2025-12-31",
+        "--to",
+        "2025-01-01",
+    ]);
+    let error = failure(&run);
+    assert_eq!(error["code"], "unsupported");
+    assert_eq!(error["suggested_commands"], serde_json::json!([]));
+}
+
+#[test]
+fn offset_beyond_body_hint_names_the_body_length() {
+    let run = run_with(
+        &["ruling", "get", "--id", DETAIL_ID, "--offset", "999999"],
+        vec![json_response(&detail_body("02"))],
+    );
+    let hint = failure(&run)["hint"].as_str().unwrap().to_string();
+    assert!(hint.contains("본문은"), "{hint}");
+    assert!(!hint.contains("이상이어야"), "{hint}");
+}
+
+#[test]
+fn from_after_to_hint_is_about_order_not_format() {
+    let run = run_offline(&[
+        "ruling",
+        "search",
+        "상속주택",
+        "--type",
+        "inquiry",
+        "--from",
+        "2025-12-31",
+        "--to",
+        "2025-01-01",
+    ]);
+    let hint = failure(&run)["hint"].as_str().unwrap().to_string();
+    assert!(hint.contains("--to보다 늦을 수 없다"), "{hint}");
+    assert!(!hint.contains("형식"), "{hint}");
+}

@@ -107,15 +107,7 @@ fn ruling_get(args: &GetArgs, ctx: &Context) -> Result<Value, CliError> {
 fn ruling_search(args: &RulingSearchArgs, ctx: &Context) -> Result<Value, CliError> {
     let nts_type = nts_type(args.nts_type);
     check_search_supported(args, nts_type)?;
-    let request = SearchRequest {
-        group: Group::Ruling,
-        nts_type,
-        query: args.query.clone(),
-        page: args.page,
-        limit: args.limit,
-        from: args.from.clone(),
-        to: args.to.clone(),
-    };
+    let request = search_request(args, nts_type);
     let result = client(ctx).search(&request).map_err(|e| {
         let mut error = errors::from_core(&e, "ruling search");
         error.suggested_commands.extend(clamped_search(args, &e));
@@ -138,6 +130,18 @@ fn ruling_search(args: &RulingSearchArgs, ctx: &Context) -> Result<Value, CliErr
     document["pagination"] = json!(result.pagination);
     document["items"] = json!(result.items);
     Ok(document)
+}
+
+fn search_request(args: &RulingSearchArgs, nts_type: NtsType) -> SearchRequest {
+    SearchRequest {
+        group: Group::Ruling,
+        nts_type,
+        query: args.query.clone(),
+        page: args.page,
+        limit: args.limit,
+        from: args.from.clone(),
+        to: args.to.clone(),
+    }
 }
 
 /// 상세 응답의 문서가 `ruling get`으로 돌려줄 수 있는 문서인지 판정한다(cli-spec.md 7절 `--id`).
@@ -179,7 +183,13 @@ fn check_ruling_document(document: &Document) -> Result<(), CliError> {
 
 /// 예정 상태인 유형과 옵션을 요청 전에 거절한다.
 fn check_search_supported(args: &RulingSearchArgs, nts_type: NtsType) -> Result<(), CliError> {
-    let inquiry = || search_command(args, NtsType::Inquiry, args.page, args.limit);
+    // inquiry로 바꾼 명령은 나머지 인자도 통과할 때만 추천한다. 그대로 실패할 명령은 주지 않는다.
+    let inquiry = || {
+        search_request(args, NtsType::Inquiry)
+            .validate()
+            .is_ok()
+            .then(|| search_command(args, NtsType::Inquiry, args.page, args.limit))
+    };
     if let Some(issue) = spec::type_status(nts_type).issue() {
         let mut error = errors::unsupported_argument(
             "ruling search",
@@ -189,7 +199,7 @@ fn check_search_supported(args: &RulingSearchArgs, nts_type: NtsType) -> Result<
             &[NtsType::Inquiry.as_str()],
             format!("--type {}은(는) 아직 지원하지 않는다.", nts_type.as_str()),
         );
-        error.suggested_commands.push(inquiry());
+        error.suggested_commands.extend(inquiry());
         return Err(error);
     }
     let planned = [
@@ -207,7 +217,7 @@ fn check_search_supported(args: &RulingSearchArgs, nts_type: NtsType) -> Result<
                 &[],
                 format!("{option}은(는) 아직 지원하지 않는다."),
             );
-            error.suggested_commands.push(inquiry());
+            error.suggested_commands.extend(inquiry());
             return Err(error);
         }
     }
