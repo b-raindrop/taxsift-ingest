@@ -5,7 +5,38 @@
 - 법령(법률·시행령·시행규칙, 조문): 국가법령정보 Open API. 인증키(OC)가 필요합니다. 환경 변수 `TAXSIFT_INGEST_LAW_OC`나 `LAW_OC`, 또는 `~/.config/taxsift-ingest/config.json`의 `law.oc`에 넣습니다.
 - 예규·질의회신·심판례·판례: 국세법령정보시스템(taxlaw.nts.go.kr). 인증키가 필요 없습니다.
 
-아직 개발 중이며 사용 방법은 명령을 구현한 뒤(#8) 추가합니다.
+## 사용 방법
+
+출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). 이 버전에서 실행할 수 있는 명령은 아래와 같고, 나머지(`precedent`, `law`, `--number`, 사전답변·과세기준자문, `--exclude`·`--tax`·`--date-field`)는 문법은 받지만 `unsupported`(종료 코드 2)로 끝납니다. 지원 상태와 구현 이슈 번호는 `capabilities`에서 확인합니다.
+
+```bash
+# 질의회신 검색. 결과의 id를 get --id에 그대로 넣는다
+taxsift-ingest ruling search 상속주택 --type inquiry --limit 5
+taxsift-ingest ruling search 상속주택 --type inquiry --from 2025-01-01 --to 2025-12-31 --page 2
+
+# 상세 조회. 본문이 길면 잘리고, 출력의 full_text.next_offset을 --offset에 줘서 이어 읽는다
+taxsift-ingest ruling get --id 200000000000024072 --max-chars 3000
+taxsift-ingest ruling get --id 200000000000024072 --max-chars 3000 --offset 3000
+
+# 명령·인자·허용 값·지원 상태를 JSON으로 출력한다(네트워크를 쓰지 않는다)
+taxsift-ingest capabilities
+
+# 사람이 읽는 출력(계약 대상 아님). 종료 코드는 JSON과 같다
+taxsift-ingest ruling search 상속주택 --type inquiry --format text
+```
+
+| 종료 코드 | 뜻 |
+|---|---|
+| 0 | 성공(빈 결과 포함) |
+| 2 | `invalid_argument`, `unsupported` |
+| 3 | `config_missing` |
+| 4 | `not_found` |
+| 5 | `ambiguous`, `type_mismatch`, `lookup_incomplete` |
+| 6 | `source_auth` |
+| 7 | `source_error`, `source_format` |
+| 8 | `network` |
+
+국세법령정보시스템 요청은 한 프로세스 안에서 3초 간격을 둡니다.
 
 ## 빌드와 테스트
 

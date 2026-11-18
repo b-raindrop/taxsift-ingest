@@ -251,7 +251,7 @@
 | 원인 코드 | 필수 키 | 선택 키 |
 |---|---|---|
 | `invalid_argument` | `argument`, `value`(값이 없으면 `null`) | `min`, `max`, `allowed_values`, `expected_format` |
-| `unsupported` | `issue`, `supported_values`, 그리고 `command`와 `argument` 중 하나 이상 | `value` |
+| `unsupported` | `issue`(구현 이슈 번호. `null`이면 구현 계획이 없다), `supported_values`, 그리고 `command`와 `argument` 중 하나 이상 | `value` |
 | `config_missing` | `sources_checked`(키를 찾아본 위치. 키 값은 넣지 않는다) | — |
 | `not_found` | `target`(`document`, `law`, `article`, `version`) | 찾은 값: `id`, `number`, `law_id`, `article`, `as_of` |
 | `ambiguous` | `number`, `complete`, `candidates[]`(2건 이상) | — |
@@ -265,6 +265,8 @@
 표에 없는 키는 넣지 않는다. 스키마가 원인 코드마다 `details`의 키와 타입을 검사한다.
 
 `candidates[]`의 항목은 `{id, document_number, group, type, type_code, title}`이다. `type`은 원천 코드가 3절 유형 표에 없으면 `null`이다. 에이전트는 후보의 `id`로 `get --id`를 부른다.
+
+`unsupported`의 `issue`가 `null`이면 구현 계획이 없다는 뜻이다. 문서구분 코드가 3절 유형 표에 없는 문서(예: 고시서면질의 `04`)를 `get --id`로 받았을 때 그렇다.
 
 ## 9. 종료 코드
 

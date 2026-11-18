@@ -1,0 +1,513 @@
+//! 오류 출력(출력 계약 8·9절). core 오류와 clap 인자 오류를 같은 형태로 모은다.
+
+use clap::error::{ContextKind, ContextValue, ErrorKind};
+use serde_json::{Value, json};
+
+use taxsift_ingest_core::http::TransportError;
+use taxsift_ingest_core::model::Source;
+use taxsift_ingest_core::nts::{Document, Group, NtsType};
+use taxsift_ingest_core::{Error, FormatReason, NotFoundTarget};
+
+use crate::spec::{self, exit_info};
+
+/// 출력 계약 `error` 객체의 내용.
+#[derive(Debug, Clone)]
+pub struct CliError {
+    pub code: &'static str,
+    pub message: String,
+    pub hint: String,
+    pub suggested_commands: Vec<String>,
+    pub details: Value,
+}
+
+impl CliError {
+    pub fn exit_code(&self) -> i32 {
+        exit_info(self.code).0
+    }
+
+    /// stderr에 쓸 오류 JSON 문서.
+    pub fn to_json(&self) -> Value {
+        let (exit_code, retryable) = exit_info(self.code);
+        json!({
+            "schema_version": crate::SCHEMA_VERSION,
+            "kind": "error",
+            "error": {
+                "code": self.code,
+                "exit_code": exit_code,
+                "retryable": retryable,
+                "message": self.message,
+                "hint": self.hint,
+                "suggested_commands": self.suggested_commands,
+                "details": self.details,
+            }
+        })
+    }
+
+    /// `--format text`의 오류 문장.
+    pub fn to_text(&self) -> String {
+        format!(
+            "오류({}): {}\n힌트: {}\n",
+            self.code, self.message, self.hint
+        )
+    }
+}
+
+fn context_strings(error: &clap::Error, kind: ContextKind) -> Vec<String> {
+    match error.get(kind) {
+        Some(ContextValue::String(s)) => vec![s.clone()],
+        Some(ContextValue::Strings(v)) => v.clone(),
+        _ => Vec::new(),
+    }
+}
+
+/// `--limit <LIMIT>` 같은 clap 표기에서 인자 이름만 남긴다. 필수 그룹은 `<--id <ID>|--number <NUMBER>>` 꼴이다.
+fn arg_name(raw: &str) -> &str {
+    let raw = match raw.strip_prefix('<') {
+        Some(rest) if rest.starts_with("--") => rest,
+        _ => raw,
+    };
+    raw.split_whitespace().next().unwrap_or(raw)
+}
+
+const CAPABILITIES_HINT: &str =
+    "`taxsift-ingest capabilities`로 명령과 인자의 형식, 허용 값을 확인한다.";
+
+fn invalid_argument(
+    argument: String,
+    value: Option<String>,
+    allowed_values: Vec<String>,
+    message: String,
+    hint: String,
+) -> CliError {
+    let mut details = json!({"argument": argument, "value": value});
+    if !allowed_values.is_empty() {
+        details["allowed_values"] = json!(allowed_values);
+    }
+    CliError {
+        code: "invalid_argument",
+        message,
+        hint,
+        suggested_commands: Vec::new(),
+        details,
+    }
+}
+
+/// clap의 인자 오류를 `invalid_argument`로 옮긴다. 도움말·버전 표시는 호출자가 먼저 걸러야 한다.
+pub fn from_clap(error: &clap::Error) -> CliError {
+    let names: Vec<String> = context_strings(error, ContextKind::InvalidArg)
+        .iter()
+        .flat_map(|raw| raw.split('|'))
+        .map(|raw| arg_name(raw).to_string())
+        .collect();
+    let argument = if names.is_empty() {
+        None
+    } else {
+        Some(names.join("|"))
+    };
+    let value = context_strings(error, ContextKind::InvalidValue)
+        .into_iter()
+        .next();
+    let allowed = context_strings(error, ContextKind::ValidValue);
+    let shown = argument.clone().unwrap_or_else(|| "명령줄".to_string());
+    match error.kind() {
+        ErrorKind::UnknownArgument => invalid_argument(
+            shown.clone(),
+            None,
+            Vec::new(),
+            format!("모르는 옵션 {shown}을(를) 받을 수 없다."),
+            CAPABILITIES_HINT.to_string(),
+        ),
+        ErrorKind::MissingRequiredArgument => invalid_argument(
+            shown.clone(),
+            None,
+            Vec::new(),
+            format!("필수 인자 {shown}이(가) 빠졌다."),
+            format!("{shown}을(를) 줘서 다시 실행한다. {CAPABILITIES_HINT}"),
+        ),
+        ErrorKind::ArgumentConflict => {
+            let prior = context_strings(error, ContextKind::PriorArg)
+                .iter()
+                .map(|raw| arg_name(raw).to_string())
+                .collect::<Vec<_>>()
+                .join("|");
+            invalid_argument(
+                shown.clone(),
+                value,
+                Vec::new(),
+                format!("{shown}은(는) {prior}와 함께 쓸 수 없다."),
+                format!("둘 중 하나만 준다. {CAPABILITIES_HINT}"),
+            )
+        }
+        ErrorKind::InvalidValue => {
+            let hint = if allowed.is_empty() {
+                CAPABILITIES_HINT.to_string()
+            } else {
+                format!("허용 값: {}.", allowed.join(", "))
+            };
+            let shown_value = value.clone().unwrap_or_default();
+            invalid_argument(
+                shown.clone(),
+                value,
+                allowed,
+                format!("{shown} 값 {shown_value}을(를) 쓸 수 없다."),
+                hint,
+            )
+        }
+        ErrorKind::ValueValidation => {
+            let shown_value = value.clone().unwrap_or_default();
+            invalid_argument(
+                shown.clone(),
+                value,
+                Vec::new(),
+                format!("{shown} 값 {shown_value}의 형식이 틀렸다."),
+                format!("정수 인자는 0 이상의 정수로 쓴다. {CAPABILITIES_HINT}"),
+            )
+        }
+        ErrorKind::MissingSubcommand
+        | ErrorKind::InvalidSubcommand
+        | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
+            let given = context_strings(error, ContextKind::InvalidSubcommand)
+                .into_iter()
+                .next();
+            invalid_argument(
+                "command".to_string(),
+                given,
+                Vec::new(),
+                "실행할 명령이 없거나 틀렸다.".to_string(),
+                format!("`taxsift-ingest --help`로 명령 목록을 본다. {CAPABILITIES_HINT}"),
+            )
+        }
+        _ => invalid_argument(
+            shown,
+            value,
+            Vec::new(),
+            "명령줄 인자가 올바르지 않다.".to_string(),
+            CAPABILITIES_HINT.to_string(),
+        ),
+    }
+}
+
+/// `capabilities --format text`. 기계가 읽는 JSON만 낸다(cli-spec.md 10절).
+pub fn capabilities_text() -> CliError {
+    CliError {
+        code: "invalid_argument",
+        message: "capabilities는 --format text를 지원하지 않는다.".to_string(),
+        hint: "--format을 빼거나 json으로 준다. 사람이 읽는 설명은 --help가 맡는다.".to_string(),
+        suggested_commands: vec!["taxsift-ingest capabilities".to_string()],
+        details: json!({"argument": "--format", "value": "text", "allowed_values": ["json"]}),
+    }
+}
+
+/// 예정 상태인 명령.
+pub fn unsupported_command(command: &str, issue: Option<u32>) -> CliError {
+    CliError {
+        code: "unsupported",
+        message: format!("{command} 명령은 아직 지원하지 않는다."),
+        hint: format!(
+            "{} 지금 쓸 수 있는 명령: {}.",
+            issue_note(issue),
+            spec::SUPPORTED_COMMANDS.join(", ")
+        ),
+        suggested_commands: Vec::new(),
+        details: json!({
+            "command": command,
+            "issue": issue,
+            "supported_values": spec::SUPPORTED_COMMANDS,
+        }),
+    }
+}
+
+fn issue_note(issue: Option<u32>) -> String {
+    match issue {
+        Some(issue) => format!("이슈 #{issue}에서 구현한다."),
+        None => "구현 계획이 없다.".to_string(),
+    }
+}
+
+/// 예정 상태인 인자 값. `issue`가 `None`이면 구현 계획이 없다.
+pub fn unsupported_argument(
+    command: &str,
+    argument: &str,
+    value: &str,
+    issue: Option<u32>,
+    supported_values: &[&str],
+    message: String,
+) -> CliError {
+    let hint = issue_note(issue);
+    let hint = if supported_values.is_empty() {
+        format!("{hint} 이 인자 없이 실행한다.")
+    } else {
+        format!(
+            "{hint} 지금 쓸 수 있는 값: {}.",
+            supported_values.join(", ")
+        )
+    };
+    CliError {
+        code: "unsupported",
+        message,
+        hint,
+        suggested_commands: Vec::new(),
+        details: json!({
+            "command": command,
+            "argument": argument,
+            "value": value,
+            "issue": issue,
+            "supported_values": supported_values,
+        }),
+    }
+}
+
+/// `ruling get`이 다른 그룹의 문서를 받았다. 맞는 그룹의 명령을 알려 준다.
+pub fn type_mismatch(document: &Document, group: Group, nts_type: NtsType) -> CliError {
+    let actual = group_name(group);
+    CliError {
+        code: "type_mismatch",
+        message: format!(
+            "문서 {}은(는) ruling이 아니라 {actual}({}) 자료다.",
+            document.id,
+            nts_type.name()
+        ),
+        hint: format!("{actual} 명령으로 조회한다."),
+        suggested_commands: vec![format!("taxsift-ingest {actual} get --id {}", document.id)],
+        details: json!({
+            "expected_group": "ruling",
+            "actual_group": actual,
+            "candidates": [{
+                "id": document.id,
+                "document_number": document.document_number,
+                "group": actual,
+                "type": nts_type.as_str(),
+                "type_code": document.type_code,
+                "title": document.title,
+            }],
+        }),
+    }
+}
+
+fn group_name(group: Group) -> &'static str {
+    match group {
+        Group::Ruling => "ruling",
+        Group::Precedent => "precedent",
+    }
+}
+
+/// core 오류를 출력 계약의 오류로 옮긴다. `command`는 오류가 난 명령 이름이다.
+pub fn from_core(error: &Error, command: &str) -> CliError {
+    match error {
+        Error::InvalidArgument {
+            argument, value, ..
+        } => invalid_from_core(error, command, argument, value),
+        Error::NotFound { target } => not_found(error, target),
+        Error::ConfigMissing { sources_checked } => simple(
+            error,
+            "config_missing",
+            "인증키를 아래 위치 중 한 곳에 설정한다. 키 값은 출력하지 않는다.",
+            json!({"sources_checked": sources_checked}),
+        ),
+        Error::ConfigUnreadable { path, .. } => simple(
+            error,
+            "config_missing",
+            "설정 파일을 고치거나 환경 변수로 인증키를 준다.",
+            json!({"sources_checked": [path.display().to_string()]}),
+        ),
+        Error::SourceAuth {
+            source_result,
+            source_message,
+        } => simple(
+            error,
+            "source_auth",
+            "인증키(OC)와 서버 IP 등록 상태를 확인한다.",
+            json!({
+                "source": Source::Law.as_str(),
+                "source_result": source_result,
+                "source_message": source_message,
+            }),
+        ),
+        Error::SourceError {
+            system,
+            source_message,
+        } => simple(
+            error,
+            "source_error",
+            "잠시 뒤 같은 명령을 다시 실행한다.",
+            json!({"source": system.as_str(), "source_message": source_message}),
+        ),
+        Error::SourceFormat {
+            system,
+            http_status,
+            content_type,
+            reason,
+        } => simple(
+            error,
+            "source_format",
+            "잠시 뒤 다시 실행한다. 계속되면 이슈로 보고한다.",
+            json!({
+                "source": system.as_str(),
+                "http_status": http_status,
+                "content_type": content_type,
+                "reason": match reason {
+                    FormatReason::HttpStatus => "http_status",
+                    FormatReason::NotJson => "not_json",
+                    FormatReason::UnexpectedStructure => "unexpected_structure",
+                },
+            }),
+        ),
+        Error::Network { system, reason } => simple(
+            error,
+            "network",
+            "네트워크 연결을 확인하고 잠시 뒤 다시 실행한다.",
+            json!({
+                "source": system.as_str(),
+                "reason": match reason {
+                    TransportError::Timeout => "timeout",
+                    TransportError::Connect => "connect",
+                    TransportError::Tls => "tls",
+                },
+            }),
+        ),
+    }
+}
+
+/// 설명과 고칠 방법만 있고 실행할 명령은 없는 오류.
+fn simple(error: &Error, code: &'static str, hint: &str, details: Value) -> CliError {
+    CliError {
+        code,
+        message: format!("{error}."),
+        hint: hint.to_string(),
+        suggested_commands: Vec::new(),
+        details,
+    }
+}
+
+fn not_found(error: &Error, target: &NotFoundTarget) -> CliError {
+    let details = match target {
+        NotFoundTarget::Document { id } => json!({"target": "document", "id": id}),
+        NotFoundTarget::Law { law_id } => json!({"target": "law", "law_id": law_id}),
+        NotFoundTarget::Article { law_id, article } => {
+            json!({"target": "article", "law_id": law_id, "article": article})
+        }
+        NotFoundTarget::Version { law_id, as_of } => {
+            json!({"target": "version", "law_id": law_id, "as_of": as_of})
+        }
+    };
+    CliError {
+        code: "not_found",
+        message: format!("{error}."),
+        hint: "검색으로 문서를 다시 찾아 결과의 id를 쓴다.".to_string(),
+        suggested_commands: Vec::new(),
+        details,
+    }
+}
+
+/// 범위가 있는 인자는 허용 범위를, 날짜 인자는 형식을 details와 hint에 넣는다.
+fn invalid_from_core(error: &Error, command: &str, argument: &str, value: &str) -> CliError {
+    let (min, max) = spec::limits(command, argument);
+    let mut details = json!({"argument": argument, "value": value});
+    if let Some(min) = min {
+        details["min"] = json!(min);
+    }
+    if let Some(max) = max {
+        details["max"] = json!(max);
+    }
+    if spec::is_date_arg(argument) {
+        details["expected_format"] = json!("YYYY-MM-DD");
+    }
+    let hint = match (min, max) {
+        (Some(min), Some(max)) => format!("{argument}은(는) {min} 이상 {max} 이하여야 한다."),
+        (Some(min), None) => format!("{argument}은(는) {min} 이상이어야 한다."),
+        _ if spec::is_date_arg(argument) => {
+            format!("{argument}은(는) 달력에 있는 날짜를 YYYY-MM-DD 형식으로 쓴다.")
+        }
+        _ => CAPABILITIES_HINT.to_string(),
+    };
+    CliError {
+        code: "invalid_argument",
+        message: error.to_string(),
+        hint,
+        suggested_commands: Vec::new(),
+        details,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! `run`으로는 닿지 않는 core 오류(법령 명령 전용)의 출력 변환. `law` 명령을 연결하기 전까지 여기서 확인한다.
+
+    use std::path::PathBuf;
+
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    fn assert_schema_valid(document: &Value) {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/architecture/schemas/output.schema.json");
+        let schema: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let validator = jsonschema::draft202012::new(&schema).unwrap();
+        let errors: Vec<String> = validator
+            .iter_errors(document)
+            .map(|e| e.to_string())
+            .collect();
+        assert!(errors.is_empty(), "{errors:?}\n{document}");
+    }
+
+    #[test]
+    fn config_missing_is_exit_three_and_lists_places_checked() {
+        let error = from_core(
+            &Error::ConfigMissing {
+                sources_checked: vec!["TAXSIFT_INGEST_LAW_OC".into(), "LAW_OC".into()],
+            },
+            "law search",
+        );
+        let document = error.to_json();
+        assert_schema_valid(&document);
+        assert_eq!(error.exit_code(), 3);
+        assert_eq!(document["error"]["code"], "config_missing");
+        assert_eq!(document["error"]["retryable"], false);
+        assert_eq!(
+            document["error"]["details"],
+            json!({"sources_checked": ["TAXSIFT_INGEST_LAW_OC", "LAW_OC"]})
+        );
+    }
+
+    #[test]
+    fn unreadable_config_file_is_config_missing_naming_the_path() {
+        let error = from_core(
+            &Error::ConfigUnreadable {
+                path: PathBuf::from("/home/u/.config/taxsift-ingest/config.json"),
+                reason: "잘못된 JSON".into(),
+            },
+            "law search",
+        );
+        let document = error.to_json();
+        assert_schema_valid(&document);
+        assert_eq!(error.exit_code(), 3);
+        assert_eq!(
+            document["error"]["details"],
+            json!({"sources_checked": ["/home/u/.config/taxsift-ingest/config.json"]})
+        );
+    }
+
+    #[test]
+    fn source_auth_is_exit_six_with_source_result_and_message() {
+        let error = from_core(
+            &Error::SourceAuth {
+                source_result: "사용자 정보 검증에 실패하였습니다.".into(),
+                source_message: Some("IP주소 확인".into()),
+            },
+            "law search",
+        );
+        let document = error.to_json();
+        assert_schema_valid(&document);
+        assert_eq!(error.exit_code(), 6);
+        assert_eq!(document["error"]["retryable"], false);
+        assert_eq!(
+            document["error"]["details"],
+            json!({
+                "source": "law.go.kr",
+                "source_result": "사용자 정보 검증에 실패하였습니다.",
+                "source_message": "IP주소 확인"
+            })
+        );
+    }
+}

@@ -1,0 +1,129 @@
+//! clap 정의에 없는 명세: 오류 코드표, 지원 상태·구현 이슈 번호, 인자의 최솟값·최댓값.
+//! `capabilities`와 실행 경로의 `unsupported`·`invalid_argument` 판정이 모두 이 표를 읽어 서로 어긋나지 않는다.
+
+use taxsift_ingest_core::nts::NtsType;
+
+/// 출력 계약 9절의 종료 코드와 `retryable`. 원인 코드마다 한 줄.
+pub const ERRORS: [(&str, i32, bool); 11] = [
+    ("invalid_argument", 2, false),
+    ("unsupported", 2, false),
+    ("config_missing", 3, false),
+    ("not_found", 4, false),
+    ("ambiguous", 5, false),
+    ("type_mismatch", 5, false),
+    ("lookup_incomplete", 5, false),
+    ("source_auth", 6, false),
+    ("source_error", 7, true),
+    ("source_format", 7, true),
+    ("network", 8, true),
+];
+
+/// 원인 코드의 (종료 코드, retryable). 표에 없는 코드는 내부 오류로 보고 `(1, false)`.
+pub fn exit_info(code: &str) -> (i32, bool) {
+    ERRORS
+        .iter()
+        .find(|(c, _, _)| *c == code)
+        .map_or((1, false), |&(_, exit, retryable)| (exit, retryable))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Supported,
+    /// 구현 이슈 번호.
+    Planned(u32),
+}
+
+impl Status {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Status::Supported => "supported",
+            Status::Planned(_) => "planned",
+        }
+    }
+
+    pub fn issue(self) -> Option<u32> {
+        match self {
+            Status::Supported => None,
+            Status::Planned(issue) => Some(issue),
+        }
+    }
+}
+
+/// 지금 실행할 수 있는 명령.
+pub const SUPPORTED_COMMANDS: [&str; 3] = ["ruling search", "ruling get", "capabilities"];
+
+/// 명령 이름(`"ruling search"` 같은 형태)의 지원 상태.
+pub fn command_status(command: &str) -> Status {
+    match command {
+        c if SUPPORTED_COMMANDS.contains(&c) => Status::Supported,
+        c if c.starts_with("precedent ") => Status::Planned(12),
+        c if c.starts_with("law ") => Status::Planned(19),
+        _ => Status::Supported,
+    }
+}
+
+/// 명령 안에서 인자 하나의 지원 상태. 명령이 지원이어도 일부 인자는 예정이다.
+pub fn arg_status(command: &str, arg: &str) -> Status {
+    match (command, arg) {
+        ("ruling search", "--exclude" | "--tax" | "--date-field") => Status::Planned(9),
+        ("ruling get", "--number") => Status::Planned(7),
+        _ => command_status(command),
+    }
+}
+
+pub fn type_status(nts_type: NtsType) -> Status {
+    match nts_type {
+        NtsType::Inquiry => Status::Supported,
+        NtsType::AdvanceRuling | NtsType::StandardAdvice => Status::Planned(11),
+        NtsType::Review | NtsType::Tribunal | NtsType::Court => Status::Planned(12),
+    }
+}
+
+/// 인자의 (최솟값, 최댓값). 문자열 인자는 글자 수다.
+pub fn limits(command: &str, arg: &str) -> (Option<i64>, Option<i64>) {
+    match arg {
+        "QUERY" | "<QUERY>" => (Some(1), Some(200)),
+        "--page" => (Some(1), Some(1000)),
+        "--limit" if command == "law search" => (Some(1), Some(100)),
+        "--limit" => (Some(1), Some(50)),
+        "--max-chars" => (Some(1), Some(200_000)),
+        "--offset" => (Some(0), None),
+        _ => (None, None),
+    }
+}
+
+/// 날짜(`YYYY-MM-DD`)를 받는 인자.
+pub fn is_date_arg(arg: &str) -> bool {
+    matches!(arg, "--from" | "--to" | "--as-of")
+}
+
+pub fn source_of(command: &str) -> Option<&'static str> {
+    match command {
+        "ruling search" | "ruling get" | "precedent search" | "precedent get" => {
+            Some("taxlaw.nts.go.kr")
+        }
+        c if c.starts_with("law ") => Some("law.go.kr"),
+        _ => None,
+    }
+}
+
+/// 인자 사이의 제약을 영어 한 문장씩.
+pub fn constraints(command: &str) -> &'static [&'static str] {
+    match command {
+        "ruling search" | "precedent search" => &["--from must not be later than --to"],
+        "ruling get" | "precedent get" => &["exactly one of --id or --number"],
+        "law search" => &["requires LAW_OC"],
+        "law get" => &["requires LAW_OC", "--law-id is 6 digits with leading zeros"],
+        "law article" => &[
+            "requires LAW_OC",
+            "--article accepts 18, 18의2, 제18조, 제18조의2",
+        ],
+        "capabilities" => &["json output only"],
+        _ => &[],
+    }
+}
+
+/// 인증키를 읽는 위치(키 값과 설정 여부는 넣지 않는다).
+pub const LAW_OC_ENV: [&str; 2] = ["TAXSIFT_INGEST_LAW_OC", "LAW_OC"];
+pub const LAW_OC_FILE: &str = "~/.config/taxsift-ingest/config.json";
+pub const LAW_OC_FILE_KEY: &str = "law.oc";
