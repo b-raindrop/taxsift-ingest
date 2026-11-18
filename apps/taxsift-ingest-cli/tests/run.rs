@@ -2396,3 +2396,96 @@ fn planned_type_suggestion_keeps_the_filters() {
         ])
     );
 }
+
+#[test]
+fn exclude_length_violation_of_a_numeric_word_is_a_length_error_not_a_count_error() {
+    // 0을 51개 이은 제외어는 숫자로 읽히지만 글자 수 위반이다.
+    let word = "0".repeat(51);
+    let run = run_offline(&[
+        "ruling",
+        "search",
+        "상속주택",
+        "--type",
+        "inquiry",
+        "--exclude",
+        &word,
+    ]);
+    let error = failure(&run);
+    assert_eq!(error["details"]["argument"], "--exclude");
+    assert_eq!(error["details"]["min"], 1, "{error}");
+    assert_eq!(error["details"]["max"], 50, "{error}");
+    assert!(
+        error["hint"]
+            .as_str()
+            .unwrap()
+            .contains("1자 이상 50자 이하"),
+        "{error}"
+    );
+}
+
+#[test]
+fn exclude_count_violation_reports_the_count_range_even_with_a_numeric_looking_value() {
+    let mut args = vec!["ruling", "search", "상속주택", "--type", "inquiry"];
+    for _ in 0..11 {
+        args.extend(["--exclude", "7"]);
+    }
+    let error = failure(&run_offline(&args));
+    assert_eq!(error["details"]["max"], 10, "{error}");
+    assert!(
+        error["hint"].as_str().unwrap().contains("10개 이하"),
+        "{error}"
+    );
+}
+
+#[test]
+fn suggested_command_drops_an_explicit_date_field_equal_to_the_default() {
+    let error = failure(&run_offline(&[
+        "ruling",
+        "search",
+        "상속주택",
+        "--type",
+        "inquiry",
+        "--limit",
+        "500",
+        "--date-field",
+        "produced",
+        "--from",
+        "2025-01-01",
+    ]));
+    assert_eq!(
+        error["suggested_commands"],
+        serde_json::json!([
+            "taxsift-ingest ruling search 상속주택 --type inquiry --limit 50 --from 2025-01-01"
+        ])
+    );
+}
+
+#[test]
+fn core_argument_errors_put_the_actual_reason_in_the_hint() {
+    // 범위·날짜 형식이 아닌 core 인자 오류도 hint가 실제 원인을 말한다(capabilities 안내만으로는 고칠 수 없다).
+    let cases: [(&[&str], &str); 2] = [
+        (
+            &[
+                "ruling",
+                "search",
+                "상속",
+                "--type",
+                "inquiry",
+                "--date-field",
+                "registered",
+            ],
+            "--from이나 --to와 함께 써야 한다",
+        ),
+        (
+            &["ruling", "get", "--number", "   "],
+            "문서번호는 1자 이상이어야 한다",
+        ),
+    ];
+    for (args, reason) in cases {
+        let hint = failure(&run_offline(args))["hint"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert!(hint.contains(reason), "{args:?}: {hint}");
+    }
+}

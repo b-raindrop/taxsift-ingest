@@ -1,7 +1,7 @@
 //! clap 정의에 없는 명세: 오류 코드표, 지원 상태·구현 이슈 번호, 인자의 최솟값·최댓값.
 //! `capabilities`와 실행 경로의 `unsupported`·`invalid_argument` 판정이 모두 이 표를 읽어 서로 어긋나지 않는다.
 
-use taxsift_ingest_core::nts::NtsType;
+use taxsift_ingest_core::nts::{self, NtsType};
 
 /// 출력 계약 9절의 종료 코드와 `retryable`. 원인 코드마다 한 줄.
 pub const ERRORS: [(&str, i32, bool); 11] = [
@@ -80,7 +80,7 @@ pub fn type_status(nts_type: NtsType) -> Status {
 pub fn limits(command: &str, arg: &str) -> (Option<i64>, Option<i64>) {
     match arg {
         "QUERY" | "<QUERY>" => (Some(1), Some(200)),
-        "--exclude" => (Some(1), Some(50)),
+        "--exclude" => (Some(1), i64::try_from(nts::MAX_EXCLUDE_CHARS).ok()),
         "--page" => (Some(1), Some(1000)),
         "--limit" if command == "law search" => (Some(1), Some(100)),
         "--limit" => (Some(1), Some(50)),

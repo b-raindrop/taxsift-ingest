@@ -475,14 +475,7 @@ fn invalid_from_core(
     value: &str,
     reason: &str,
 ) -> CliError {
-    // `--exclude`는 값 하나의 글자 수(1~50)와 값의 개수(최대 10)를 따로 검사한다.
-    // 글자 수 위반의 `value`는 그 제외어이고, 개수 위반의 `value`는 개수(숫자)다. 제외어는 숫자여도 20자를 넘지 않아 겹치지 않는다.
-    let count_violation = argument == "--exclude" && value.parse::<usize>().is_ok();
-    let (min, max) = if count_violation {
-        (Some(1), Some(10))
-    } else {
-        spec::limits(command, argument)
-    };
+    let (min, max) = spec::limits(command, argument);
     let is_date = spec::is_date_arg(argument);
     let mut details = json!({"argument": argument, "value": value});
     if let Some(min) = min {
@@ -508,13 +501,8 @@ fn invalid_from_core(
         _ if is_date && !is_date_shaped(value) => {
             format!("{argument}은(는) 달력에 있는 날짜를 YYYY-MM-DD 형식으로 쓴다.")
         }
-        (Some(_), _) | (_, Some(_)) => format!("{argument} {value}: {reason}."),
-        // 법령ID와 조문 번호는 core가 허용 형식과 고친 값을 이유에 담는다.
-        _ if matches!(argument, "--law-id" | "--article") => {
-            format!("{argument} {value}: {reason}.")
-        }
-        _ if is_date => format!("{argument} {value}: {reason}."),
-        _ => CAPABILITIES_HINT.to_string(),
+        // 그 밖에는 core가 준 이유가 실제 원인이다(법령ID·조문의 허용 형식, 날짜 순서, --date-field 조합 등).
+        _ => format!("{argument} {value}: {reason}."),
     };
     CliError {
         code: "invalid_argument",

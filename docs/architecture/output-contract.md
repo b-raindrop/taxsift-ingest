@@ -311,6 +311,7 @@
 - `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.1이다(변경 기록 참고).
 - minor를 올리는 변경: 선택 필드나 객체 안의 키 추가, enum 값 추가(`kind`, `error.code`, 자료 유형 등), `null`만 오던 필드에 다른 타입 추가(`attachments`).
 - major를 올리는 변경: 필드 삭제·이름 변경, 타입 변경, 필드 의미 변경, 종료 코드 대응 변경.
+- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`가 이 경우다).
 - 에이전트는 모르는 필드를 무시하고, 모르는 enum 값은 "알 수 없음"으로 처리한다. 모르는 `error.code`는 `exit_code`와 `retryable`로 판단한다.
 - 스키마는 `additionalProperties: false`로 엄격하게 둔다. 구현이 계약에 없는 필드를 내보내면 #5의 검증 테스트가 실패해야 하기 때문이다. 필드를 추가할 때는 스키마와 이 문서를 함께 고치고 minor를 올린다.
 - major 버전이 바뀌면 `schemas/`에 이전 버전을 남기지 않고 Git 기록으로 추적한다. 배포가 시작되면(#14) 이 방침을 다시 정한다.
@@ -320,7 +321,7 @@
 | 버전 | 변경 |
 |---|---|
 | 1.0 | 첫 계약 |
-| 1.1 | 국세 검색 필터와 정렬(#9). `request`에 `exclude`(문자열 배열), `tax`(세목 이름 배열), `date_field`(`produced`, `registered`)를 더하고, `request.sort`에 `produced-asc`, `registered-desc`, `registered-asc`를 더했다. `capabilities`에서 `ruling search`의 `--exclude`, `--tax`, `--date-field`가 `supported`가 되고 `--tax`의 `values`(세목 이름 15개), `--exclude`의 `min`·`max`(글자 수), `--date-field`의 `default`(`produced`), `--sort`의 `values`가 채워졌다. 새 `request` 필드 셋은 항상 들어 있어서(`[]`, `[]`, `produced`) 스키마가 셋을 필수로 둔다. 모르는 필드를 무시하는 1.0 소비자는 그대로 읽는다. 예시 파일은 모두 `"1.1"`이다 |
+| 1.1 | 국세 검색 필터와 정렬(#9). `request`에 `exclude`(문자열 배열), `tax`(세목 이름 배열), `date_field`(`produced`, `registered`)를 더하고, `request.sort`에 `produced-asc`, `registered-desc`, `registered-asc`를 더했다. `capabilities`에서 `ruling search`의 `--exclude`, `--tax`, `--date-field`가 `supported`가 되고 `--tax`의 `values`(세목 이름 15개), `--exclude`의 `min`·`max`(글자 수), `--date-field`의 `default`(`produced`), `--sort`의 `values`가 채워졌다. 새 `request` 필드 셋은 1.1 출력에 항상 들어 있어(`[]`, `[]`, `produced`) 스키마가 1.1 이상에서만 셋을 필수로 요구하고, 1.0 출력은 그대로 통과한다. 모르는 필드를 무시하는 1.0 소비자는 그대로 읽는다. 예시 파일은 모두 `"1.1"`이다 |
 
 ## 12. 예시
 

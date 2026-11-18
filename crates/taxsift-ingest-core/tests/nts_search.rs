@@ -25,7 +25,7 @@ fn request(query: &str) -> SearchRequest {
         to: None,
         exclude: vec![],
         tax: vec![],
-        date_field: DateField::Produced,
+        date_field: None,
         sort: Sort::ProducedDesc,
     }
 }
@@ -820,7 +820,7 @@ fn date_field_selects_the_date_the_range_applies_to() {
         (DateField::Registered, "FRS_RGT_DTM"),
     ] {
         let param = sent_param_data(&SearchRequest {
-            date_field: field,
+            date_field: Some(field),
             ..range.clone()
         });
         assert_eq!(param["schDtBase"], base, "{field:?}");
@@ -1021,4 +1021,65 @@ fn tax_category_table_matches_the_code_list_sample() {
         .map(|t| (t.code(), t.name()))
         .collect();
     assert_eq!(from_table, from_sample);
+}
+
+// ---------- --date-field는 날짜 범위와 함께만 ----------
+
+#[test]
+fn explicit_date_field_without_a_date_range_is_rejected_by_validate_and_search() {
+    for field in [DateField::Produced, DateField::Registered] {
+        let req = SearchRequest {
+            date_field: Some(field),
+            ..request("상속주택")
+        };
+        for result in [req.validate(), req.normalized().map(drop)] {
+            let Err(Error::InvalidArgument {
+                argument,
+                value,
+                reason,
+            }) = result
+            else {
+                panic!("InvalidArgument가 아니다: {field:?}");
+            };
+            assert_eq!(argument, "--date-field");
+            assert_eq!(value, field.as_str());
+            assert!(reason.contains("--from"), "{reason}");
+        }
+        let (client, fake) = client_with(FakeTransport::new(vec![]));
+        assert!(matches!(
+            client.search(&req),
+            Err(Error::InvalidArgument {
+                argument: "--date-field",
+                ..
+            })
+        ));
+        assert!(fake.requests.borrow().is_empty());
+    }
+}
+
+#[test]
+fn explicit_date_field_with_either_bound_is_accepted_and_keeps_being_explicit() {
+    for (from, to) in [(Some("2025-01-01"), None), (None, Some("2025-12-31"))] {
+        let req = SearchRequest {
+            date_field: Some(DateField::Produced),
+            from: from.map(Into::into),
+            to: to.map(Into::into),
+            ..request("상속주택")
+        };
+        assert!(req.validate().is_ok());
+        // 정리한 요청도 명시 여부를 잃지 않는다.
+        assert_eq!(
+            req.normalized().unwrap().date_field,
+            Some(DateField::Produced)
+        );
+        assert_eq!(sent_param_data(&req)["schDtBase"], "DCM_RGT_DTM");
+    }
+}
+
+#[test]
+fn omitted_date_field_needs_no_range_and_means_produced() {
+    let req = request("상속주택");
+    assert!(req.validate().is_ok());
+    assert_eq!(req.normalized().unwrap().date_field, None);
+    assert_eq!(sent_param_data(&req)["schDtBase"], "DCM_RGT_DTM");
 }

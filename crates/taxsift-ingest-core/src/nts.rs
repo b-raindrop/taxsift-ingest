@@ -26,8 +26,10 @@ const DOCUMENT_URL: &str = "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=
 const SEARCH_ACTION_ID: &str = "ASIPDI002PR01";
 const MAX_QUERY_CHARS: usize = 200;
 const MAX_LIMIT: u32 = 50;
-const MAX_EXCLUDE: usize = 10;
-const MAX_EXCLUDE_CHARS: usize = 50;
+/// `--exclude`로 줄 수 있는 값의 최대 개수. 개수를 값마다 글자 수보다 먼저 검사한다.
+pub const MAX_EXCLUDE: usize = 10;
+/// `--exclude` 값 하나의 최대 글자 수(최소는 1).
+pub const MAX_EXCLUDE_CHARS: usize = 50;
 const MIN_DATE: &str = "1900-01-01";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -267,7 +269,8 @@ pub struct SearchRequest {
     pub exclude: Vec<String>,
     /// 세목. 여럿이면 합집합(OR)이다.
     pub tax: Vec<TaxCategory>,
-    pub date_field: DateField,
+    /// `None`은 기본값(생산일자)이다. 직접 준 값은 날짜 범위와 함께만 쓸 수 있다.
+    pub date_field: Option<DateField>,
     pub sort: Sort,
 }
 
@@ -330,7 +333,7 @@ impl<T: Transport> NtsClient<T> {
         let param_data = json!({
             "startCount": request.page,
             "viewCount": request.limit,
-            "schDtBase": request.date_field.source_field(),
+            "schDtBase": request.date_field.unwrap_or(DateField::Produced).source_field(),
             "bltnStrtDt": validated.from,
             "bltnEndDt": validated.to,
             "collectionName": request.group.collection(),
@@ -499,6 +502,17 @@ fn validate(request: &SearchRequest) -> Result<Validated, Error> {
         && from > to
     {
         return Err(invalid("--from", from, "--to보다 늦을 수 없다"));
+    }
+    // 날짜 기준만 있고 범위가 없으면 아무 일도 하지 않는 요청이다. 무시하지 않고 거절한다.
+    if let Some(field) = request.date_field
+        && from.is_none()
+        && to.is_none()
+    {
+        return Err(invalid(
+            "--date-field",
+            field.as_str(),
+            "--from이나 --to와 함께 써야 한다",
+        ));
     }
     let compact = |d: Option<&str>| d.map(|d| d.replace('-', "")).unwrap_or_default();
     if request.exclude.len() > MAX_EXCLUDE {

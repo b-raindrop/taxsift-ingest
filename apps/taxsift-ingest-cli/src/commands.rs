@@ -123,10 +123,10 @@ fn ruling_get(args: &GetArgs, ctx: &Context) -> Result<Value, CliError> {
 
 fn ruling_search(args: &RulingSearchArgs, ctx: &Context) -> Result<Value, CliError> {
     let nts_type = nts_type(args.nts_type);
-    check_date_field(args)?;
     check_search_supported(args, nts_type)?;
     let fail = |e: &Error| {
         let mut error = errors::from_core(e, "ruling search");
+        exclude_count_range(&mut error, e, args.filters.exclude.len());
         error.suggested_commands.extend(clamped_search(args, e));
         error
     };
@@ -149,7 +149,7 @@ fn ruling_search(args: &RulingSearchArgs, ctx: &Context) -> Result<Value, CliErr
             "to": request.to,
             "exclude": request.exclude,
             "tax": request.tax.iter().map(|t| t.name()).collect::<Vec<_>>(),
-            "date_field": request.date_field.as_str(),
+            "date_field": request.date_field.unwrap_or(DateField::Produced).as_str(),
         }),
         ctx,
     );
@@ -175,10 +175,7 @@ fn search_request(args: &RulingSearchArgs, nts_type: NtsType) -> SearchRequest {
             .iter()
             .filter_map(|label| TaxCategory::from_name(label))
             .collect(),
-        date_field: args
-            .filters
-            .date_field
-            .map_or(nts::DateField::Produced, Into::into),
+        date_field: args.filters.date_field.map(Into::into),
         sort: args.sort.into(),
     }
 }
@@ -240,22 +237,18 @@ fn check_search_supported(args: &RulingSearchArgs, nts_type: NtsType) -> Result<
     Ok(())
 }
 
-/// `--date-field`를 직접 줬는데 날짜 범위가 없으면 거절한다. 기준만 있고 범위가 없는 요청은 아무 일도 하지 않으므로
-/// 무시하지 않고 알린다. 기본값(`produced`)은 이 검사 뒤에 채우므로 직접 줬는지 구별할 수 있다.
-fn check_date_field(args: &RulingSearchArgs) -> Result<(), CliError> {
-    match args.filters.date_field {
-        Some(field) if args.from.is_none() && args.to.is_none() => {
-            let value = nts::DateField::from(field).as_str();
-            Err(errors::from_core(
-                &Error::InvalidArgument {
-                    argument: "--date-field",
-                    value: value.to_string(),
-                    reason: "--from이나 --to와 함께 써야 한다".to_string(),
-                },
-                "ruling search",
-            ))
+/// `--exclude` 위반이 개수인지 글자 수인지는 입력한 개수로 정한다(core는 개수를 먼저 검사한다).
+/// 글자 수 범위는 `spec::limits`가 이미 details에 넣었으므로 개수 위반일 때만 최댓값을 고친다.
+fn exclude_count_range(error: &mut CliError, cause: &Error, given: usize) {
+    if matches!(
+        cause,
+        Error::InvalidArgument {
+            argument: "--exclude",
+            ..
         }
-        _ => Ok(()),
+    ) && given > nts::MAX_EXCLUDE
+    {
+        error.details["max"] = json!(nts::MAX_EXCLUDE);
     }
 }
 
@@ -310,8 +303,11 @@ fn search_command(request: &SearchRequest) -> String {
     for category in &request.tax {
         command.push_str(&format!(" --tax {}", shell_quote(category.name())));
     }
-    if request.date_field != DateField::Produced {
-        command.push_str(&format!(" --date-field {}", request.date_field.as_str()));
+    if request.date_field == Some(DateField::Registered) {
+        command.push_str(&format!(
+            " --date-field {}",
+            nts::DateField::Registered.as_str()
+        ));
     }
     if request.sort != Sort::ProducedDesc {
         command.push_str(&format!(" --sort {}", request.sort.as_str()));

@@ -12,6 +12,23 @@
     { "$ref": "#/$defs/capabilities" },
     { "$ref": "#/$defs/error_result" }
   ],
+  "allOf": [
+    {
+      "description": "1.1부터 국세 검색 request에 exclude, tax, date_field가 항상 들어 있다. 1.0 출력에는 없으므로 1.0은 선택으로 둔다(minor는 기존 출력과 호환된다).",
+      "if": {
+        "required": ["kind", "schema_version"],
+        "properties": {
+          "kind": { "const": "search_result" },
+          "schema_version": { "not": { "const": "1.0" } }
+        }
+      },
+      "then": {
+        "properties": {
+          "request": { "required": ["exclude", "tax", "date_field"] }
+        }
+      }
+    }
+  ],
   "$defs": {
     "schema_version": { "type": "string", "pattern": "^1\\.[0-9]+$" },
     "retrieved_at": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
@@ -114,7 +131,7 @@
     "nts_search_request": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["group", "type", "query", "page", "limit", "sort", "from", "to", "exclude", "tax", "date_field"],
+      "required": ["group", "type", "query", "page", "limit", "sort", "from", "to"],
       "properties": {
         "group": { "$ref": "#/$defs/group" },
         "type": { "$ref": "#/$defs/nts_type" },
