@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use crate::http::TransportError;
 use crate::model::Source;
+use crate::nts::{Candidate, CheckedCollection, Group};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -23,6 +24,27 @@ pub enum Error {
     },
     #[error("{target}을(를) 찾지 못했다")]
     NotFound { target: NotFoundTarget },
+    /// 문서번호가 해당 그룹에서 2건 이상과 일치한다. `complete`는 그 컬렉션을 끝까지 확인했는지다.
+    #[error("문서번호 {number}와 일치하는 문서가 {}건 이상이다", candidates.len())]
+    Ambiguous {
+        number: String,
+        complete: bool,
+        candidates: Vec<Candidate>,
+    },
+    /// 문서는 있지만 요청한 그룹이 아니라 다른 그룹의 자료다.
+    #[error("문서가 요청한 그룹이 아니라 다른 그룹에 있다")]
+    TypeMismatch {
+        expected_group: Group,
+        actual_group: Group,
+        candidates: Vec<Candidate>,
+    },
+    /// 확인 한도에 걸려 문서번호의 유일성이나 부재를 확정하지 못했다.
+    #[error("문서번호 {number}를 확인 한도 안에서 확정하지 못했다")]
+    LookupIncomplete {
+        number: String,
+        checked: Vec<CheckedCollection>,
+        candidates: Vec<Candidate>,
+    },
     /// 법령 인증 실패(OC 또는 IP 미등록, law-interface.md 10절).
     #[error("국가법령정보 사용자 검증에 실패했다")]
     SourceAuth {
@@ -55,6 +77,8 @@ pub enum Error {
 pub enum NotFoundTarget {
     #[error("문서 {id}")]
     Document { id: String },
+    #[error("문서번호 {number}")]
+    DocumentNumber { number: String },
     #[error("법령 {law_id}")]
     Law { law_id: String },
     #[error("법령 {law_id}의 조문 {article}")]
@@ -79,6 +103,9 @@ impl Error {
             Error::ConfigMissing { .. } | Error::ConfigUnreadable { .. } => "config_missing",
             Error::InvalidArgument { .. } => "invalid_argument",
             Error::NotFound { .. } => "not_found",
+            Error::Ambiguous { .. } => "ambiguous",
+            Error::TypeMismatch { .. } => "type_mismatch",
+            Error::LookupIncomplete { .. } => "lookup_incomplete",
             Error::SourceAuth { .. } => "source_auth",
             Error::SourceError { .. } => "source_error",
             Error::SourceFormat { .. } => "source_format",

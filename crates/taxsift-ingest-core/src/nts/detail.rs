@@ -10,7 +10,7 @@ use crate::model::{CodeName, DateValue, FullText, LocalDateTime};
 use crate::{Error, NotFoundTarget};
 
 const DETAIL_ACTION_ID: &str = "ASIQTB002PR01";
-const MAX_CHARS_LIMIT: usize = 200_000;
+pub(super) const MAX_CHARS_LIMIT: usize = 200_000;
 /// `related_documents.items`의 최대 개수.
 const MAX_RELATED: usize = 20;
 /// 원천이 `ntstDcmCntn`에 안내 문장만 줄 때의 문장 목록. 정확히 같을 때만 `notice_only`다.
