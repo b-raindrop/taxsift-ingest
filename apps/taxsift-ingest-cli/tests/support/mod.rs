@@ -1,7 +1,7 @@
 //! CLI 테스트가 함께 쓰는 도구. 각 테스트 파일에서 `mod support;`로 가져온다.
 #![allow(dead_code)]
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -9,6 +9,8 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 use taxsift_ingest_cli::{Context, Outcome, run};
+use taxsift_ingest_core::Error;
+use taxsift_ingest_core::config::{LawOc, resolve_law_oc};
 use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
 
 fn docs_dir() -> PathBuf {
@@ -59,49 +61,117 @@ pub fn json_response(body: &str) -> Result<Response, TransportError> {
     })
 }
 
-/// `now`는 UNIX 시각(초).
-pub struct Run {
-    pub outcome: Outcome,
-    pub requests: Rc<RefCell<Vec<Request>>>,
+/// 법령 명령 시험에 쓰는 가짜 인증키. 어떤 출력에도 나타나면 안 된다.
+pub const SENTINEL_OC: &str = "SENTINEL-OC-12345";
+
+pub fn sentinel_oc() -> Result<LawOc, Error> {
+    resolve_law_oc(|k| (k == "LAW_OC").then(|| SENTINEL_OC.to_string()), None)
 }
 
-pub fn run_at(
+/// 인증키가 어디에도 없을 때의 `law_oc` 결과.
+pub fn missing_oc() -> Result<LawOc, Error> {
+    resolve_law_oc(
+        |_| None,
+        Some(std::path::Path::new("/nonexistent/config.json")),
+    )
+}
+
+pub struct Run {
+    pub outcome: Outcome,
+    /// 국세법령정보시스템 요청 기록.
+    pub requests: Rc<RefCell<Vec<Request>>>,
+    /// 국가법령정보 요청 기록.
+    pub law_requests: Rc<RefCell<Vec<Request>>>,
+    /// `law_oc`를 부른 횟수.
+    pub oc_calls: Rc<Cell<u32>>,
+}
+
+type Responses = Vec<Result<Response, TransportError>>;
+
+/// 두 원천의 응답과 인증키 결과를 모두 정해서 실행한다. `now`는 UNIX 시각(초).
+pub fn run_full(
     args: &[&str],
-    responses: Vec<Result<Response, TransportError>>,
+    nts: Responses,
+    law: Responses,
+    oc: fn() -> Result<LawOc, Error>,
     unix_seconds: u64,
 ) -> Run {
     let requests = Rc::new(RefCell::new(Vec::new()));
+    let law_requests = Rc::new(RefCell::new(Vec::new()));
+    let oc_calls = Rc::new(Cell::new(0));
+    let calls = Rc::clone(&oc_calls);
     let ctx = Context {
         nts: Box::new(Fake {
-            responses: RefCell::new(responses.into()),
+            responses: RefCell::new(nts.into()),
             requests: Rc::clone(&requests),
+        }),
+        law: Box::new(Fake {
+            responses: RefCell::new(law.into()),
+            requests: Rc::clone(&law_requests),
+        }),
+        law_oc: Box::new(move || {
+            calls.set(calls.get() + 1);
+            oc()
         }),
         now: Box::new(move || SystemTime::UNIX_EPOCH + Duration::from_secs(unix_seconds)),
     };
     let mut full = vec!["taxsift-ingest".to_string()];
     full.extend(args.iter().map(|a| a.to_string()));
-    Run {
-        outcome: run(full, &ctx),
-        requests,
+    let outcome = run(full, &ctx);
+    // 인증키는 성공·실패 어느 출력에도 나타나면 안 된다.
+    for (name, text) in [("stdout", &outcome.stdout), ("stderr", &outcome.stderr)] {
+        assert!(
+            !text.contains(SENTINEL_OC),
+            "{name}에 인증키가 있다: {text}"
+        );
     }
+    Run {
+        outcome,
+        requests,
+        law_requests,
+        oc_calls,
+    }
+}
+
+pub fn run_at(args: &[&str], responses: Responses, unix_seconds: u64) -> Run {
+    run_full(args, responses, vec![], sentinel_oc, unix_seconds)
 }
 
 /// 고정 시각 2026-11-18T05:21:00Z.
 pub const NOW: u64 = 1_794_979_260;
 
-pub fn run_with(args: &[&str], responses: Vec<Result<Response, TransportError>>) -> Run {
+pub fn run_with(args: &[&str], responses: Responses) -> Run {
     run_at(args, responses, NOW)
 }
 
-/// 요청을 보내지 않아야 하는 명령.
+/// 법령 명령: 법령 응답을 정하고 인증키는 가짜 값으로 준다.
+pub fn run_law(args: &[&str], responses: Responses) -> Run {
+    run_full(args, vec![], responses, sentinel_oc, NOW)
+}
+
+/// 법령 명령인데 인증키가 없다.
+pub fn run_law_without_oc(args: &[&str], responses: Responses) -> Run {
+    run_full(args, vec![], responses, missing_oc, NOW)
+}
+
+/// 요청도 인증키 조회도 없어야 하는 명령(인자 오류 등). 인증키가 없는 환경에서 실행해 순서를 확인한다.
 pub fn run_offline(args: &[&str]) -> Run {
-    let run = run_with(args, vec![]);
+    let run = run_full(args, vec![], vec![], missing_oc, NOW);
     assert!(
-        run.requests.borrow().is_empty(),
-        "요청을 보내면 안 된다: {:?}",
-        run.requests.borrow()
+        run.requests.borrow().is_empty() && run.law_requests.borrow().is_empty(),
+        "요청을 보내면 안 된다: {:?} {:?}",
+        run.requests.borrow(),
+        run.law_requests.borrow()
     );
     run
+}
+
+/// core 테스트의 법령 fixture(시행본 목록 등).
+pub fn law_fixture(name: &str) -> String {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../crates/taxsift-ingest-core/tests/fixtures/law")
+        .join(name);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
 /// 성공 출력: stdout JSON 한 줄, stderr 비어 있음, 종료 코드 0, 스키마 만족.

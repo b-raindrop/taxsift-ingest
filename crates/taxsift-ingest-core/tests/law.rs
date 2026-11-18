@@ -1465,3 +1465,31 @@ fn numeric_oc_echoed_as_serial_no_is_not_sent_as_mst() {
 fn eight_digit_oc_echoed_as_effective_date_is_not_sent_as_efyd() {
     numeric_oc_echoed_in_version_field_is_not_sent("20200101", "시행일자");
 }
+
+// ---------- 공개 검증 함수(CLI가 요청 전에 쓴다) ----------
+
+#[test]
+fn public_validators_apply_the_same_rules_as_the_client() {
+    use taxsift_ingest_core::law::{
+        validate_as_of, validate_law_id, validate_max_chars, validate_search,
+    };
+
+    assert!(validate_search("상속세", 1, 10).is_ok());
+    assert!(validate_search("상속세", 1000, 100).is_ok());
+    assert_invalid(validate_search("  ", 1, 10).unwrap_err(), "<QUERY>");
+    assert_invalid(
+        validate_search(&"가".repeat(201), 1, 10).unwrap_err(),
+        "<QUERY>",
+    );
+    assert_invalid(validate_search("상속세", 0, 10).unwrap_err(), "--page");
+    assert_invalid(validate_search("상속세", 1001, 10).unwrap_err(), "--page");
+    assert_invalid(validate_search("상속세", 1, 101).unwrap_err(), "--limit");
+    assert!(validate_max_chars(1).is_ok());
+    assert!(validate_max_chars(200_000).is_ok());
+    assert_invalid(validate_max_chars(0).unwrap_err(), "--max-chars");
+    assert_invalid(validate_max_chars(200_001).unwrap_err(), "--max-chars");
+    assert!(validate_law_id("001561").is_ok());
+    assert_invalid(validate_law_id("1561").unwrap_err(), "--law-id");
+    assert_eq!(validate_as_of("2024-02-29").unwrap(), "20240229");
+    assert_invalid(validate_as_of("2023-02-29").unwrap_err(), "--as-of");
+}

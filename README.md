@@ -7,7 +7,7 @@
 
 ## 사용 방법
 
-출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). 이 버전에서 실행할 수 있는 명령은 아래와 같고, 나머지(`precedent`, `law`, 사전답변·과세기준자문, `--exclude`·`--tax`·`--date-field`)는 문법은 받지만 `unsupported`(종료 코드 2)로 끝납니다. 지원 상태와 구현 이슈 번호는 `capabilities`에서 확인합니다.
+출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). 이 버전에서 실행할 수 있는 명령은 아래와 같고(`law` 명령은 국가법령정보 인증키 `TAXSIFT_INGEST_LAW_OC`·`LAW_OC`·설정 파일 `law.oc`가 있어야 하며, 없으면 요청 전에 `config_missing`(종료 코드 3)으로 끝납니다), 나머지(`precedent`, 사전답변·과세기준자문, `--exclude`·`--tax`·`--date-field`)는 문법은 받지만 `unsupported`(종료 코드 2)로 끝납니다. 지원 상태와 구현 이슈 번호는 `capabilities`에서 확인합니다.
 
 ```bash
 # 질의회신 검색. 결과의 id를 get --id에 그대로 넣는다
@@ -21,6 +21,16 @@ taxsift-ingest ruling get --id 200000000000024072 --max-chars 3000 --offset 3000
 # 문서번호로 조회. 하이픈형과 압축형(서면2025법규재산4289) 모두 받는다.
 # 하나로 정할 수 없으면 첫 건을 고르지 않고 ambiguous·lookup_incomplete(종료 코드 5)와 후보의 get --id 명령을 낸다
 taxsift-ingest ruling get --number 서면-2025-법규재산-4289
+
+# 법령 검색. 이름이 같은 법령은 고르지 않고 모두 출력한다. 결과의 law_id(6자리)를 아래에 넣는다
+taxsift-ingest law search "상속세 및 증여세법"
+
+# 법령 전문(현행). --as-of로 기준일 시행본을, --max-chars/--offset으로 이어 읽기를 쓴다
+taxsift-ingest law get --law-id 001561 --max-chars 3000
+taxsift-ingest law get --law-id 001561 --as-of 2023-06-01
+
+# 조문 하나(18, 18의2, 제18조, 제18조의2). 조문 본문은 자르지 않는다
+taxsift-ingest law article --law-id 001561 --article 제18조의2 --as-of 2023-06-01
 
 # 명령·인자·허용 값·지원 상태를 JSON으로 출력한다(네트워크를 쓰지 않는다)
 taxsift-ingest capabilities
