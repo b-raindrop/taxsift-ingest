@@ -214,3 +214,54 @@ fn response_is_json_judges_media_type_without_parameters() {
     assert!(!is_json(Some("text/html;charset=UTF-8")));
     assert!(!is_json(Some("application/jsonp")));
 }
+
+#[test]
+fn retry_after_header_is_captured_verbatim() {
+    let server = MockServer::start_with_headers(503, &[("Retry-After", "7")], "text/plain", "busy");
+
+    let response = transport().send(&Request::get(&server.url)).unwrap();
+
+    assert_eq!(response.status, 503);
+    assert_eq!(response.retry_after.as_deref(), Some("7"));
+}
+
+#[test]
+fn retry_after_http_date_is_captured_as_text_for_the_caller_to_ignore() {
+    let server = MockServer::start_with_headers(
+        429,
+        &[("Retry-After", "Wed, 21 Oct 2026 07:28:00 GMT")],
+        "text/plain",
+        "",
+    );
+
+    let response = transport().send(&Request::get(&server.url)).unwrap();
+
+    assert_eq!(
+        response.retry_after.as_deref(),
+        Some("Wed, 21 Oct 2026 07:28:00 GMT")
+    );
+}
+
+#[test]
+fn missing_retry_after_header_is_none() {
+    let server = MockServer::start(200, "application/json", "{}");
+
+    let response = transport().send(&Request::get(&server.url)).unwrap();
+
+    assert_eq!(response.retry_after, None);
+}
+
+#[test]
+fn response_debug_shows_retry_after_but_never_the_body() {
+    let response = taxsift_ingest_core::http::Response {
+        status: 503,
+        content_type: None,
+        body: b"SECRET-BODY".to_vec(),
+        retry_after: Some("7".to_string()),
+    };
+
+    let shown = format!("{response:?}");
+
+    assert!(shown.contains("retry_after"), "{shown}");
+    assert!(!shown.contains("SECRET-BODY"), "{shown}");
+}

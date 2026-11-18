@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use taxsift_ingest_core::Error;
-use taxsift_ingest_core::config::{Platform, default_config_path, resolve_law_oc};
+use taxsift_ingest_core::config::{
+    CACHE_DIR_ENV, Platform, default_config_path, resolve_cache_dir, resolve_law_oc,
+};
 
 fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     let map: HashMap<String, String> = pairs
@@ -183,4 +185,96 @@ fn windows_config_path_is_under_appdata() {
 #[test]
 fn config_path_is_none_when_home_is_unset() {
     assert_eq!(default_config_path(Platform::Unix, vars(&[])), None);
+}
+
+// ---------- 캐시 폴더 ----------
+
+#[test]
+fn cache_dir_env_var_wins_on_every_platform() {
+    for platform in [Platform::MacOs, Platform::Unix, Platform::Windows] {
+        let dir = resolve_cache_dir(
+            platform,
+            vars(&[
+                (CACHE_DIR_ENV, "/tmp/agent-cache"),
+                ("HOME", "/home/agent"),
+                ("XDG_CACHE_HOME", "/xdg"),
+                ("LOCALAPPDATA", "C:\\Local"),
+            ]),
+        );
+        assert_eq!(dir, Some(PathBuf::from("/tmp/agent-cache")), "{platform:?}");
+    }
+}
+
+#[test]
+fn empty_cache_dir_env_var_is_treated_as_unset() {
+    let dir = resolve_cache_dir(
+        Platform::MacOs,
+        vars(&[(CACHE_DIR_ENV, ""), ("HOME", "/Users/agent")]),
+    );
+    assert_eq!(
+        dir,
+        Some(PathBuf::from("/Users/agent/Library/Caches/taxsift-ingest"))
+    );
+}
+
+#[test]
+fn macos_default_is_library_caches_under_home() {
+    let dir = resolve_cache_dir(Platform::MacOs, vars(&[("HOME", "/Users/agent")]));
+    assert_eq!(
+        dir,
+        Some(PathBuf::from("/Users/agent/Library/Caches/taxsift-ingest"))
+    );
+}
+
+#[test]
+fn linux_default_uses_xdg_cache_home_when_set() {
+    let dir = resolve_cache_dir(
+        Platform::Unix,
+        vars(&[("XDG_CACHE_HOME", "/xdg"), ("HOME", "/home/agent")]),
+    );
+    assert_eq!(dir, Some(PathBuf::from("/xdg/taxsift-ingest")));
+}
+
+#[test]
+fn linux_default_falls_back_to_dot_cache_under_home() {
+    let dir = resolve_cache_dir(Platform::Unix, vars(&[("HOME", "/home/agent")]));
+    assert_eq!(
+        dir,
+        Some(PathBuf::from("/home/agent/.cache/taxsift-ingest"))
+    );
+    let empty_xdg = resolve_cache_dir(
+        Platform::Unix,
+        vars(&[("XDG_CACHE_HOME", ""), ("HOME", "/home/agent")]),
+    );
+    assert_eq!(empty_xdg, dir, "빈 XDG_CACHE_HOME은 없는 것으로 본다");
+}
+
+#[test]
+fn windows_default_is_under_local_app_data() {
+    let dir = resolve_cache_dir(
+        Platform::Windows,
+        vars(&[("LOCALAPPDATA", "C:\\Users\\agent\\AppData\\Local")]),
+    );
+    assert_eq!(
+        dir,
+        Some(PathBuf::from("C:\\Users\\agent\\AppData\\Local").join("taxsift-ingest"))
+    );
+}
+
+#[test]
+fn no_variables_means_no_cache_dir() {
+    for platform in [Platform::MacOs, Platform::Unix, Platform::Windows] {
+        assert_eq!(resolve_cache_dir(platform, vars(&[])), None, "{platform:?}");
+    }
+}
+
+#[test]
+fn macos_config_file_path_matches_the_unix_one() {
+    let vars_home = vars(&[("HOME", "/Users/agent")]);
+    assert_eq!(
+        default_config_path(Platform::MacOs, vars_home),
+        Some(PathBuf::from(
+            "/Users/agent/.config/taxsift-ingest/config.json"
+        ))
+    );
 }

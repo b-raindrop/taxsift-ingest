@@ -22,10 +22,12 @@ impl fmt::Debug for LawOc {
     }
 }
 
-/// 설정 파일 위치 규칙이 갈리는 플랫폼 구분.
+/// 설정 파일·캐시 위치 규칙이 갈리는 플랫폼 구분.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Platform {
+    /// Linux 같은 XDG 계열.
     Unix,
+    MacOs,
     Windows,
 }
 
@@ -35,7 +37,7 @@ pub fn default_config_path(
     var: impl Fn(&str) -> Option<String>,
 ) -> Option<PathBuf> {
     let (base_var, under_base): (&str, &[&str]) = match platform {
-        Platform::Unix => ("HOME", &[".config", "taxsift-ingest", "config.json"]),
+        Platform::Unix | Platform::MacOs => ("HOME", &[".config", "taxsift-ingest", "config.json"]),
         Platform::Windows => ("APPDATA", &["taxsift-ingest", "config.json"]),
     };
     let base = var(base_var).filter(|v| !v.is_empty())?;
@@ -44,6 +46,35 @@ pub fn default_config_path(
             .iter()
             .fold(PathBuf::from(base), |path, part| path.join(part)),
     )
+}
+
+/// 캐시 폴더를 직접 정하는 환경 변수.
+pub const CACHE_DIR_ENV: &str = "TAXSIFT_INGEST_CACHE_DIR";
+
+/// 캐시 폴더. `TAXSIFT_INGEST_CACHE_DIR`이 있으면 그 값, 없으면 플랫폼 기본 위치.
+/// 위치를 만들 환경 변수가 없으면 `None`이고, 그때는 캐시 없이 동작한다.
+pub fn resolve_cache_dir(
+    platform: Platform,
+    var: impl Fn(&str) -> Option<String>,
+) -> Option<PathBuf> {
+    let set = |name: &str| var(name).filter(|v| !v.is_empty());
+    if let Some(dir) = set(CACHE_DIR_ENV) {
+        return Some(PathBuf::from(dir));
+    }
+    let app = "taxsift-ingest";
+    match platform {
+        Platform::MacOs => Some(
+            PathBuf::from(set("HOME")?)
+                .join("Library")
+                .join("Caches")
+                .join(app),
+        ),
+        Platform::Unix => Some(match set("XDG_CACHE_HOME") {
+            Some(xdg) => PathBuf::from(xdg).join(app),
+            None => PathBuf::from(set("HOME")?).join(".cache").join(app),
+        }),
+        Platform::Windows => Some(PathBuf::from(set("LOCALAPPDATA")?).join(app)),
+    }
 }
 
 /// `TAXSIFT_INGEST_LAW_OC` → `LAW_OC` → 설정 파일의 `law.oc` 순서로 인증키를 찾는다.

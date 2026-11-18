@@ -1,0 +1,663 @@
+//! 캐시·재시도·예산·간격·진단(`diagnostics`)과 `cache clear`. 가짜 전송과 시계를 쓰고 실제로 자거나 네트워크에 가지 않는다.
+
+mod support;
+
+use serde_json::{Value, json};
+use support::*;
+
+const SEARCH: [&str; 7] = [
+    "ruling",
+    "search",
+    "상속주택",
+    "--type",
+    "inquiry",
+    "--limit",
+    "2",
+];
+
+fn inquiry_page1() -> String {
+    sample("source-samples/search-inquiry-page1.response.json")
+}
+
+struct Rig {
+    _dir: tempfile::TempDir,
+    setup: Setup,
+}
+
+impl Rig {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let setup = Setup::new(Some(dir.path().to_path_buf()), NOW);
+        Self { _dir: dir, setup }
+    }
+
+    fn nts(
+        &self,
+        args: &[&str],
+        responses: Vec<
+            Result<taxsift_ingest_core::http::Response, taxsift_ingest_core::http::TransportError>,
+        >,
+    ) -> Run {
+        run_setup(args, responses, vec![], sentinel_oc, &self.setup)
+    }
+
+    fn law(
+        &self,
+        args: &[&str],
+        responses: Vec<
+            Result<taxsift_ingest_core::http::Response, taxsift_ingest_core::http::TransportError>,
+        >,
+    ) -> Run {
+        run_setup(args, vec![], responses, sentinel_oc, &self.setup)
+    }
+}
+
+fn diagnostics(value: &Value) -> (u64, u64, &str) {
+    let d = &value["diagnostics"];
+    (
+        d["requests"].as_u64().unwrap(),
+        d["retries"].as_u64().unwrap(),
+        d["cache"].as_str().unwrap(),
+    )
+}
+
+fn error_diagnostics(run: &Run) -> Value {
+    let doc: Value = serde_json::from_str(&run.outcome.stderr).unwrap();
+    doc["diagnostics"].clone()
+}
+
+// ---------- 진단 ----------
+
+#[test]
+fn first_search_reports_one_request_and_a_cache_miss() {
+    let rig = Rig::new();
+    let run = rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]);
+    let value = success(&run);
+    assert_eq!(
+        value["diagnostics"],
+        json!({"requests": 1, "retries": 0, "cache": "miss", "elapsed_ms": 0})
+    );
+}
+
+#[test]
+fn second_identical_search_is_a_hit_without_any_request() {
+    let rig = Rig::new();
+    let first = success(&rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]));
+    rig.setup.set_unix(NOW + 300);
+
+    let run = rig.nts(&SEARCH, vec![]);
+    let second = success(&run);
+
+    assert_eq!(second["items"], first["items"]);
+    assert_eq!(second["pagination"], first["pagination"]);
+    assert_eq!(diagnostics(&second), (0, 0, "hit"));
+    assert!(run.requests.borrow().is_empty());
+}
+
+#[test]
+fn retrieved_at_on_a_hit_is_the_time_the_data_was_first_fetched() {
+    let rig = Rig::new();
+    let first = success(&rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]));
+    assert_eq!(first["retrieved_at"], "2026-11-18T05:21:00Z");
+    rig.setup.set_unix(NOW + 600);
+
+    let second = success(&rig.nts(&SEARCH, vec![]));
+
+    assert_eq!(second["retrieved_at"], "2026-11-18T05:21:00Z");
+    assert_eq!(second["diagnostics"]["cache"], "hit");
+}
+
+#[test]
+fn retrieved_at_on_a_miss_is_the_request_time() {
+    let rig = Rig::new();
+    rig.setup.set_unix(NOW + 5);
+    let value = success(&rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]));
+    assert_eq!(value["retrieved_at"], "2026-11-18T05:21:05Z");
+}
+
+#[test]
+fn search_cache_expires_after_one_hour() {
+    let rig = Rig::new();
+    success(&rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]));
+
+    rig.setup.set_unix(NOW + 3599);
+    assert_eq!(diagnostics(&success(&rig.nts(&SEARCH, vec![]))).2, "hit");
+
+    rig.setup.set_unix(NOW + 3600);
+    let run = rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]);
+    let value = success(&run);
+    assert_eq!(diagnostics(&value), (1, 0, "miss"));
+    assert_eq!(value["retrieved_at"], "2026-11-18T06:21:00Z");
+}
+
+#[test]
+fn detail_cache_survives_search_ttl_and_uses_the_stored_time() {
+    let rig = Rig::new();
+    let args = ["ruling", "get", "--id", DETAIL_ID];
+    success(&rig.nts(&args, vec![json_response(&detail_body("02"))]));
+
+    rig.setup.set_unix(NOW + 3 * 24 * 3600);
+    let value = success(&rig.nts(&args, vec![]));
+
+    assert_eq!(diagnostics(&value), (0, 0, "hit"));
+    assert_eq!(value["retrieved_at"], "2026-11-18T05:21:00Z");
+}
+
+#[test]
+fn no_cache_skips_the_read_reports_bypass_and_still_writes() {
+    let rig = Rig::new();
+    success(&rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]));
+
+    rig.setup.set_unix(NOW + 600);
+    let mut args = vec!["--no-cache"];
+    args.extend(SEARCH);
+    let bypassed = rig.nts(&args, vec![json_response(&inquiry_page1())]);
+    let value = success(&bypassed);
+    assert_eq!(diagnostics(&value), (1, 0, "bypass"));
+    assert_eq!(bypassed.requests.borrow().len(), 1);
+    assert_eq!(value["retrieved_at"], "2026-11-18T05:31:00Z");
+
+    rig.setup.set_unix(NOW + 900);
+    let later = success(&rig.nts(&SEARCH, vec![]));
+    assert_eq!(later["diagnostics"]["cache"], "hit");
+    assert_eq!(later["retrieved_at"], "2026-11-18T05:31:00Z");
+}
+
+#[test]
+fn no_cache_is_accepted_after_the_subcommand_too() {
+    let rig = Rig::new();
+    success(&rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]));
+    let mut args = SEARCH.to_vec();
+    args.push("--no-cache");
+    let value = success(&rig.nts(&args, vec![json_response(&inquiry_page1())]));
+    assert_eq!(value["diagnostics"]["cache"], "bypass");
+}
+
+#[test]
+fn some_reads_cached_and_some_not_is_partial() {
+    let rig = Rig::new();
+    // 현행 전문(캐시됨)과 `nw=3` 시행본 목록을 받아 둔다.
+    success(&rig.law(
+        &["law", "get", "--law-id", "001561"],
+        vec![
+            json_response(&sample("law-samples/get-eflaw-id.response.json")),
+            json_response(&law_fixture("eflaw-list-001561.json")),
+        ],
+    ));
+
+    // `--as-of`는 현행 전문(적중)을 읽고 `nw=1,2,3` 목록과 선택한 시행본(둘 다 새로)을 10분 뒤에 받는다.
+    rig.setup.set_unix(NOW + 600);
+    let run = rig.law(
+        &["law", "get", "--law-id", "001561", "--as-of", "2023-06-01"],
+        vec![
+            json_response(&law_fixture("eflaw-list-001561.json")),
+            json_response(&sample("law-samples/get-eflaw-mst-efyd.response.json")),
+        ],
+    );
+    let value = success(&run);
+    assert_eq!(diagnostics(&value), (2, 0, "partial"));
+    // 읽은 자료 가운데 가장 이른 시각(적중한 전문을 처음 받은 때)이다.
+    assert_eq!(value["retrieved_at"], "2026-11-18T05:21:00Z");
+}
+
+#[test]
+fn unusable_cache_directory_runs_without_cache_and_reports_unavailable() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("not-a-directory");
+    std::fs::write(&file, b"x").unwrap();
+    let setup = Setup::new(Some(file.join("cache")), NOW);
+
+    let run = run_setup(
+        &SEARCH,
+        vec![json_response(&inquiry_page1())],
+        vec![],
+        sentinel_oc,
+        &setup,
+    );
+
+    let value = success(&run);
+    assert_eq!(diagnostics(&value), (1, 0, "unavailable"));
+}
+
+#[test]
+fn no_cache_directory_at_all_reports_unavailable() {
+    let setup = Setup::new(None, NOW);
+    let run = run_setup(
+        &SEARCH,
+        vec![json_response(&inquiry_page1())],
+        vec![],
+        sentinel_oc,
+        &setup,
+    );
+    assert_eq!(diagnostics(&success(&run)), (1, 0, "unavailable"));
+}
+
+#[test]
+fn corrupt_cache_file_is_moved_aside_and_the_run_succeeds() {
+    let rig = Rig::new();
+    std::fs::write(rig.setup.cache_file(), b"definitely not sqlite").unwrap();
+
+    let value = success(&rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]));
+
+    assert_eq!(diagnostics(&value), (1, 0, "miss"));
+    let moved: Vec<_> = std::fs::read_dir(rig.setup.cache_dir.as_ref().unwrap())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with("cache.sqlite3.corrupt-"))
+        .collect();
+    assert_eq!(moved.len(), 1, "{moved:?}");
+    rig.setup.set_unix(NOW + 60);
+    assert_eq!(diagnostics(&success(&rig.nts(&SEARCH, vec![]))).2, "hit");
+}
+
+#[test]
+fn every_document_carries_diagnostics_and_unread_ones_say_none() {
+    let caps = success(&run_offline(&["capabilities"]));
+    assert_eq!(
+        caps["diagnostics"],
+        json!({"requests": 0, "retries": 0, "cache": "none", "elapsed_ms": 0})
+    );
+
+    let invalid = run_offline(&["ruling", "search", "상속주택"]);
+    failure(&invalid);
+    assert_eq!(
+        error_diagnostics(&invalid),
+        json!({"requests": 0, "retries": 0, "cache": "none", "elapsed_ms": 0})
+    );
+
+    let no_key = run_law_without_oc(&["law", "search", "상속세"], vec![]);
+    failure(&no_key);
+    assert_eq!(error_diagnostics(&no_key)["cache"], "none");
+
+    let unsupported = run_offline(&["precedent", "get", "--id", "200000000000023931"]);
+    failure(&unsupported);
+    assert_eq!(error_diagnostics(&unsupported)["requests"], 0);
+}
+
+#[test]
+fn error_documents_report_what_happened_before_the_failure() {
+    let rig = Rig::new();
+    let run = rig.nts(
+        &SEARCH,
+        vec![json_response(&sample(
+            "source-samples/error-unknown-action.response.json",
+        ))],
+    );
+    failure(&run);
+    assert_eq!(
+        error_diagnostics(&run),
+        json!({"requests": 1, "retries": 0, "cache": "miss", "elapsed_ms": 0})
+    );
+}
+
+#[test]
+fn failures_are_not_cached_so_the_same_command_asks_again() {
+    let rig = Rig::new();
+    let fail = || json_response(&sample("source-samples/error-unknown-action.response.json"));
+    failure(&rig.nts(&SEARCH, vec![fail()]));
+    let again = rig.nts(&SEARCH, vec![fail()]);
+    failure(&again);
+    assert_eq!(again.requests.borrow().len(), 1);
+}
+
+// ---------- 재시도·예산 ----------
+
+fn status_response(
+    status: u16,
+) -> Result<taxsift_ingest_core::http::Response, taxsift_ingest_core::http::TransportError> {
+    Ok(taxsift_ingest_core::http::Response {
+        status,
+        content_type: Some("text/plain".to_string()),
+        body: Vec::new(),
+        retry_after: None,
+    })
+}
+
+#[test]
+fn a_transient_503_is_retried_and_counted_in_diagnostics() {
+    let rig = Rig::new();
+    let run = rig.nts(
+        &SEARCH,
+        vec![status_response(503), json_response(&inquiry_page1())],
+    );
+    let value = success(&run);
+    assert_eq!(diagnostics(&value), (2, 1, "miss"));
+    assert_eq!(run.requests.borrow().len(), 2);
+    // 1초 백오프(가짜 난수는 상한을 돌려준다) 뒤 재시도도 요청 간격(3초)을 지킨다.
+    assert_eq!(run.sleeps_ms(), vec![1000, 2000]);
+    assert_eq!(value["diagnostics"]["elapsed_ms"], 3000);
+}
+
+#[test]
+fn a_persistent_503_ends_as_source_format_http_status_after_three_attempts() {
+    let rig = Rig::new();
+    let run = rig.nts(
+        &SEARCH,
+        vec![
+            status_response(503),
+            status_response(503),
+            status_response(503),
+        ],
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 7);
+    assert_eq!(error["code"], "source_format");
+    assert_eq!(error["details"]["http_status"], 503);
+    assert_eq!(error["details"]["reason"], "http_status");
+    let d = error_diagnostics(&run);
+    assert_eq!(
+        (d["requests"].as_u64(), d["retries"].as_u64()),
+        (Some(3), Some(2))
+    );
+}
+
+#[test]
+fn a_bad_request_is_not_retried() {
+    let rig = Rig::new();
+    let run = rig.nts(&SEARCH, vec![status_response(400)]);
+    failure(&run);
+    assert_eq!(run.requests.borrow().len(), 1);
+    assert_eq!(error_diagnostics(&run)["retries"], 0);
+}
+
+#[test]
+fn timeouts_are_retried_and_then_reported_as_network() {
+    let rig = Rig::new();
+    let timeout = || Err(taxsift_ingest_core::http::TransportError::Timeout);
+    let run = rig.nts(&SEARCH, vec![timeout(), timeout(), timeout()]);
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 8);
+    assert_eq!(error["code"], "network");
+    assert_eq!(error["details"]["reason"], "timeout");
+    assert_eq!(error_diagnostics(&run)["requests"], 3);
+}
+
+#[test]
+fn exhausting_the_run_time_budget_is_network_budget_exceeded_and_a_rerun_resumes_from_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut setup = Setup::new(Some(dir.path().to_path_buf()), NOW);
+    // 대기 한 번이 40배의 시간을 쓴 것처럼 시계를 보내 60초를 넘긴다.
+    setup.sleep_factor = 40;
+    let args = ["law", "get", "--law-id", "001561", "--as-of", "2023-06-01"];
+    let current = || json_response(&sample("law-samples/get-eflaw-id.response.json"));
+    let list = || json_response(&law_fixture("eflaw-list-001561.json"));
+    let selected = || json_response(&sample("law-samples/get-eflaw-mst-efyd.response.json"));
+
+    let first = run_setup(
+        &args,
+        vec![],
+        vec![current(), list(), selected()],
+        sentinel_oc,
+        &setup,
+    );
+
+    let error = failure(&first);
+    assert_eq!(first.outcome.exit_code, 8);
+    assert_eq!(error["code"], "network");
+    assert_eq!(error["retryable"], true);
+    assert_eq!(error["details"]["reason"], "budget_exceeded");
+    assert_eq!(error["details"]["source"], "law.go.kr");
+    assert_eq!(
+        first.law_requests.borrow().len(),
+        2,
+        "셋째 요청은 보내지 않았다"
+    );
+    assert_eq!(error_diagnostics(&first)["requests"], 2);
+
+    // 같은 명령을 다시 실행하면 받아 둔 둘은 캐시에서 읽고 나머지만 요청한다.
+    setup.set_unix(NOW + 120);
+    setup.sleep_factor = 1;
+    let second = run_setup(&args, vec![], vec![selected()], sentinel_oc, &setup);
+    let value = success(&second);
+    assert_eq!(diagnostics(&value), (1, 0, "partial"));
+}
+
+// ---------- 간격 ----------
+
+#[test]
+fn consecutive_runs_sharing_the_cache_file_keep_the_nts_interval() {
+    let rig = Rig::new();
+    let first = rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]);
+    success(&first);
+    assert!(first.sleeps_ms().is_empty(), "첫 요청은 기다리지 않는다");
+
+    // 시계는 그대로(같은 순간에 다른 프로세스가 시작한 것과 같다). 다른 검색어라 캐시에 없다.
+    let mut args = SEARCH.to_vec();
+    args[2] = "증여";
+    let second = rig.nts(&args, vec![json_response(&inquiry_page1())]);
+    success(&second);
+    assert_eq!(second.sleeps_ms(), vec![3000]);
+}
+
+#[test]
+fn law_requests_are_spaced_two_seconds_across_runs() {
+    let rig = Rig::new();
+    let body = sample("law-samples/search-law.response.json");
+    success(&rig.law(&["law", "search", "상속세"], vec![json_response(&body)]));
+    let second = rig.law(&["law", "search", "증여세"], vec![json_response(&body)]);
+    success(&second);
+    assert_eq!(second.sleeps_ms(), vec![2000]);
+}
+
+#[test]
+fn cache_hits_do_not_wait() {
+    let rig = Rig::new();
+    success(&rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]));
+    let hit = rig.nts(&SEARCH, vec![]);
+    success(&hit);
+    assert!(hit.sleeps_ms().is_empty());
+}
+
+// ---------- 인증키 ----------
+
+#[test]
+fn the_law_key_is_never_written_to_the_cache_files() {
+    let rig = Rig::new();
+    let body = sample("law-samples/search-law.response.json")
+        .replace("OC=***", &format!("OC={SENTINEL_OC}"));
+    assert!(body.contains(SENTINEL_OC), "표본에 OC 링크가 있어야 한다");
+
+    let run = rig.law(&["law", "search", "상속세"], vec![json_response(&body)]);
+    success(&run);
+
+    let mut checked = 0;
+    for entry in std::fs::read_dir(rig.setup.cache_dir.as_ref().unwrap()).unwrap() {
+        let path = entry.unwrap().path();
+        let bytes = std::fs::read(&path).unwrap();
+        checked += 1;
+        assert!(
+            !bytes
+                .windows(SENTINEL_OC.len())
+                .any(|w| w == SENTINEL_OC.as_bytes()),
+            "{}에 인증키가 있다",
+            path.display()
+        );
+    }
+    assert!(checked >= 1);
+    rig.setup.set_unix(NOW + 60);
+    assert_eq!(
+        success(&rig.law(&["law", "search", "상속세"], vec![]))["diagnostics"]["cache"],
+        "hit"
+    );
+}
+
+// ---------- cache clear ----------
+
+#[test]
+fn cache_clear_removes_the_cache_file_and_reports_it() {
+    let rig = Rig::new();
+    success(&rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]));
+    let file = rig.setup.cache_file();
+    assert!(file.exists());
+
+    let run = rig.nts(&["cache", "clear"], vec![]);
+    let value = success(&run);
+
+    assert_eq!(value["kind"], "cache_result");
+    assert_eq!(value["action"], "clear");
+    assert_eq!(value["path"], file.display().to_string());
+    assert_eq!(value["removed"], true);
+    assert_eq!(
+        value["diagnostics"],
+        json!({"requests": 0, "retries": 0, "cache": "none", "elapsed_ms": 0})
+    );
+    assert!(!file.exists());
+    for suffix in ["-wal", "-shm"] {
+        assert!(!std::path::Path::new(&format!("{}{suffix}", file.display())).exists());
+    }
+    assert!(run.requests.borrow().is_empty());
+    // 지운 뒤에는 다시 원천에 묻는다.
+    let after = rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]);
+    assert_eq!(diagnostics(&success(&after)), (1, 0, "miss"));
+}
+
+#[test]
+fn cache_clear_twice_reports_removed_false_the_second_time() {
+    let rig = Rig::new();
+    success(&rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]));
+    assert_eq!(
+        success(&rig.nts(&["cache", "clear"], vec![]))["removed"],
+        true
+    );
+    assert_eq!(
+        success(&rig.nts(&["cache", "clear"], vec![]))["removed"],
+        false
+    );
+}
+
+#[test]
+fn cache_clear_does_not_create_the_cache_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("never-created");
+    let setup = Setup::new(Some(target.clone()), NOW);
+    let value = success(&run_setup(
+        &["cache", "clear"],
+        vec![],
+        vec![],
+        sentinel_oc,
+        &setup,
+    ));
+    assert_eq!(value["removed"], false);
+    assert!(!target.exists());
+}
+
+#[test]
+fn cache_clear_without_a_cache_directory_has_a_null_path() {
+    let setup = Setup::new(None, NOW);
+    let value = success(&run_setup(
+        &["cache", "clear"],
+        vec![],
+        vec![],
+        sentinel_oc,
+        &setup,
+    ));
+    assert_eq!(value["path"], Value::Null);
+    assert_eq!(value["removed"], false);
+}
+
+#[test]
+fn cache_clear_rejects_text_format_like_capabilities() {
+    let run = run_offline(&["cache", "clear", "--format", "text"]);
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 2);
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(error["details"]["argument"], "--format");
+    assert_eq!(error["details"]["allowed_values"], json!(["json"]));
+    assert!(error["message"].as_str().unwrap().contains("cache clear"));
+}
+
+#[test]
+fn no_cache_is_rejected_where_nothing_is_read() {
+    for args in [
+        &["cache", "clear", "--no-cache"][..],
+        &["--no-cache", "cache", "clear"][..],
+        &["capabilities", "--no-cache"][..],
+    ] {
+        let run = run_offline(args);
+        let error = failure(&run);
+        assert_eq!(run.outcome.exit_code, 2, "{args:?}");
+        assert_eq!(error["code"], "invalid_argument", "{args:?}");
+        assert_eq!(error["details"]["argument"], "--no-cache", "{args:?}");
+    }
+}
+
+#[test]
+fn cache_without_a_subcommand_is_invalid_argument() {
+    let run = run_offline(&["cache"]);
+    assert_eq!(failure(&run)["code"], "invalid_argument");
+}
+
+// ---------- capabilities ----------
+
+#[test]
+fn capabilities_lists_no_cache_cache_clear_and_the_cache_dir_config() {
+    let caps = success(&run_offline(&["capabilities"]));
+    let globals = caps["global_arguments"].as_array().unwrap();
+    let no_cache = globals.iter().find(|a| a["name"] == "--no-cache").unwrap();
+    assert_eq!(no_cache["kind"], "flag");
+    assert_eq!(no_cache["default"], Value::Null);
+    assert_eq!(no_cache["status"], "supported");
+
+    let commands = caps["commands"].as_array().unwrap();
+    let clear = commands
+        .iter()
+        .find(|c| c["name"] == "cache clear")
+        .unwrap();
+    assert_eq!(clear["status"], "supported");
+    assert_eq!(clear["arguments"], json!([]));
+    assert!(
+        !commands.iter().any(|c| c["arguments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["name"] == "--no-cache")),
+        "전역 인자는 명령별 목록에 되풀이하지 않는다"
+    );
+
+    assert_eq!(
+        caps["config"]["cache_dir"],
+        json!({
+            "env": ["TAXSIFT_INGEST_CACHE_DIR"],
+            "defaults": {
+                "macos": "~/Library/Caches/taxsift-ingest",
+                "linux": "$XDG_CACHE_HOME/taxsift-ingest 또는 ~/.cache/taxsift-ingest",
+                "windows": "%LOCALAPPDATA%\\taxsift-ingest"
+            },
+            "file_name": "cache.sqlite3"
+        })
+    );
+}
+
+#[test]
+fn schema_version_is_one_point_two_in_the_new_kinds() {
+    let rig = Rig::new();
+    let clear = success(&rig.nts(&["cache", "clear"], vec![]));
+    assert_eq!(clear["schema_version"], "1.2");
+}
+
+#[test]
+fn help_lists_the_cache_command_and_the_no_cache_flag() {
+    let help = run_offline(&["--help"]).outcome.stdout;
+    assert!(help.contains("cache"), "{help}");
+    assert!(help.contains("--no-cache"), "{help}");
+}
+
+#[test]
+fn cache_clear_that_cannot_remove_the_file_is_a_config_error_naming_the_path() {
+    let dir = tempfile::tempdir().unwrap();
+    // 캐시 파일 자리에 폴더가 있어서 지울 수 없다.
+    let blocked = dir.path().join("cache.sqlite3");
+    std::fs::create_dir(&blocked).unwrap();
+    let setup = Setup::new(Some(dir.path().to_path_buf()), NOW);
+
+    let run = run_setup(&["cache", "clear"], vec![], vec![], sentinel_oc, &setup);
+
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 3);
+    assert_eq!(error["code"], "config_missing");
+    assert_eq!(
+        error["details"]["sources_checked"],
+        json!([blocked.display().to_string()])
+    );
+    assert!(blocked.exists(), "지우지 못했으므로 그대로 있다");
+}

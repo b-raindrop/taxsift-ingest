@@ -23,3 +23,4 @@ taxsift-ingest-core = { path = "../../crates/taxsift-ingest-core" }
 [dev-dependencies]
 assert_cmd = "2.2.2"
 jsonschema = "0.61.2"
+tempfile = "3.27.0"

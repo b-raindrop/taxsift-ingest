@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.2",
+  "kind": "cache_result",
+  "action": "clear",
+  "path": "/Users/example/Library/Caches/taxsift-ingest/cache.sqlite3",
+  "removed": true,
+  "diagnostics": {
+    "requests": 0,
+    "retries": 0,
+    "cache": "none",
+    "elapsed_ms": 2
+  }
+}

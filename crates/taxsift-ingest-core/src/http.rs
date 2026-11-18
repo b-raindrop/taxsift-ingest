@@ -1,8 +1,13 @@
 //! HTTP 전송. 원천 모듈(`nts`, `law`)은 [`Transport`]만 알고, 실제 구현은 주입받는다.
 //! 응답 상태 판정은 원천 모듈이 한다. 여기서는 2xx가 아닌 상태도 [`Response`]로 돌려준다.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+use crate::diagnostics::Diagnostics;
+use crate::runtime::{Clock, Jitter, Sleeper};
 
 /// 기본 timeout(D-12).
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -95,6 +100,8 @@ pub struct Response {
     /// `Content-Type` 헤더 값. 없으면 `None`.
     pub content_type: Option<String>,
     pub body: Vec<u8>,
+    /// `Retry-After` 헤더 값 그대로. 재시도 대기를 정하는 데만 쓴다. 비밀이 아니다.
+    pub retry_after: Option<String>,
 }
 
 impl std::fmt::Debug for Response {
@@ -102,6 +109,7 @@ impl std::fmt::Debug for Response {
         f.debug_struct("Response")
             .field("status", &self.status)
             .field("content_type", &self.content_type)
+            .field("retry_after", &self.retry_after)
             .field("body_len", &self.body.len())
             .finish()
     }
@@ -133,10 +141,187 @@ pub enum TransportError {
     Connect,
     #[error("TLS 오류")]
     Tls,
+    /// 실행 한 번의 요청 한도(횟수나 시간)를 넘겼다. 요청을 보내지 않았다.
+    #[error("요청 한도 초과")]
+    BudgetExceeded,
 }
 
 pub trait Transport {
     fn send(&self, request: &Request) -> Result<Response, TransportError>;
+}
+
+/// 실행 한 번에 보낼 수 있는 네트워크 시도(재시도 포함)의 최대 횟수.
+pub const MAX_ATTEMPTS_PER_RUN: u32 = 30;
+/// 실행 한 번의 최대 경과 시간.
+pub const RUN_WALL_BUDGET_MS: u64 = 60_000;
+
+/// 요청 하나의 최대 시도 횟수(처음 시도 포함).
+const MAX_ATTEMPTS: u32 = 3;
+/// 재시도 대기의 기준. 시도마다 두 배가 된다.
+const BACKOFF_BASE_MS: u64 = 1_000;
+/// 한 번에 기다릴 수 있는 최대 시간. 넘으면 재시도하지 않는다.
+const MAX_RETRY_WAIT_MS: u64 = 30_000;
+
+/// 실행 한 번의 요청 예산. 두 원천의 전송이 하나를 함께 쓴다.
+pub struct RunBudget {
+    clock: Rc<dyn Clock>,
+    started_ms: i64,
+    max_attempts: u32,
+    max_wall_ms: u64,
+    attempts: Cell<u32>,
+}
+
+impl RunBudget {
+    pub fn new(clock: Rc<dyn Clock>, max_attempts: u32, max_wall_ms: u64) -> Self {
+        let started_ms = clock.now_ms();
+        Self {
+            clock,
+            started_ms,
+            max_attempts,
+            max_wall_ms,
+            attempts: Cell::new(0),
+        }
+    }
+
+    pub fn standard(clock: Rc<dyn Clock>) -> Self {
+        Self::new(clock, MAX_ATTEMPTS_PER_RUN, RUN_WALL_BUDGET_MS)
+    }
+
+    /// 남은 시간(밀리초).
+    pub fn remaining_ms(&self) -> u64 {
+        self.max_wall_ms.saturating_sub(self.elapsed_ms())
+    }
+
+    fn elapsed_ms(&self) -> u64 {
+        u64::try_from(self.clock.now_ms().saturating_sub(self.started_ms)).unwrap_or(0)
+    }
+
+    /// 시도 하나를 시작해도 되는지 확인하고, 되면 센다. 시간은 한도를 넘어야(초과) 거절한다.
+    fn admit(&self) -> bool {
+        if self.attempts.get() >= self.max_attempts || self.elapsed_ms() > self.max_wall_ms {
+            return false;
+        }
+        self.attempts.set(self.attempts.get() + 1);
+        true
+    }
+}
+
+/// 시도마다 예산을 확인하고 센다. 한도를 넘으면 요청을 보내지 않고 `BudgetExceeded`를 돌려준다.
+pub struct BudgetTransport<T> {
+    inner: T,
+    budget: Rc<RunBudget>,
+    diagnostics: Rc<Diagnostics>,
+}
+
+impl<T: Transport> BudgetTransport<T> {
+    pub fn new(inner: T, budget: Rc<RunBudget>, diagnostics: Rc<Diagnostics>) -> Self {
+        Self {
+            inner,
+            budget,
+            diagnostics,
+        }
+    }
+}
+
+impl<T: Transport> Transport for BudgetTransport<T> {
+    fn send(&self, request: &Request) -> Result<Response, TransportError> {
+        if !self.budget.admit() {
+            return Err(TransportError::BudgetExceeded);
+        }
+        self.diagnostics.record_request();
+        self.inner.send(request)
+    }
+}
+
+/// 일시적인 실패를 지수 백오프로 다시 시도한다.
+pub struct RetryTransport<T> {
+    inner: T,
+    sleeper: Rc<dyn Sleeper>,
+    jitter: Rc<dyn Jitter>,
+    budget: Rc<RunBudget>,
+    diagnostics: Rc<Diagnostics>,
+}
+
+impl<T: Transport> RetryTransport<T> {
+    pub fn new(
+        inner: T,
+        sleeper: Rc<dyn Sleeper>,
+        jitter: Rc<dyn Jitter>,
+        budget: Rc<RunBudget>,
+        diagnostics: Rc<Diagnostics>,
+    ) -> Self {
+        Self {
+            inner,
+            sleeper,
+            jitter,
+            budget,
+            diagnostics,
+        }
+    }
+    /// 실패한 `attempt`번째 시도 뒤 기다릴 시간(밀리초). 다시 시도하지 않을 결과면 `None`.
+    fn wait_after(&self, result: &Result<Response, TransportError>, attempt: u32) -> Option<u64> {
+        match result {
+            Err(TransportError::Timeout | TransportError::Connect) => Some(self.backoff(attempt)),
+            Err(TransportError::Tls | TransportError::BudgetExceeded) => None,
+            Ok(response) if is_retryable_status(response.status) => Some(
+                response
+                    .retry_after
+                    .as_deref()
+                    .and_then(retry_after_ms)
+                    .unwrap_or_else(|| self.backoff(attempt)),
+            ),
+            Ok(_) => None,
+        }
+    }
+
+    /// 1초에서 시작해 시도마다 두 배가 되는 상한 안의 무작위 대기(full jitter).
+    fn backoff(&self, attempt: u32) -> u64 {
+        let ceiling = BACKOFF_BASE_MS << (attempt - 1).min(16);
+        self.jitter.up_to(ceiling)
+    }
+}
+
+impl<T: Transport> Transport for RetryTransport<T> {
+    fn send(&self, request: &Request) -> Result<Response, TransportError> {
+        let mut attempt = 1;
+        loop {
+            let result = self.inner.send(request);
+            if attempt >= MAX_ATTEMPTS {
+                return result;
+            }
+            let Some(wait_ms) = self.wait_after(&result, attempt) else {
+                return result;
+            };
+            // 한도보다 길거나 남은 실행 시간보다 길면 기다리지 않고 마지막 결과를 돌려준다.
+            if wait_ms > MAX_RETRY_WAIT_MS || wait_ms > self.budget.remaining_ms() {
+                return result;
+            }
+            self.diagnostics.record_retry();
+            if wait_ms > 0 {
+                self.sleeper.sleep(Duration::from_millis(wait_ms));
+            }
+            attempt += 1;
+        }
+    }
+}
+
+fn is_retryable_status(status: u16) -> bool {
+    matches!(status, 429 | 500 | 502 | 503 | 504)
+}
+
+/// `Retry-After`의 delta-seconds 형식(숫자만)을 밀리초로. HTTP-date 같은 다른 형식은 `None`이라 무시한다.
+/// 숫자가 u64를 넘으면 한도를 넘는 값으로 취급한다.
+fn retry_after_ms(value: &str) -> Option<u64> {
+    let digits = value.trim();
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(
+        digits
+            .parse::<u64>()
+            .unwrap_or(u64::MAX)
+            .saturating_mul(1000),
+    )
 }
 
 /// 모든 요청의 User-Agent. 브라우저를 흉내 내지 않는다(cli-spec.md 2절).
@@ -234,11 +419,17 @@ impl Transport for UreqTransport {
                 .get("content-type")
                 .and_then(|v| v.to_str().ok())
                 .map(str::to_string);
+            let retry_after = response
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string);
             let body = response.body_mut().read_to_vec()?;
             Ok(Response {
                 status,
                 content_type,
                 body,
+                retry_after,
             })
         });
         *last_finished = Some(Instant::now());

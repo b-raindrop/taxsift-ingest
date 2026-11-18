@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 
 use super::Document;
 use super::{
-    Group, NtsClient, NtsType, SEARCH_ACTION_ID, invalid, page_rows, str_field, strip_highlight,
+    Group, NtsClient, NtsType, SEARCH_ACTION_ID, SEARCH_TTL_MS, invalid, page_rows, str_field,
+    strip_highlight,
 };
 use crate::http::Transport;
 use crate::{Error, NotFoundTarget};
@@ -166,7 +167,8 @@ impl<T: Transport> NtsClient<T> {
                 "ntstTlawClCdList": [],
                 "sortField": "DCM_RGT_DTM/DESC",
             });
-            let (data, meta) = self.action(SEARCH_ACTION_ID, &param_data)?;
+            let (data, meta, pending) =
+                self.action(SEARCH_ACTION_ID, &param_data, SEARCH_TTL_MS)?;
             let page = page_rows(&data, PAGE_ROWS, &meta)?;
             for entry in &page.rows {
                 let candidate = parse_row(entry.get("dcm").unwrap_or(&Value::Null), group)
@@ -178,6 +180,8 @@ impl<T: Transport> NtsClient<T> {
                     checked.matches.push(candidate);
                 }
             }
+            // 쪽 해석이 끝났으니 저장한다.
+            pending.commit();
             // 확인한 행 수와 마지막 쪽 판정은 원천이 보낸 행 수로 한다. 중복을 뺀 수로 하면 가득 찬 쪽을 끝으로 오판한다.
             checked.rows = checked
                 .rows

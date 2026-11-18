@@ -191,14 +191,37 @@ pub fn from_clap(error: &clap::Error) -> CliError {
     }
 }
 
-/// `capabilities --format text`. 기계가 읽는 JSON만 낸다(cli-spec.md 10절).
-pub fn capabilities_text() -> CliError {
+/// JSON만 내는 명령(`capabilities`, `cache clear`)에 `--format text`를 줬다(cli-spec.md 10절).
+pub fn json_only(command: &str) -> CliError {
     CliError {
         code: "invalid_argument",
-        message: "capabilities는 --format text를 지원하지 않는다.".to_string(),
+        message: format!("{command}는 --format text를 지원하지 않는다."),
         hint: "--format을 빼거나 json으로 준다. 사람이 읽는 설명은 --help가 맡는다.".to_string(),
-        suggested_commands: vec!["taxsift-ingest capabilities".to_string()],
+        suggested_commands: vec![format!("taxsift-ingest {command}")],
         details: json!({"argument": "--format", "value": "text", "allowed_values": ["json"]}),
+    }
+}
+
+/// 원천을 읽지 않는 명령에 `--no-cache`를 줬다. 아무 일도 하지 않는 옵션은 무시하지 않고 거절한다.
+pub fn no_cache_unused(command: &str) -> CliError {
+    CliError {
+        code: "invalid_argument",
+        message: format!("{command}에는 --no-cache를 쓸 수 없다."),
+        hint: "--no-cache는 원천을 읽는 명령(ruling, law)에서 캐시를 읽지 않게 한다. 이 명령에서는 빼고 다시 실행한다."
+            .to_string(),
+        suggested_commands: vec![format!("taxsift-ingest {command}")],
+        details: json!({"argument": "--no-cache", "value": null}),
+    }
+}
+
+/// 캐시 파일이 있는데 지우지 못했다(권한 등). 사용자가 정한 캐시 위치의 문제이므로 설정 오류로 알린다.
+pub fn cache_unremovable(path: &std::path::Path, kind: std::io::ErrorKind) -> CliError {
+    CliError {
+        code: "config_missing",
+        message: format!("캐시 파일을 지우지 못했다: {}({kind:?}).", path.display()),
+        hint: "파일 권한을 확인하거나 TAXSIFT_INGEST_CACHE_DIR로 다른 폴더를 준다.".to_string(),
+        suggested_commands: Vec::new(),
+        details: json!({"sources_checked": [path.display().to_string()]}),
     }
 }
 
@@ -361,13 +384,19 @@ pub fn from_core(error: &Error, command: &str) -> CliError {
         Error::Network { system, reason } => simple(
             error,
             "network",
-            "네트워크 연결을 확인하고 잠시 뒤 다시 실행한다.",
+            match reason {
+                TransportError::BudgetExceeded => {
+                    "이미 받은 결과는 캐시에 남아 있다. 같은 명령을 다시 실행하면 더 적은 요청으로 끝난다."
+                }
+                _ => "네트워크 연결을 확인하고 잠시 뒤 다시 실행한다.",
+            },
             json!({
                 "source": system.as_str(),
                 "reason": match reason {
                     TransportError::Timeout => "timeout",
                     TransportError::Connect => "connect",
                     TransportError::Tls => "tls",
+                    TransportError::BudgetExceeded => "budget_exceeded",
                 },
             }),
         ),

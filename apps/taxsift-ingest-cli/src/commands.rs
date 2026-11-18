@@ -1,24 +1,35 @@
 //! 명령 실행. 검증은 core가 하고, 여기서는 인자를 core 요청으로 옮기고 결과를 출력 계약의 JSON으로 만든다.
 
+use std::time::{Duration, UNIX_EPOCH};
+
 use serde_json::{Value, json};
 use taxsift_ingest_core::Error;
+use taxsift_ingest_core::cache::{self, CACHE_FILE_NAME};
 use taxsift_ingest_core::config::LawOc;
 use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
 use taxsift_ingest_core::law::{self, LawClient};
-use taxsift_ingest_core::model::FullText;
+use taxsift_ingest_core::model::{FullText, Source};
 use taxsift_ingest_core::nts::{
     self, BASE_URL, DateField, Document, Group, NtsClient, NtsType, SearchRequest, Sort,
     TaxCategory,
 };
+use taxsift_ingest_core::session::Session;
 
 use crate::cli::{
-    Cli, Command, Format, GetArgs, LawArticleArgs, LawCommand, LawGetArgs, LawSearchArgs,
-    PrecedentCommand, RulingCommand, RulingSearchArgs, RulingType,
+    CacheCommand, Cli, Command, Format, GetArgs, LawArticleArgs, LawCommand, LawGetArgs,
+    LawSearchArgs, PrecedentCommand, RulingCommand, RulingSearchArgs, RulingType,
 };
 use crate::errors::{self, CliError};
 use crate::{Context, SCHEMA_VERSION, capabilities, spec, timefmt};
 
-/// `Context`의 전송을 빌려 `NtsClient`에 넘기는 얇은 껍질.
+/// 명령 하나가 실행되는 환경: 주입받은 외부 의존, 이 실행의 공용 도구(예산·진단·캐시), `--no-cache`.
+struct Env<'a> {
+    ctx: &'a Context,
+    session: &'a Session,
+    bypass: bool,
+}
+
+/// `Context`의 전송을 빌려 클라이언트에 넘기는 얇은 껍질.
 struct Borrowed<'a>(&'a dyn Transport);
 
 impl Transport for Borrowed<'_> {
@@ -27,8 +38,14 @@ impl Transport for Borrowed<'_> {
     }
 }
 
-fn client<'a>(ctx: &'a Context) -> NtsClient<Borrowed<'a>> {
-    NtsClient::new(Borrowed(&*ctx.nts), BASE_URL)
+/// 국세법령정보시스템 클라이언트. 요청마다 재시도 → 예산 → 간격을 거치고 읽기 전에 캐시를 본다.
+fn client<'a>(env: &'a Env) -> NtsClient<impl Transport + 'a> {
+    let transport = env.session.transport(
+        Borrowed(&*env.ctx.nts),
+        Source::Nts,
+        nts::MIN_REQUEST_INTERVAL,
+    );
+    NtsClient::new(transport, BASE_URL).with_cache(env.session.client_cache(env.bypass))
 }
 
 const NTS_SOURCE: &str = "taxlaw.nts.go.kr";
@@ -44,40 +61,66 @@ fn nts_type(t: RulingType) -> NtsType {
     }
 }
 
-/// 성공 문서의 공통 머리 필드를 채운다.
-fn envelope(kind: &str, source: &str, request: Value, ctx: &Context) -> Value {
+/// 성공 문서의 공통 머리 필드를 채운다. `retrieved_at`은 쓴 자료를 원천에서 받은 가장 이른 시각이다
+/// (캐시에서 읽은 자료는 처음 받은 시각, 새로 받은 자료는 요청 시각).
+fn envelope(kind: &str, source: &str, request: Value, env: &Env) -> Value {
+    let retrieved_ms = u64::try_from(env.session.retrieved_at_ms()).unwrap_or(0);
     json!({
         "schema_version": SCHEMA_VERSION,
         "kind": kind,
         "source": source,
         "request": request,
-        "retrieved_at": timefmt::utc_timestamp((ctx.now)()),
+        "retrieved_at": timefmt::utc_timestamp(UNIX_EPOCH + Duration::from_millis(retrieved_ms)),
     })
 }
 
-pub fn execute(cli: &Cli, ctx: &Context) -> Result<Value, CliError> {
+pub fn execute(cli: &Cli, ctx: &Context, session: &Session) -> Result<Value, CliError> {
+    let env = &Env {
+        ctx,
+        session,
+        bypass: cli.no_cache,
+    };
+    if cli.no_cache && cli.command.is_json_only() {
+        return Err(errors::no_cache_unused(command_name(&cli.command)));
+    }
     match &cli.command {
         Command::Ruling {
             command: RulingCommand::Search(args),
-        } => ruling_search(args, ctx),
+        } => ruling_search(args, env),
         Command::Ruling {
             command: RulingCommand::Get(args),
-        } => ruling_get(args, ctx),
+        } => ruling_get(args, env),
         Command::Precedent { command } => Err(planned(match command {
             PrecedentCommand::Search(_) => "precedent search",
             PrecedentCommand::Get(_) => "precedent get",
         })),
         Command::Law {
             command: LawCommand::Search(args),
-        } => law_search(args, ctx),
+        } => law_search(args, env),
         Command::Law {
             command: LawCommand::Get(args),
-        } => law_get(args, ctx),
+        } => law_get(args, env),
         Command::Law {
             command: LawCommand::Article(args),
-        } => law_article(args, ctx),
-        Command::Capabilities if cli.format == Format::Text => Err(errors::capabilities_text()),
+        } => law_article(args, env),
+        Command::Cache { .. } if cli.format == Format::Text => {
+            Err(errors::json_only(command_name(&cli.command)))
+        }
+        Command::Cache {
+            command: CacheCommand::Clear,
+        } => cache_clear(env),
+        Command::Capabilities if cli.format == Format::Text => {
+            Err(errors::json_only(command_name(&cli.command)))
+        }
         Command::Capabilities => Ok(capabilities::build()),
+    }
+}
+
+/// JSON만 내는 명령의 이름(오류 문구와 추천 명령에 쓴다).
+fn command_name(command: &Command) -> &'static str {
+    match command {
+        Command::Cache { .. } => "cache clear",
+        _ => "capabilities",
     }
 }
 
@@ -86,15 +129,35 @@ fn planned(command: &str) -> CliError {
     errors::unsupported_command(command, spec::command_status(command).issue())
 }
 
-fn ruling_get(args: &GetArgs, ctx: &Context) -> Result<Value, CliError> {
+/// 캐시 파일과 WAL·SHM을 지운다. 캐시 폴더를 만들지 못하는 환경이면 `path`가 `null`이다.
+fn cache_clear(env: &Env) -> Result<Value, CliError> {
+    let path = env
+        .ctx
+        .cache_dir
+        .as_ref()
+        .map(|dir| dir.join(CACHE_FILE_NAME));
+    let removed = match &path {
+        Some(path) => cache::clear(path).map_err(|e| errors::cache_unremovable(path, e.kind()))?,
+        None => false,
+    };
+    Ok(json!({
+        "schema_version": SCHEMA_VERSION,
+        "kind": "cache_result",
+        "action": "clear",
+        "path": path.map(|p| p.display().to_string()),
+        "removed": removed,
+    }))
+}
+
+fn ruling_get(args: &GetArgs, env: &Env) -> Result<Value, CliError> {
     // clap의 ArgGroup이 --id와 --number 중 정확히 하나만 받게 한다.
     let (document, by) = match (&args.id, &args.number) {
         (_, Some(number)) => (
-            client(ctx).get_by_number(Group::Ruling, number, args.max_chars, args.offset),
+            client(env).get_by_number(Group::Ruling, number, args.max_chars, args.offset),
             "number",
         ),
         (id, None) => (
-            client(ctx).get_by_id(
+            client(env).get_by_id(
                 id.as_deref().unwrap_or_default(),
                 args.max_chars,
                 args.offset,
@@ -114,14 +177,14 @@ fn ruling_get(args: &GetArgs, ctx: &Context) -> Result<Value, CliError> {
             "max_chars": args.max_chars,
             "offset": args.offset,
         }),
-        ctx,
+        env,
     );
     check_ruling_document(&document)?;
     output["document"] = json!(document);
     Ok(output)
 }
 
-fn ruling_search(args: &RulingSearchArgs, ctx: &Context) -> Result<Value, CliError> {
+fn ruling_search(args: &RulingSearchArgs, env: &Env) -> Result<Value, CliError> {
     let nts_type = nts_type(args.nts_type);
     check_search_supported(args, nts_type)?;
     let fail = |e: &Error| {
@@ -134,7 +197,7 @@ fn ruling_search(args: &RulingSearchArgs, ctx: &Context) -> Result<Value, CliErr
     let request = search_request(args, nts_type)
         .normalized()
         .map_err(|e| fail(&e))?;
-    let result = client(ctx).search(&request).map_err(|e| fail(&e))?;
+    let result = client(env).search(&request).map_err(|e| fail(&e))?;
     let mut document = envelope(
         "search_result",
         NTS_SOURCE,
@@ -151,7 +214,7 @@ fn ruling_search(args: &RulingSearchArgs, ctx: &Context) -> Result<Value, CliErr
             "tax": request.tax.iter().map(|t| t.name()).collect::<Vec<_>>(),
             "date_field": request.date_field.unwrap_or(DateField::Produced).as_str(),
         }),
-        ctx,
+        env,
     );
     document["pagination"] = json!(result.pagination);
     document["items"] = json!(result.items);
@@ -339,18 +402,24 @@ fn shell_quote(text: &str) -> String {
 // ---------- law ----------
 
 /// 인자 검증을 마친 뒤에만 부른다. 키가 없으면 요청 전에 `config_missing`이다.
-fn law_client<'a>(ctx: &'a Context) -> Result<LawClient<Borrowed<'a>>, CliError> {
-    let oc: LawOc = (ctx.law_oc)().map_err(|e| errors::from_core(&e, "law"))?;
-    Ok(LawClient::new(Borrowed(&*ctx.law), law::BASE_URL, oc))
+fn law_client<'a>(env: &'a Env) -> Result<LawClient<impl Transport + 'a>, CliError> {
+    let oc: LawOc = (env.ctx.law_oc)().map_err(|e| errors::from_core(&e, "law"))?;
+    let transport = env.session.transport(
+        Borrowed(&*env.ctx.law),
+        Source::Law,
+        law::MIN_REQUEST_INTERVAL,
+    );
+    Ok(LawClient::new(transport, law::BASE_URL, oc)
+        .with_cache(env.session.client_cache(env.bypass)))
 }
 
-fn law_envelope(kind: &str, request: Value, ctx: &Context) -> Value {
-    let mut document = envelope(kind, LAW_SOURCE, request, ctx);
+fn law_envelope(kind: &str, request: Value, env: &Env) -> Value {
+    let mut document = envelope(kind, LAW_SOURCE, request, env);
     document["attribution"] = json!(LAW_ATTRIBUTION);
     document
 }
 
-fn law_search(args: &LawSearchArgs, ctx: &Context) -> Result<Value, CliError> {
+fn law_search(args: &LawSearchArgs, env: &Env) -> Result<Value, CliError> {
     let fail = |e: &Error| {
         let mut error = errors::from_core(e, "law search");
         error.suggested_commands.extend(clamped_law_search(args, e));
@@ -358,13 +427,13 @@ fn law_search(args: &LawSearchArgs, ctx: &Context) -> Result<Value, CliError> {
     };
     law::validate_search(&args.query, args.page, args.limit).map_err(|e| fail(&e))?;
     let query = args.query.trim();
-    let result = law_client(ctx)?
+    let result = law_client(env)?
         .search(query, args.page, args.limit)
         .map_err(|e| fail(&e))?;
     let mut document = law_envelope(
         "law_search_result",
         json!({"query": query, "page": args.page, "limit": args.limit}),
-        ctx,
+        env,
     );
     document["pagination"] = json!(result.pagination);
     document["items"] = json!(result.items);
@@ -379,7 +448,7 @@ fn validate_law_get(law_id: &str, args: &LawGetArgs) -> Result<(), Error> {
     law::validate_max_chars(args.max_chars)
 }
 
-fn law_get(args: &LawGetArgs, ctx: &Context) -> Result<Value, CliError> {
+fn law_get(args: &LawGetArgs, env: &Env) -> Result<Value, CliError> {
     let fail = |e: &Error| {
         let mut error = errors::from_core(e, "law get");
         error.suggested_commands.extend(
@@ -390,7 +459,7 @@ fn law_get(args: &LawGetArgs, ctx: &Context) -> Result<Value, CliError> {
         error
     };
     validate_law_get(&args.law_id, args).map_err(|e| fail(&e))?;
-    let document = law_client(ctx)?
+    let document = law_client(env)?
         .get(&args.law_id, args.as_of.as_deref())
         .map_err(|e| fail(&e))?;
     let full_text =
@@ -403,7 +472,7 @@ fn law_get(args: &LawGetArgs, ctx: &Context) -> Result<Value, CliError> {
             "max_chars": args.max_chars,
             "offset": args.offset,
         }),
-        ctx,
+        env,
     );
     output["law"] = json!(document.law);
     output["full_text"] = json!(full_text);
@@ -418,7 +487,7 @@ fn validate_law_article(law_id: &str, args: &LawArticleArgs) -> Result<(), Error
     law::parse_article(&args.article).map(drop)
 }
 
-fn law_article(args: &LawArticleArgs, ctx: &Context) -> Result<Value, CliError> {
+fn law_article(args: &LawArticleArgs, env: &Env) -> Result<Value, CliError> {
     let fail = |e: &Error| {
         let mut error = errors::from_core(e, "law article");
         error.suggested_commands.extend(
@@ -429,7 +498,7 @@ fn law_article(args: &LawArticleArgs, ctx: &Context) -> Result<Value, CliError> 
         error
     };
     validate_law_article(&args.law_id, args).map_err(|e| fail(&e))?;
-    let result = law_client(ctx)?
+    let result = law_client(env)?
         .article(&args.law_id, &args.article, args.as_of.as_deref())
         .map_err(|e| fail(&e))?;
     let mut output = law_envelope(
@@ -439,7 +508,7 @@ fn law_article(args: &LawArticleArgs, ctx: &Context) -> Result<Value, CliError> 
             "article": args.article,
             "as_of": args.as_of,
         }),
-        ctx,
+        env,
     );
     output["law"] = json!(result.law);
     output["article"] = json!(result.article);

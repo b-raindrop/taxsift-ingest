@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.2",
+  "kind": "error",
+  "error": {
+    "code": "network",
+    "exit_code": 8,
+    "retryable": true,
+    "message": "taxlaw.nts.go.kr에 연결하지 못했다(요청 한도 초과).",
+    "hint": "같은 명령을 다시 실행한다. 이미 끝난 읽기는 캐시에 있어 다시 실행하면 요청이 줄어든다.",
+    "suggested_commands": [
+      "taxsift-ingest ruling search 상속주택 --type inquiry"
+    ],
+    "details": {
+      "source": "taxlaw.nts.go.kr",
+      "reason": "budget_exceeded"
+    }
+  },
+  "diagnostics": {
+    "requests": 30,
+    "retries": 9,
+    "cache": "partial",
+    "elapsed_ms": 51200
+  }
+}

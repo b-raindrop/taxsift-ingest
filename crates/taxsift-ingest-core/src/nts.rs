@@ -1,10 +1,13 @@
 //! 국세법령정보시스템(`taxlaw.nts.go.kr`) 조회. 검색은 #6, 상세는 #7에서 구현한다.
 
 use std::collections::HashSet;
+use std::rc::Rc;
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::cache::{ClientCache, Lookup, Pending, cache_key, canonical_json};
 use crate::http::{Request, Response, Transport};
 use crate::model::{CodeName, DateValue, MAX_PAGE, Pagination, Source};
 use crate::{Error, FormatReason};
@@ -20,10 +23,17 @@ pub use lookup::{Candidate, CheckedCollection};
 /// 실제 서비스 주소.
 pub const BASE_URL: &str = "https://taxlaw.nts.go.kr";
 
+/// 요청 시작 사이의 최소 간격(cli-spec.md 12절).
+pub const MIN_REQUEST_INTERVAL: Duration = Duration::from_secs(3);
+
 /// 문서 화면 주소의 고정 호스트. 테스트용 `base_url`을 쓰지 않는다.
 const DOCUMENT_URL: &str = "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=";
 
 const SEARCH_ACTION_ID: &str = "ASIPDI002PR01";
+/// 검색 응답을 캐시에 두는 시간(문서번호 조회의 검색 포함): 1시간.
+const SEARCH_TTL_MS: i64 = 60 * 60 * 1000;
+/// 상세 응답을 캐시에 두는 시간: 7일.
+const DETAIL_TTL_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const MAX_QUERY_CHARS: usize = 200;
 const MAX_LIMIT: u32 = 50;
 /// `--exclude`로 줄 수 있는 값의 최대 개수. 개수를 값마다 글자 수보다 먼저 검사한다.
@@ -318,6 +328,7 @@ pub struct SearchResult {
 pub struct NtsClient<T: Transport> {
     transport: T,
     base_url: String,
+    cache: Option<Rc<ClientCache>>,
 }
 
 impl<T: Transport> NtsClient<T> {
@@ -325,7 +336,14 @@ impl<T: Transport> NtsClient<T> {
         Self {
             transport,
             base_url: base_url.into(),
+            cache: None,
         }
+    }
+
+    /// 읽기 전에 캐시를 본다. 주지 않으면 매번 원천에 요청한다.
+    pub fn with_cache(mut self, cache: Rc<ClientCache>) -> Self {
+        self.cache = Some(cache);
+        self
     }
 
     pub fn search(&self, request: &SearchRequest) -> Result<SearchResult, Error> {
@@ -343,29 +361,66 @@ impl<T: Transport> NtsClient<T> {
             "ntstTlawClCdList": validated.tax.iter().map(|t| t.code()).collect::<Vec<_>>(),
             "sortField": request.sort.source_field(),
         });
-        let (data, meta) = self.action(SEARCH_ACTION_ID, &param_data)?;
-        parse_search(&data, request, &meta)
+        let (data, meta, pending) = self.action(SEARCH_ACTION_ID, &param_data, SEARCH_TTL_MS)?;
+        let result = parse_search(&data, request, &meta)?;
+        pending.commit();
+        Ok(result)
     }
 
     /// `action.do`를 부르고 봉투를 확인해 `data.<actionId>`를 돌려준다.
+    /// 캐시가 있으면 먼저 보고, 캐시에서 읽은 본문도 같은 봉투 확인을 다시 거친다.
+    /// 새로 받은 응답은 저장을 미뤄 `Pending`으로 돌려준다. 호출한 쪽이 해석을 끝까지 마친 뒤 `commit`해야 `ttl_ms` 동안 저장된다.
     pub(crate) fn action(
         &self,
         action_id: &str,
         param_data: &Value,
-    ) -> Result<(Value, Meta), Error> {
-        let http = Request::post_form(format!("{}/action.do", self.base_url))
-            .header("X-Requested-With", "XMLHttpRequest")
-            .form("actionId", action_id)
-            .form("paramData", param_data.to_string());
-        let response = self
-            .transport
-            .send(&http)
-            .map_err(|reason| Error::Network {
-                system: Source::Nts,
-                reason,
-            })?;
+        ttl_ms: i64,
+    ) -> Result<(Value, Meta, Pending), Error> {
+        let key = self
+            .cache
+            .as_ref()
+            .map(|_| cache_key(Source::Nts, action_id, &canonical_json(param_data)));
+        let mut fetch = None;
+        let cached = match (&self.cache, &key) {
+            (Some(cache), Some(key)) => match cache.lookup(key) {
+                Lookup::Hit(entry) => Some(Response {
+                    status: 200,
+                    content_type: entry.content_type,
+                    body: entry.body,
+                    retry_after: None,
+                }),
+                Lookup::Miss(at) => {
+                    fetch = Some(at);
+                    None
+                }
+            },
+            _ => None,
+        };
+        let response = match cached {
+            Some(response) => response,
+            None => {
+                let http = Request::post_form(format!("{}/action.do", self.base_url))
+                    .header("X-Requested-With", "XMLHttpRequest")
+                    .form("actionId", action_id)
+                    .form("paramData", param_data.to_string());
+                self.transport
+                    .send(&http)
+                    .map_err(|reason| Error::Network {
+                        system: Source::Nts,
+                        reason,
+                    })?
+            }
+        };
         let data = check_envelope(&response, action_id)?;
-        Ok((data, Meta::of(&response)))
+        // 문서가 없다는 응답(`dcmDVO: null`)은 나중에 생길 수 있으므로 저장하지 않는다.
+        let absent = data.get("dcmDVO").is_some_and(Value::is_null);
+        let pending = match (&self.cache, &key, fetch) {
+            (Some(cache), Some(key), Some(fetch)) if !absent => {
+                cache.defer(fetch, key, &response, ttl_ms, None)
+            }
+            _ => Pending::none(),
+        };
+        Ok((data, Meta::of(&response), pending))
     }
 }
 

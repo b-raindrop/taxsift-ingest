@@ -172,9 +172,10 @@ fn search_success_prints_one_json_line_matching_the_contract_example() {
         vec![json_response(&inquiry_page1())],
     );
     let value = success(&run);
-    // 예시 search-inquiry.json은 같은 표본으로 만든 값이고 retrieved_at만 다르다.
+    // 예시 search-inquiry.json은 같은 표본으로 만든 값이고 retrieved_at과 소요 시간만 다르다.
     let mut expected = example("search-inquiry.json");
     expected["retrieved_at"] = serde_json::json!("2026-11-18T05:21:00Z");
+    expected["diagnostics"]["elapsed_ms"] = serde_json::json!(0);
     assert_eq!(value, expected);
 }
 
@@ -195,6 +196,9 @@ fn search_without_results_prints_empty_items_like_the_contract_example() {
     let value = success(&run);
     let mut expected = example("search-empty.json");
     expected["retrieved_at"] = serde_json::json!("2026-11-18T05:21:00Z");
+    // 예시는 diagnostics를 줄여 둔다. 요청 수는 이 명령이 보내는 수이고 시계가 서 있어 소요 시간은 0이다.
+    expected["diagnostics"] =
+        serde_json::json!({"requests": 1, "retries": 0, "cache": "miss", "elapsed_ms": 0});
     assert_eq!(value, expected);
 }
 
@@ -598,6 +602,7 @@ fn raw_response(
         status,
         content_type: Some(content_type.to_string()),
         body: body.as_bytes().to_vec(),
+        retry_after: None,
     })
 }
 
@@ -646,7 +651,15 @@ fn html_response_is_source_format_not_json_with_exit_seven() {
 
 #[test]
 fn server_error_status_is_source_format_http_status() {
-    let run = run_with(&SEARCH, vec![raw_response(503, "text/html", "")]);
+    // 503은 세 번까지 다시 시도하고, 그래도 안 되면 마지막 응답을 상태 오류로 알린다.
+    let run = run_with(
+        &SEARCH,
+        vec![
+            raw_response(503, "text/html", ""),
+            raw_response(503, "text/html", ""),
+            raw_response(503, "text/html", ""),
+        ],
+    );
     let error = failure(&run);
     assert_eq!(error["code"], "source_format");
     assert_eq!(error["details"]["http_status"], 503);
@@ -673,7 +686,12 @@ fn transport_failures_are_network_errors_with_their_reason_and_exit_eight() {
         (TransportError::Tls, "tls"),
     ];
     for (failure_kind, reason) in cases {
-        let run = run_with(&SEARCH, vec![Err(failure_kind)]);
+        // timeout·connect는 세 번까지 시도하고 tls는 다시 시도하지 않는다.
+        let attempts = if reason == "tls" { 1 } else { 3 };
+        let run = run_with(
+            &SEARCH,
+            (0..attempts).map(|_| Err(failure_kind.clone())).collect(),
+        );
         let error = failure(&run);
         assert_eq!(run.outcome.exit_code, 8, "{reason}");
         assert_eq!(error["code"], "network");
@@ -1159,6 +1177,9 @@ fn law_search_success_matches_the_contract_example() {
     let value = success(&run);
     let mut expected = example("law-search.json");
     expected["retrieved_at"] = serde_json::json!(T0);
+    // 예시는 diagnostics를 줄여 둔다. 요청 수는 이 명령이 보내는 수이고 시계가 서 있어 소요 시간은 0이다.
+    expected["diagnostics"] =
+        serde_json::json!({"requests": 1, "retries": 0, "cache": "miss", "elapsed_ms": 0});
     assert_eq!(value, expected);
     assert_eq!(run.oc_calls.get(), 1);
 }
@@ -1305,6 +1326,9 @@ fn law_get_success_matches_the_contract_example() {
     let mut value = success(&run);
     let mut expected = example("law-document-truncated.json");
     expected["retrieved_at"] = serde_json::json!(T0);
+    // 예시는 diagnostics를 줄여 둔다. 요청 수는 이 명령이 보내는 수이고, 둘째 요청 앞의 간격 대기(2초)가 소요 시간이다.
+    expected["diagnostics"] =
+        serde_json::json!({"requests": 2, "retries": 0, "cache": "miss", "elapsed_ms": 2000});
     // 예시의 본문 길이는 실제 법령 전체(18만 자) 기준이라 표본(조문 4건)과 다르다. 본문 칸은 따로 확인한다.
     let full_text = value["full_text"].take();
     let example_text = expected["full_text"].take();
@@ -1475,6 +1499,9 @@ fn law_article_success_matches_the_contract_example() {
     let value = success(&run);
     let mut expected = example("law-article.json");
     expected["retrieved_at"] = serde_json::json!(T0);
+    // 예시는 diagnostics를 줄여 둔다. 요청 수는 이 명령이 보내는 수이고, 둘째 요청 앞의 간격 대기(2초)가 소요 시간이다.
+    expected["diagnostics"] =
+        serde_json::json!({"requests": 2, "retries": 0, "cache": "miss", "elapsed_ms": 2000});
     assert_eq!(value, expected);
 }
 
@@ -1682,7 +1709,12 @@ fn law_html_response_is_source_format_not_json_exit_seven() {
 fn law_transport_failure_is_network_exit_eight_naming_law_go_kr() {
     let run = run_law(
         &law_search_args(),
-        vec![Err(taxsift_ingest_core::http::TransportError::Timeout)],
+        // 일시적 실패는 세 번까지 시도한다.
+        vec![
+            Err(taxsift_ingest_core::http::TransportError::Timeout),
+            Err(taxsift_ingest_core::http::TransportError::Timeout),
+            Err(taxsift_ingest_core::http::TransportError::Timeout),
+        ],
     );
     let error = failure(&run);
     assert_eq!(run.outcome.exit_code, 8);
@@ -2275,7 +2307,7 @@ fn ruling_search_has_no_planned_arguments_and_exposes_filter_limits() {
 }
 
 #[test]
-fn schema_version_is_one_point_one_in_every_output_kind() {
+fn schema_version_is_one_point_two_in_every_output_kind() {
     let search = success(&run_with(
         &["ruling", "search", "상속주택", "--type", "inquiry"],
         vec![json_response(&inquiry_page1())],
@@ -2292,7 +2324,7 @@ fn schema_version_is_one_point_one_in_every_output_kind() {
         ("capabilities", &caps),
         ("error", &error),
     ] {
-        assert_eq!(value["schema_version"], "1.1", "{kind}");
+        assert_eq!(value["schema_version"], "1.2", "{kind}");
     }
 }
 

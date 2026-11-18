@@ -41,6 +41,7 @@ taxsift-ingest precedent get (--id <ID> | --number <NUMBER>) [본문 옵션]
 taxsift-ingest law search <QUERY> [--page <N>] [--limit <N>]
 taxsift-ingest law get --law-id <LAW_ID> [--as-of <DATE>] [본문 옵션]
 taxsift-ingest law article --law-id <LAW_ID> --article <ARTICLE> [--as-of <DATE>]
+taxsift-ingest cache clear
 taxsift-ingest capabilities
 taxsift-ingest --help | -h
 taxsift-ingest --version | -V
@@ -54,7 +55,9 @@ taxsift-ingest --version | -V
 | `precedent` | 결정례·판례: 심사청구, 심판청구, 법원 판례 | 국세법령정보시스템, 컬렉션 `precedent,precedent_gr` |
 | `law` | 법률·시행령·시행규칙, 조문, 시행본 | 국가법령정보 Open API |
 
-`--format <json|text>`는 `capabilities`를 뺀 모든 명령에 쓸 수 있고 기본값은 `json`이다.
+`--format <json|text>`는 `capabilities`와 `cache clear`를 뺀 모든 명령에 쓸 수 있고 기본값은 `json`이다. `capabilities`와 `cache clear`는 JSON만 출력하며 `--format text`는 `invalid_argument`로 거절한다.
+
+`--no-cache`는 원천을 읽는 모든 명령에 붙일 수 있는 전역 플래그다. 캐시 읽기를 건너뛰고 원천에서 새로 읽으며, 새로 받은 결과는 캐시에 쓴다(12절). 읽을 원천이 없는 `capabilities`와 `cache clear`에 주면 `invalid_argument`(`--no-cache`)로 거절한다.
 
 ### 자료 유형 (`--type`)
 
@@ -81,6 +84,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `ruling get --id` | 지원(질의회신만) | #7, #8 | `ASIQTB002PR01` | #1 6절 |
 | `ruling get --number` | 지원(질의회신만) | #7, #8 | 문서번호로 검색한 뒤 상세 조회 | #1 7절 |
 | `capabilities` | 지원 | #8 | 없음(네트워크를 쓰지 않음) | — |
+| `cache clear` | 지원 | #10 | 없음(캐시 파일만 지움) | — |
 | `ruling search`·`get`의 사전답변·과세기준자문 | 예정 | #11 | 위와 같음 | #1 4절 |
 | `precedent search`·`get` | 예정 | #12 | 위와 같음, 컬렉션만 다름 | #1 4절 |
 | `law search` | 예정 | #19 | `lawSearch.do?target=law` | #2 5절 |
@@ -176,7 +180,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - 본문이 잘렸으면 출력에 잘렸다는 표시, 전체 글자 수, 이어 읽을 `--offset` 값을 넣는다(필드 이름은 #4). 에이전트는 같은 명령에 그 값을 `--offset`으로 줘서 이어 읽는다.
 - `--offset`의 기본값 0은 본문이 비어 있거나 원천이 본문을 주지 않은 문서에서도 허용한다. 이때는 메타데이터와 본문 미제공 상태를 출력한다(상태 표현은 #4). 0보다 큰 `--offset`이 전체 글자 수 이상이면 `invalid_argument`다.
 - 본문 외의 메타데이터(문서번호, 제목, 요지 등)는 자르지 않는다.
-- 캐시가 생기기 전(#10)에는 이어 읽을 때마다 원천에 다시 요청한다.
+- 같은 문서를 이어 읽는 요청은 TTL 안에서 캐시에서 채운다(12절). 원천에 다시 요청하지 않고, `--no-cache`를 주면 새로 읽는다.
 - 관련 문서 목록처럼 한 문서에 1,820건까지 오는 값(#1 6절)의 처리는 #4와 #7에서 정한다.
 
 ## 8. 법령 (`law`)
@@ -229,6 +233,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - JSON 모드의 stderr에는 오류 JSON만 쓴다. 경고나 진단 로그를 섞지 않는다. 로그 옵션은 MVP에 두지 않는다.
 - 응답에 들어 있는 `OC` 값(예: `법령상세링크`)은 출력과 오류에서 가린다(#2 3절). 입력자 내부 식별값(`INPT_OPTR_*`, `*UserId`)은 출력하지 않는다(#1 5·6절).
 - 법령 출력에는 출처(법제처 국가법령정보센터)를 남기고, 본문을 고쳐 쓰지 않는다(#2 2절).
+- 모든 JSON 출력의 마지막 최상위 키로 `diagnostics`(요청 수, 재시도 수, 캐시 사용, 경과 시간)를 쓴다. 로그가 아니라 출력 계약의 필드다(output-contract.md 2절). `--format text`에는 없다.
 
 ### 오류 종류
 
@@ -246,7 +251,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `source_auth` | 법령 인증 실패(키 또는 IP 미등록, #2 10절) | 키와 서버 IP 등록 확인 |
 | `source_error` | 원천이 실패를 알림(`status!=SUCCESS`, 최상위 `result` 등) | 잠시 뒤 재시도 |
 | `source_format` | 원천 응답이 JSON이 아니거나 구조가 다름 | 재시도, 계속되면 이슈 보고 |
-| `network` | 연결 실패, 시간 초과 | 재시도 |
+| `network` | 연결 실패, 시간 초과, 실행당 요청 한도 초과(12절) | 재시도 |
 
 형식·정적 범위의 `invalid_argument`(옵션 조합, 값의 형식, 고정된 최솟값·최댓값), `config_missing`, 명령·옵션·`--type` 값만 보고 알 수 있는 `unsupported`는 원천에 요청을 보내기 전에 판정한다. 응답을 받아야 알 수 있는 오류는 응답을 받은 뒤에 판정한다. 상세 응답의 문서 유형으로 정해지는 `unsupported`와 `type_mismatch`(7절), 본문 길이를 넘는 `--offset`의 `invalid_argument`(7절)가 여기에 해당한다. 입력이나 설정을 바꾸지 않고 같은 명령을 잠시 뒤 다시 실행해 볼 만한 오류는 `source_error`, `source_format`, `network`뿐이다. #4는 이 구분을 출력에서 알 수 있게 한다.
 
@@ -260,6 +265,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - 자료 유형 값과 원천 코드, 원천 이름
 - 오류 원인 코드 목록
 - 법령 명령이 읽는 환경 변수와 설정 파일 위치. 키 값과 키가 설정되어 있는지 여부는 넣지 않는다
+- 캐시 디렉터리를 정하는 환경 변수, 운영체제별 기본 위치, 파일 이름. 실제로 해석한 경로는 넣지 않는다
 
 `--format text`는 받지 않는다. 사람이 읽는 설명은 `--help`가 맡는다. `capabilities`와 `--help`는 같은 명령 정의에서 만들어서 둘이 어긋나지 않게 한다. 출력 필드는 #4의 계약에 함께 넣는다.
 
@@ -288,8 +294,83 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest ruling search "상속주택" --type inquiry --tax income` | `invalid_argument`. 허용 값 15개 세목 이름 |
 | `taxsift-ingest law article --law-id 001561 --article 제18조의2` | MVP에서는 `unsupported`(#19). #19 뒤에는 키가 없으면 `config_missing`, 있으면 성공 |
 | `taxsift-ingest capabilities` | 성공. 명령·옵션 목록 JSON |
+| `taxsift-ingest cache clear` | 성공. `cache_result` JSON(`removed`로 파일이 있었는지 알린다) |
+| `taxsift-ingest cache clear --no-cache` | `invalid_argument`. `--no-cache`는 원천을 읽는 명령에만 쓴다 |
+| `taxsift-ingest capabilities --no-cache` | `invalid_argument`. 같은 이유 |
+| `taxsift-ingest ruling search "상속주택" --type inquiry --no-cache` | 성공. 캐시를 읽지 않고 새로 받은 결과를 캐시에 쓴다. `diagnostics.cache`는 `bypass` |
 
-## 12. 후속 이슈에 넘기는 것
+## 12. 요청 한도·재시도·캐시
+
+원천 요청을 줄이고 일시적인 실패에서 회복하기 위한 규칙이다. 출력의 `diagnostics`(output-contract.md 2절)로 에이전트가 결과를 확인할 수 있다. "원천 읽기"는 국세법령정보시스템 `action.do` 요청 하나 또는 법령 `lawSearch.do`·`lawService.do` 호출 하나다. 법령 `--as-of`는 읽기 여러 개가 필요하다.
+
+### 재시도
+
+전송 수준에서 같은 요청을 다시 보낸다.
+
+| 항목 | 규칙 |
+|---|---|
+| 재시도하는 것 | 전송 오류 `timeout`, `connect`(`tls`는 아님), HTTP 응답 429, 500, 502, 503, 504 |
+| 재시도하지 않는 것 | 그 밖의 4xx, JSON·구조·파싱 오류, 원천 봉투 실패(`status!=SUCCESS`), 인증 오류 |
+| 횟수 | 한 요청에 시도 최대 3회(재시도 최대 2회) |
+| 대기 | 1초부터 두 배로 늘리는 지수 백오프(1초, 2초). 대기 시간은 0부터 그 값까지의 무작위 값(full jitter) |
+| `Retry-After` | 초 단위(delta-seconds)면 그 값만큼 정확히 기다린다(지터 없음). HTTP 날짜 형식은 무시하고 백오프를 쓴다 |
+| 포기 | 기다릴 시간이 30초를 넘거나 남은 실행 시간 예산보다 길면 재시도를 멈추고 마지막 결과를 돌려준다 |
+
+포기했을 때 429·5xx 응답은 이전처럼 `source_format`(`http_status`)으로, 전송 오류는 `network`로 나온다.
+
+### 실행당 한도
+
+한 번의 CLI 실행은 네트워크 시도를 30회(재시도 포함)까지, 경과 시간을 60초까지 쓴다. 시도하기 전에 매번 검사한다. 넘으면 `network`(`reason`=`budget_exceeded`, 종료 코드 8, `retryable` true)로 끝낸다. 이미 끝난 읽기는 캐시에 남으므로 같은 명령을 다시 실행하면 더 적게 요청한다. 법령 `--as-of`는 최대 22회가 필요해서 한도 안에 든다.
+
+### 요청 간격
+
+원천 요청은 시작 시각 기준으로 국세법령정보시스템 3초, 법령 2초 간격을 둔다. 시도마다(재시도 포함) 캐시 SQLite 파일의 `throttle(source, next_allowed_ms)` 표에서 다음 허용 시각을 `BEGIN IMMEDIATE` 트랜잭션으로 예약하고, 그 시각까지 기다린 뒤 보낸다. 같은 캐시 파일을 쓰는 별도 프로세스끼리도 간격이 지켜진다. 캐시 파일을 쓸 수 없으면 한 프로세스 안의 간격만 지킨다.
+
+한계: `TAXSIFT_INGEST_CACHE_DIR`을 다르게 주면 간격 기록이 따로 있어 프로세스 사이의 보장이 없다. 예약은 시도마다 하므로 재시도도 간격을 지킨다.
+
+### 캐시 위치
+
+캐시는 SQLite 파일 하나(`cache.sqlite3`, WAL 모드라 `-wal`, `-shm` 보조 파일이 생긴다)다.
+
+| 우선순위 | 위치 |
+|---|---|
+| 1 | 환경 변수 `TAXSIFT_INGEST_CACHE_DIR`(비어 있지 않을 때) |
+| 2 macOS | `~/Library/Caches/taxsift-ingest` |
+| 2 Linux | `$XDG_CACHE_HOME/taxsift-ingest`(`XDG_CACHE_HOME`이 비어 있지 않을 때), 아니면 `~/.cache/taxsift-ingest` |
+| 2 Windows | `%LOCALAPPDATA%\taxsift-ingest` |
+
+위치를 정할 수 없으면(`HOME`·`LOCALAPPDATA` 없음) 캐시 없이 동작하고 읽기의 `diagnostics.cache`는 `unavailable`이다. `cache clear`는 `path`를 `null`, `removed`를 `false`로 출력한다.
+
+### 캐시 유효 기간(TTL)
+
+| 읽기 | TTL |
+|---|---|
+| 국세 검색(`--number` 조회의 검색 포함) | 1시간 |
+| 국세 상세 | 7일 |
+| 법령 검색(`lawSearch.do`, `target=law`) | 1시간 |
+| 그 밖의 법령 읽기(현행 본문·조문, 시행본 목록 `target=eflaw` 검색, 특정 시행본) | 1일 |
+
+만료된 항목은 쓰지 않는다. 원천이 실패해도 낡은 항목으로 대신하지 않는다.
+
+### 캐시 동작
+
+- 키는 `"<캐시 형식 버전>|<crate 버전>|<원천>|<action 또는 endpoint>|<정규화한 매개변수>"` 문자열이다. 국세 매개변수는 키를 정렬한 `paramData` JSON, 법령 매개변수는 정렬한 쿼리 쌍에서 `OC`를 뺀 값이다. 그래서 crate 버전이 바뀌면 이전 항목은 쓰이지 않는다.
+- 인증키 `OC`는 키·본문 어디에도 저장하지 않는다. 저장 본문의 `OC=<값>`은 `OC=***`로 바꾸고, 값이 본문의 다른 곳에 남으면 그 본문은 저장하지 않는다. 캐시는 요청 매개변수만으로 찾고 `OC`로 가르지 않으므로, 설정한 키를 원천이 거절했을 상황에서도 캐시된 법령 읽기는 그대로 채워진다. 원천에서 새로 읽으려면 `--no-cache`를 준다.
+- 봉투·인증·JSON 검사를 통과하고 명령이 그 응답을 끝까지 해석해 성공한 뒤에만 저장한다. 실패, 5xx, 일시 오류, 파싱 오류, 구조가 예상과 다른 응답(`unexpected_structure`), 국세 `status!=SUCCESS`는 저장하지 않는다. 문서가 없는 국세 상세(`dcmDVO`가 `null`)도 저장하지 않는다. 적중하면 저장된 본문에 같은 검사를 다시 한다.
+- `--no-cache`: 캐시 읽기를 건너뛰고 새로 받은 결과는 쓴다. `diagnostics.cache`는 `bypass`다.
+- `retrieved_at`은 출력에 쓴 자료를 원천에서 실제로 받은 가장 이른 시각이다. 적중하면 저장 시각이 나온다(output-contract.md 2절).
+- `cache clear`: 캐시 파일과 `-wal`, `-shm` 파일을 지우고 `cache_result`를 출력한다. `--no-cache`는 받지 않는다. 캐시 폴더가 없으면 만들지 않고 `removed`는 `false`다. 파일이 있는데 지우지 못하면(권한 등) 설정한 캐시 위치의 문제라서 `config_missing`(종료 코드 3, `details.sources_checked`에 경로)으로 알린다. 원인 코드를 새로 만들지 않았다.
+- 크기 상한 200 MB: 쓴 뒤 합계가 넘으면 저장 시각이 가장 오래된 항목부터 지워 상한의 90 % 이하로 줄인다.
+- 복구: 열 때 `PRAGMA quick_check`를 한다. 손상됐거나 데이터베이스가 아닌 파일은 `cache.sqlite3.corrupt-<unix_ms>`로 이름을 바꾸고 새로 만든다. 그것도 실패하면 캐시 없이 실행한다.
+- 캐시 오류(잠금 대기 5초 초과, 입출력 오류)는 치명적이지 않다. 명령은 실패하지 않고 `diagnostics.cache`가 `unavailable`이 된다.
+
+### 한계
+
+- 프로세스 사이의 요청 간격 보장은 같은 캐시 파일을 쓸 때만 성립한다(위 "요청 간격").
+- 캐시가 앞서 말한 TTL 동안 원천의 갱신을 가린다. 최신이 필요하면 `--no-cache`를 쓴다.
+- 국세 `--number` 조회처럼 읽기가 여러 번인 명령은 일부만 적중할 수 있다(`partial`).
+
+## 13. 후속 이슈에 넘기는 것
 
 - #4: 성공·오류 JSON 필드, 다음 페이지와 본문 이어 읽기 필드, 종료 코드 번호, `capabilities` 출력 필드. 9절의 원인 코드를 그대로 쓴다.
 - #7: `--number` 확인 한도와 `lookup_incomplete`(7절).

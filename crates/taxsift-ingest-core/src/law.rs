@@ -4,9 +4,14 @@
 
 mod text;
 
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::Duration;
+
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::cache::{ClientCache, Lookup, Pending, cache_key, canonical_query};
 use crate::config::LawOc;
 use crate::http::{Request, Response, Transport};
 use crate::model::{CodeName, DateValue, MAX_PAGE, Pagination, Source};
@@ -15,8 +20,23 @@ use crate::{Error, FormatReason, NotFoundTarget};
 /// 실제 서비스 주소.
 pub const BASE_URL: &str = "https://www.law.go.kr";
 
+/// 요청 시작 사이의 최소 간격(cli-spec.md 12절).
+pub const MIN_REQUEST_INTERVAL: Duration = Duration::from_secs(2);
+
 /// 시행본 목록의 페이지 크기(가이드 최대, 실측 100).
 const VERSION_PAGE_SIZE: u64 = 100;
+/// 법령 검색(`lawSearch.do`의 `target=law`) 응답을 캐시에 두는 시간: 1시간.
+const SEARCH_TTL_MS: i64 = 60 * 60 * 1000;
+/// 그 밖의 법령 조회(현행 전문·조문, 시행본 목록, 특정 시행본)를 캐시에 두는 시간: 1일.
+const READ_TTL_MS: i64 = 24 * 60 * 60 * 1000;
+
+fn ttl_ms(endpoint: &str, params: &[(&str, &str)]) -> i64 {
+    if endpoint == "lawSearch.do" && params.contains(&("target", "law")) {
+        SEARCH_TTL_MS
+    } else {
+        READ_TTL_MS
+    }
+}
 
 /// 조회 한 번이 시행본 목록에 쓰는 요청의 상한. 넘으면 일부만 보고 고르지 않고 실패한다.
 /// 실측한 "상속세 및 증여세법" 목록은 223행(3쪽)이었다.
@@ -281,9 +301,16 @@ struct Body {
     value: Value,
     status: u16,
     content_type: Option<String>,
+    /// 해석을 끝까지 마친 뒤에만 저장할 응답.
+    pending: Cell<Pending>,
 }
 
 impl Body {
+    /// 이 응답을 쓴 해석이 성공했다. 저장을 미뤄 둔 응답이 있으면 저장한다.
+    fn commit(&self) {
+        self.pending.take().commit();
+    }
+
     fn unexpected(&self) -> Error {
         Error::SourceFormat {
             system: Source::Law,
@@ -298,6 +325,7 @@ pub struct LawClient<T: Transport> {
     transport: T,
     base_url: String,
     oc: LawOc,
+    cache: Option<Rc<ClientCache>>,
 }
 
 impl<T: Transport> LawClient<T> {
@@ -306,7 +334,14 @@ impl<T: Transport> LawClient<T> {
             transport,
             base_url: base_url.into(),
             oc,
+            cache: None,
         }
+    }
+
+    /// 읽기 전에 캐시를 본다. 주지 않으면 매번 원천에 요청한다.
+    pub fn with_cache(mut self, cache: Rc<ClientCache>) -> Self {
+        self.cache = Some(cache);
+        self
     }
 
     /// 주입한 전송. 시험에서 요청 기록을 읽는 데 쓴다.
@@ -454,27 +489,63 @@ impl<T: Transport> LawClient<T> {
     }
 
     /// 요청을 보내고 10절 순서로 판정한다. 인증키는 `OC` query로만 넣는다.
+    /// 캐시가 있으면 먼저 보고, 캐시에서 읽은 본문도 같은 판정을 다시 거친다.
+    /// 새로 받은 응답은 저장을 미뤄 `Body::pending`에 두고, 해석이 끝까지 성공한 자리에서 `Body::commit`이 저장한다.
+    /// 캐시 키에는 인증키를 넣지 않는다(`OC` 제외).
     fn fetch(&self, endpoint: &str, params: &[(&str, &str)]) -> Result<Body, Error> {
-        let mut request = Request::get(format!(
-            "{}/DRF/{endpoint}",
-            self.base_url.trim_end_matches('/')
-        ))
-        .query("OC", self.oc.expose());
-        for (key, value) in params {
-            request = request.query(*key, *value);
+        let key = self
+            .cache
+            .as_ref()
+            .map(|_| cache_key(Source::Law, endpoint, &canonical_query(params)));
+        let mut fetch = None;
+        let mut cached = None;
+        if let (Some(cache), Some(key)) = (&self.cache, &key) {
+            match cache.lookup(key) {
+                Lookup::Hit(entry) => {
+                    cached = Some(Response {
+                        status: 200,
+                        content_type: entry.content_type,
+                        body: entry.body,
+                        retry_after: None,
+                    });
+                }
+                Lookup::Miss(at) => fetch = Some(at),
+            }
         }
-        request = request.query("type", "JSON");
-        let response = self
-            .transport
-            .send(&request)
-            .map_err(|reason| Error::Network {
-                system: Source::Law,
-                reason,
-            })?;
-        self.judge(response)
+        let response = match cached {
+            Some(response) => response,
+            None => {
+                let mut request = Request::get(format!(
+                    "{}/DRF/{endpoint}",
+                    self.base_url.trim_end_matches('/')
+                ))
+                .query("OC", self.oc.expose());
+                for (key, value) in params {
+                    request = request.query(*key, *value);
+                }
+                request = request.query("type", "JSON");
+                self.transport
+                    .send(&request)
+                    .map_err(|reason| Error::Network {
+                        system: Source::Law,
+                        reason,
+                    })?
+            }
+        };
+        let body = self.judge(&response)?;
+        if let (Some(cache), Some(key), Some(fetch)) = (&self.cache, &key, fetch) {
+            body.pending.set(cache.defer(
+                fetch,
+                key,
+                &response,
+                ttl_ms(endpoint, params),
+                Some(self.oc.expose()),
+            ));
+        }
+        Ok(body)
     }
 
-    fn judge(&self, response: Response) -> Result<Body, Error> {
+    fn judge(&self, response: &Response) -> Result<Body, Error> {
         // 원천이 헤더에 인증키를 되돌려 보내도 오류에 남기지 않는다.
         let content_type = response.content_type.clone().filter(|ct| !self.leaks(ct));
         let format_error = |reason| Error::SourceFormat {
@@ -522,6 +593,7 @@ impl<T: Transport> LawClient<T> {
             value,
             status: response.status,
             content_type,
+            pending: Cell::new(Pending::none()),
         })
     }
 
@@ -533,11 +605,14 @@ impl<T: Transport> LawClient<T> {
 
     /// 돌려줄 값에 인증키가 들어 있으면 고쳐 쓰지 않고 거절한다. 법령 문구를 바꾸면 변조가 된다(law-interface.md 2절).
     /// 직렬화한 문자열이 아니라 문자열 값 하나하나를 본다. 이스케이프와 필드 이름에 영향받지 않는다.
+    /// 모든 조회의 마지막 검사라서 통과하면 그 응답의 저장을 확정한다.
     fn reject_echoed_oc<V: Serialize>(&self, body: &Body, value: &V) -> Result<(), Error> {
         let value = serde_json::to_value(value).map_err(|_| body.unexpected())?;
         if self.any_string_leaks(&value) {
             return Err(body.unexpected());
         }
+        // 마지막 검사까지 통과했다. 이 응답을 저장해도 된다.
+        body.commit();
         Ok(())
     }
 
@@ -584,6 +659,8 @@ impl<T: Transport> LawClient<T> {
             .and_then(|info| text_field(info, "법령명_한글"))
             .filter(|name| !self.leaks(name))
             .ok_or_else(|| body.unexpected())?;
+        // 이름을 읽는 데 쓴 응답의 해석이 끝났다.
+        body.commit();
         let rows = self.list_versions(law_id, name, "1,2,3")?;
         let mut best: Option<&VersionRow> = None;
         for row in &rows {
@@ -644,6 +721,8 @@ impl<T: Transport> LawClient<T> {
                     effective: effective.to_string(),
                 });
             }
+            // 쪽 해석이 끝났다.
+            body.commit();
             let seen = seen_rows.len() as u64;
             if seen >= total {
                 return Ok(versions);

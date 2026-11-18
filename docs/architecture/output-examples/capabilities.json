@@ -1,9 +1,10 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "kind": "capabilities",
   "cli_version": "0.1.0",
   "global_arguments": [
     { "name": "--format", "kind": "option", "value_type": "enum", "required": false, "default": "json", "min": null, "max": null, "values": ["json", "text"], "status": "supported", "issue": null },
+    { "name": "--no-cache", "kind": "flag", "value_type": "none", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
     { "name": "--help", "kind": "flag", "value_type": "none", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
     { "name": "--version", "kind": "flag", "value_type": "none", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null }
   ],
@@ -120,12 +121,20 @@
       "constraints": ["requires LAW_OC", "--article accepts 18, 18의2, 제18조, 제18조의2"]
     },
     {
+      "name": "cache clear",
+      "status": "supported",
+      "issue": null,
+      "source": null,
+      "arguments": [],
+      "constraints": ["json output only", "--no-cache is not accepted"]
+    },
+    {
       "name": "capabilities",
       "status": "supported",
       "issue": null,
       "source": null,
       "arguments": [],
-      "constraints": ["json output only"]
+      "constraints": ["json output only", "--no-cache is not accepted"]
     }
   ],
   "types": [
@@ -154,6 +163,16 @@
       "env": ["TAXSIFT_INGEST_LAW_OC", "LAW_OC"],
       "file": "~/.config/taxsift-ingest/config.json",
       "file_key": "law.oc"
+    },
+    "cache_dir": {
+      "env": ["TAXSIFT_INGEST_CACHE_DIR"],
+      "defaults": {
+        "macos": "~/Library/Caches/taxsift-ingest",
+        "linux": "$XDG_CACHE_HOME/taxsift-ingest 또는 ~/.cache/taxsift-ingest",
+        "windows": "%LOCALAPPDATA%\\taxsift-ingest"
+      },
+      "file_name": "cache.sqlite3"
     }
-  }
+  },
+  "diagnostics": { "requests": 0, "retries": 0, "cache": "none", "elapsed_ms": 0 }
 }

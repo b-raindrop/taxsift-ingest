@@ -27,12 +27,12 @@
 
 ## 구조
 
-- `crates/taxsift-ingest-core`: core library. 원천별 모듈 `nts`(국세법령정보시스템), `law`(국가법령정보)와 공통 모듈 `http`(`Transport` trait, `UreqTransport`), `model`(출력 계약과 같은 이름의 공통 모델), `config`, `Error`. 원천 모듈은 `Transport`를 주입받는다. 프로세스 종료와 stdout 출력을 하지 않고, CLI·MCP SDK·외부 AI API에 의존하지 않는다.
-- `apps/taxsift-ingest-cli`: 실행 파일 `taxsift-ingest`와 lib. CLI → Core 단방향 의존(Core 의존성은 #8에서 추가했다). `lib.rs`의 `run(args, &Context)`가 인자 해석·실행·출력 조립을 하고(`Context`는 전송과 시계를 주입받는다), `main.rs`는 실제 전송과 시계로 `run`을 부르고 출력·종료만 한다. 테스트용으로 base URL이나 전송을 바꾸는 환경 변수·옵션은 두지 않는다(인증키가 다른 호스트로 새는 통로가 된다). 명령 정의는 `cli.rs`(clap), clap에 없는 지원 상태·이슈 번호·최솟값·최댓값은 `spec.rs` 한 곳에 두고 `capabilities`와 실행 경로가 함께 읽는다.
+- `crates/taxsift-ingest-core`: core library. 원천별 모듈 `nts`(국세법령정보시스템), `law`(국가법령정보)와 공통 모듈 `http`(`Transport` trait, `UreqTransport`, 재시도 `RetryTransport`와 실행 예산 `BudgetTransport`), `cache`(SQLite 캐시 `CacheStore`, 클라이언트 쪽 `ClientCache`, 원천 간격 예약 `ThrottleTransport`), `session`(실행 한 번의 전송 조립 순서: 재시도 → 예산 → 간격 → 실제 전송), `diagnostics`(출력의 `diagnostics` 기록), `runtime`(`Clock`·`Sleeper`·`Jitter`. 시험이 가짜를 넣어 실제로 자거나 기다리지 않는다), `model`(출력 계약과 같은 이름의 공통 모델), `config`, `Error`. 원천 모듈은 `Transport`와 선택적으로 `ClientCache`를 주입받는다. 프로세스 종료와 stdout 출력을 하지 않고, CLI·MCP SDK·외부 AI API에 의존하지 않는다.
+- `apps/taxsift-ingest-cli`: 실행 파일 `taxsift-ingest`와 lib. CLI → Core 단방향 의존(Core 의존성은 #8에서 추가했다). `lib.rs`의 `run(args, &Context)`가 인자 해석·실행·출력 조립을 하고(`Context`는 실제 전송, 시계, 대기, 난수, 캐시 폴더를 주입받는다), `main.rs`는 실제 값으로 `run`을 부르고 출력·종료만 한다. 캐시 폴더는 `main.rs`가 `TAXSIFT_INGEST_CACHE_DIR`이나 플랫폼 기본 위치에서 정한다(호스트가 아니므로 환경 변수로 바꿔도 인증키가 새지 않는다). 테스트용으로 base URL이나 전송을 바꾸는 환경 변수·옵션은 두지 않는다(인증키가 다른 호스트로 새는 통로가 된다). 명령 정의는 `cli.rs`(clap), clap에 없는 지원 상태·이슈 번호·최솟값·최댓값은 `spec.rs` 한 곳에 두고 `capabilities`와 실행 경로가 함께 읽는다.
 - `docs/`: 조사·명세 문서(#1~#4)
 - 의존성(새로 추가하거나 주 버전을 올리면 PR 본문에 이유를 쓴다, D-05):
-  - Core: `serde`(derive), `serde_json`(설정 파일·원천 JSON), `thiserror`(오류 타입), `ureq` 3(HTTP), `rustls`(기능 없이, ureq가 감싼 TLS 오류를 구분하는 데만 씀), `html5ever`(국세 상세 본문 HTML을 텍스트로 바꿈, 출력 계약 5절. 트리를 만들지 않고 토크나이저만 써서 깊은 중첩에서도 입력 길이에 비례해 끝난다). 테스트: `tempfile`, `jsonschema`(모델을 출력 계약 `$defs`로 검증).
-  - CLI: `clap`(derive. 명령 정의와 인자 해석, `capabilities`가 같은 정의를 읽는다), `serde_json`(출력 JSON 조립. 테스트에서도 씀). 테스트: `assert_cmd`(실행 파일 실행), `jsonschema`(출력 계약 검증, draft 2020-12).
+  - Core: `serde`(derive), `serde_json`(설정 파일·원천 JSON), `thiserror`(오류 타입), `ureq` 3(HTTP), `rustls`(기능 없이, ureq가 감싼 TLS 오류를 구분하는 데만 씀), `html5ever`(국세 상세 본문 HTML을 텍스트로 바꿈, 출력 계약 5절. 트리를 만들지 않고 토크나이저만 써서 깊은 중첩에서도 입력 길이에 비례해 끝난다), `rusqlite`(기능 `bundled`. 캐시와 프로세스 사이의 요청 간격 예약을 한 파일에 둔다, #10. 라이선스는 MIT이고 번들 SQLite는 퍼블릭 도메인이다. 시스템 SQLite에 기대지 않고 어느 환경에서나 같은 버전으로 동작하게 `bundled`로 컴파일한다). 테스트: `tempfile`, `jsonschema`(모델을 출력 계약 `$defs`로 검증).
+  - CLI: `clap`(derive. 명령 정의와 인자 해석, `capabilities`가 같은 정의를 읽는다), `serde_json`(출력 JSON 조립. 테스트에서도 씀). 테스트: `assert_cmd`(실행 파일 실행), `jsonschema`(출력 계약 검증, draft 2020-12), `tempfile`(테스트마다 새 캐시 폴더).
   - `ureq`는 동기식이고 TLS는 rustls(기본 기능)를 써서 OpenSSL 같은 시스템 라이브러리가 필요 없다. 요청을 순서대로 간격을 두고 보내므로 비동기 런타임(tokio)을 쓰지 않는다.
 
 ## 프로젝트 규칙
@@ -54,7 +54,7 @@
 - 국가법령정보 인증키(`LAW_OC`):
   - 읽는 순서: 환경 변수 `TAXSIFT_INGEST_LAW_OC` → 환경 변수 `LAW_OC` → 사용자 설정 파일 `~/.config/taxsift-ingest/config.json`의 `law.oc`. 앞에서 값을 찾으면 뒤는 읽지 않는다.
   - 설정 파일은 사용자 홈에만 두고 저장소에 넣지 않는다. Windows에서는 `%APPDATA%\taxsift-ingest\config.json`이다.
-  - 키 값을 저장소, 로그, fixture, 오류 메시지, PR 본문에 남기지 않는다. 요청 URL을 기록할 때는 `OC` 값을 가린다.
+  - 키 값을 저장소, 로그, fixture, 오류 메시지, PR 본문에 남기지 않는다. 요청 URL을 기록할 때는 `OC` 값을 가린다. 캐시에도 저장하지 않는다(키에서 `OC` 제외, 저장 본문의 `OC=<값>`은 `OC=***`로 바꾸고, 값이 다른 곳에 남은 본문은 저장하지 않는다).
 - 두 원천 모두 공개 조회 기능만 사용한다. 인증이나 접근 제한을 우회하지 않고 대량 수집을 하지 않는다.
 - 라이선스는 아직 정하지 않았다. LICENSE 파일을 임의로 추가하지 않는다.
 
@@ -82,7 +82,7 @@
 
 - 크기별 실행 명령과 실행 시점: 지금 있는 테스트는 모두 medium이다. 파일(설정 파일, 원천 표본, 출력 계약 스키마)을 읽거나, localhost 모의 HTTP 서버(`core/tests/http.rs`)나 실행 파일 자식 프로세스(`cli/tests/cli_basics.rs`)를 쓴다. 모두 한 머신 안에서 돌고 외부 네트워크를 쓰지 않으며 몇 초 안에 끝나므로 `cargo test --workspace`로 PR마다 실행한다. 실제 원천에 요청하는 large 테스트를 만들면 기본 실행에서 빼고(`#[ignore]`) 실행 명령과 시점을 여기에 적는다.
 - 테스트 위치와 이름 규칙: 패키지마다 `tests/`(공개 인터페이스 기준 통합 테스트)에 둔다. 가상 workspace 루트에는 테스트를 두지 않는다. 파일은 대상 모듈·기능 이름(`config.rs`, `http.rs`, `cli_basics.rs`), 함수는 조건과 기대 결과를 쓴 snake_case(`empty_env_var_is_treated_as_unset`)다.
-- core 테스트 도구: `core/tests/support/mod.rs`(각 테스트 파일에서 `mod support;`). 가짜 전송 `FakeTransport`, localhost 모의 서버 `MockServer`(요청을 받은 시각·응답을 쓰기 시작한 시각 기록), 원천 표본 읽기 `sample()`, 모델을 출력 계약 `$defs`로 검증하는 `assert_matches_schema_def()`가 있다. localhost 테스트는 `UreqTransport::without_proxy`를 써서 개발자 PC의 프록시 설정에 영향받지 않게 한다.
+- core 테스트 도구: `core/tests/support/mod.rs`(각 테스트 파일에서 `mod support;`). 가짜 전송 `FakeTransport`, localhost 모의 서버 `MockServer`(요청을 받은 시각·응답을 쓰기 시작한 시각 기록), 원천 표본 읽기 `sample()`, 모델을 출력 계약 `$defs`로 검증하는 `assert_matches_schema_def()`가 있다. 시간이 걸리는 동작(재시도 대기, 요청 간격, 캐시 만료)은 가짜 시계 `FakeClock`, 실제로 자지 않고 시계만 보내는 `RecordingSleeper`, 상한 비율을 정하는 `FixedJitter`로 시험한다. 시험에서 실제로 자거나 네트워크에 가지 않는다. localhost 테스트는 `UreqTransport::without_proxy`를 써서 개발자 PC의 프록시 설정에 영향받지 않게 한다. CLI 테스트(`cli/tests/support/mod.rs`)는 `Setup`(캐시 폴더·시계·대기 배율)을 여러 실행이 이어 쓰게 해서 캐시 적중과 프로세스 사이의 간격을 시험한다.
 - 환경 변수를 바꿔야 하는 테스트는 테스트 하나만 든 별도 파일(`core/tests/http_proxy.rs`, `core/tests/http_https_only.rs`)에 둔다. 환경 변수는 프로세스 전체에 걸리므로 다른 테스트와 같은 실행 파일에 두지 않는다.
 - 인증키는 `Request`의 `query`·`form`에 `OC`로 넣는다. `Request`와 `Response`의 `Debug`는 `OC` 값과 응답 본문을 출력하지 않는다. URL 문자열에 직접 `OC=`를 붙이지 않는다.
 - 원천 응답 fixture: `docs/architecture/source-samples/`, `law-samples/`의 표본(OC·입력자 식별값을 이미 가림)을 `sample()`로 그대로 쓴다. 표본에 없는 응답이 필요하면 사용하는 패키지의 `tests/fixtures/`에 두고, `OC` 값과 입력자 식별값을 가린다.

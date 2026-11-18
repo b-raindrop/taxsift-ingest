@@ -50,12 +50,13 @@ impl Status {
 }
 
 /// 지금 실행할 수 있는 명령.
-pub const SUPPORTED_COMMANDS: [&str; 6] = [
+pub const SUPPORTED_COMMANDS: [&str; 7] = [
     "ruling search",
     "ruling get",
     "law search",
     "law get",
     "law article",
+    "cache clear",
     "capabilities",
 ];
 
@@ -129,7 +130,7 @@ pub fn constraints(command: &str) -> &'static [&'static str] {
             "requires LAW_OC",
             "--article accepts 18, 18의2, 제18조, 제18조의2",
         ],
-        "capabilities" => &["json output only"],
+        "cache clear" | "capabilities" => &["json output only", "--no-cache is not accepted"],
         _ => &[],
     }
 }
@@ -138,3 +139,10 @@ pub fn constraints(command: &str) -> &'static [&'static str] {
 pub const LAW_OC_ENV: [&str; 2] = ["TAXSIFT_INGEST_LAW_OC", "LAW_OC"];
 pub const LAW_OC_FILE: &str = "~/.config/taxsift-ingest/config.json";
 pub const LAW_OC_FILE_KEY: &str = "law.oc";
+
+/// 캐시 폴더를 직접 정하는 환경 변수와 플랫폼별 기본 위치(사용자 경로를 풀어 쓰지 않고 규칙 그대로 적는다).
+pub const CACHE_DIR_ENV: [&str; 1] = [taxsift_ingest_core::config::CACHE_DIR_ENV];
+pub const CACHE_DIR_DEFAULT_MACOS: &str = "~/Library/Caches/taxsift-ingest";
+pub const CACHE_DIR_DEFAULT_LINUX: &str =
+    "$XDG_CACHE_HOME/taxsift-ingest 또는 ~/.cache/taxsift-ingest";
+pub const CACHE_DIR_DEFAULT_WINDOWS: &str = "%LOCALAPPDATA%\\taxsift-ingest";

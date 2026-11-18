@@ -5,13 +5,14 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use taxsift_ingest_cli::{Context, Outcome, run};
 use taxsift_ingest_core::Error;
 use taxsift_ingest_core::config::{LawOc, resolve_law_oc};
 use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
+use taxsift_ingest_core::runtime::{Clock, Jitter, Sleeper};
 
 fn docs_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/architecture")
@@ -58,6 +59,7 @@ pub fn json_response(body: &str) -> Result<Response, TransportError> {
         status: 200,
         content_type: Some("application/json".to_string()),
         body: body.as_bytes().to_vec(),
+        retry_after: None,
     })
 }
 
@@ -84,21 +86,98 @@ pub struct Run {
     pub law_requests: Rc<RefCell<Vec<Request>>>,
     /// `law_oc`를 부른 횟수.
     pub oc_calls: Rc<Cell<u32>>,
+    /// 이 실행이 기다리려 한 시간들(실제로 자지 않는다).
+    pub sleeps: Rc<RefCell<Vec<Duration>>>,
+    /// 이 실행이 쓴 캐시 폴더. 직접 만든 임시 폴더면 이 실행이 소유한다.
+    pub cache_dir: PathBuf,
+    _owned_dir: Option<tempfile::TempDir>,
+}
+
+impl Run {
+    pub fn sleeps_ms(&self) -> Vec<u128> {
+        self.sleeps
+            .borrow()
+            .iter()
+            .map(Duration::as_millis)
+            .collect()
+    }
 }
 
 type Responses = Vec<Result<Response, TransportError>>;
 
-/// 두 원천의 응답과 인증키 결과를 모두 정해서 실행한다. `now`는 UNIX 시각(초).
-pub fn run_full(
+/// 손으로 움직이는 시계. 실행이 끝나도 값이 남아 다음 실행이 이어 쓴다.
+pub struct TestClock(pub Rc<Cell<i64>>);
+
+impl Clock for TestClock {
+    fn now_ms(&self) -> i64 {
+        self.0.get()
+    }
+}
+
+/// 기다리지 않고 기록하며 시계만 `factor`배로 보낸다(요청 한도 시험이 시간을 빨리 쓰게 한다).
+struct TestSleeper {
+    clock: Rc<Cell<i64>>,
+    slept: Rc<RefCell<Vec<Duration>>>,
+    factor: i64,
+}
+
+impl Sleeper for TestSleeper {
+    fn sleep(&self, duration: Duration) {
+        self.slept.borrow_mut().push(duration);
+        let ms = i64::try_from(duration.as_millis()).unwrap();
+        self.clock.set(self.clock.get() + ms * self.factor);
+    }
+}
+
+/// 상한 그대로 돌려줘서 백오프 대기를 눈에 보이게 한다.
+struct FullJitter;
+
+impl Jitter for FullJitter {
+    fn up_to(&self, max: u64) -> u64 {
+        max
+    }
+}
+
+/// 실행 환경. 여러 실행이 같은 캐시 폴더와 시계를 이어 쓸 수 있다.
+pub struct Setup {
+    pub cache_dir: Option<PathBuf>,
+    pub clock: Rc<Cell<i64>>,
+    pub sleep_factor: i64,
+}
+
+impl Setup {
+    pub fn new(cache_dir: Option<PathBuf>, unix_seconds: u64) -> Self {
+        Self {
+            cache_dir,
+            clock: Rc::new(Cell::new(i64::try_from(unix_seconds).unwrap() * 1000)),
+            sleep_factor: 1,
+        }
+    }
+
+    pub fn set_unix(&self, unix_seconds: u64) {
+        self.clock.set(i64::try_from(unix_seconds).unwrap() * 1000);
+    }
+
+    pub fn cache_file(&self) -> PathBuf {
+        self.cache_dir
+            .clone()
+            .expect("캐시 폴더가 있어야 한다")
+            .join("cache.sqlite3")
+    }
+}
+
+/// 두 원천의 응답과 인증키 결과, 실행 환경을 모두 정해서 실행한다.
+pub fn run_setup(
     args: &[&str],
     nts: Responses,
     law: Responses,
     oc: fn() -> Result<LawOc, Error>,
-    unix_seconds: u64,
+    setup: &Setup,
 ) -> Run {
     let requests = Rc::new(RefCell::new(Vec::new()));
     let law_requests = Rc::new(RefCell::new(Vec::new()));
     let oc_calls = Rc::new(Cell::new(0));
+    let sleeps = Rc::new(RefCell::new(Vec::new()));
     let calls = Rc::clone(&oc_calls);
     let ctx = Context {
         nts: Box::new(Fake {
@@ -113,7 +192,14 @@ pub fn run_full(
             calls.set(calls.get() + 1);
             oc()
         }),
-        now: Box::new(move || SystemTime::UNIX_EPOCH + Duration::from_secs(unix_seconds)),
+        clock: Rc::new(TestClock(Rc::clone(&setup.clock))),
+        sleeper: Rc::new(TestSleeper {
+            clock: Rc::clone(&setup.clock),
+            slept: Rc::clone(&sleeps),
+            factor: setup.sleep_factor,
+        }),
+        jitter: Rc::new(FullJitter),
+        cache_dir: setup.cache_dir.clone(),
     };
     let mut full = vec!["taxsift-ingest".to_string()];
     full.extend(args.iter().map(|a| a.to_string()));
@@ -130,7 +216,25 @@ pub fn run_full(
         requests,
         law_requests,
         oc_calls,
+        sleeps,
+        cache_dir: setup.cache_dir.clone().unwrap_or_default(),
+        _owned_dir: None,
     }
+}
+
+/// 실행마다 새 임시 캐시 폴더를 쓰는 실행. `now`는 UNIX 시각(초).
+pub fn run_full(
+    args: &[&str],
+    nts: Responses,
+    law: Responses,
+    oc: fn() -> Result<LawOc, Error>,
+    unix_seconds: u64,
+) -> Run {
+    let dir = tempfile::tempdir().unwrap();
+    let setup = Setup::new(Some(dir.path().to_path_buf()), unix_seconds);
+    let mut run = run_setup(args, nts, law, oc, &setup);
+    run._owned_dir = Some(dir);
+    run
 }
 
 pub fn run_at(args: &[&str], responses: Responses, unix_seconds: u64) -> Run {
