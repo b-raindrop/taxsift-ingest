@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use taxsift_ingest_core::http::TransportError;
 use taxsift_ingest_core::model::Source;
-use taxsift_ingest_core::nts::{Document, Group, NtsType};
+use taxsift_ingest_core::nts::{Candidate, CheckedCollection, Document, Group, NtsType};
 use taxsift_ingest_core::{Error, FormatReason, NotFoundTarget};
 
 use crate::spec::{self, exit_info};
@@ -365,6 +365,43 @@ pub fn from_core(error: &Error, command: &str) -> CliError {
                 },
             }),
         ),
+        Error::Ambiguous {
+            number,
+            complete,
+            candidates,
+        } => with_candidates(
+            error,
+            "ambiguous",
+            "첫 건을 고르지 않았다. 후보의 id로 다시 조회한다.",
+            json!({"number": number, "complete": complete, "candidates": candidates}),
+            candidates,
+        ),
+        Error::TypeMismatch {
+            expected_group,
+            actual_group,
+            candidates,
+        } => with_candidates(
+            error,
+            "type_mismatch",
+            &format!("{} 명령으로 조회한다.", group_name(*actual_group)),
+            json!({
+                "expected_group": group_name(*expected_group),
+                "actual_group": group_name(*actual_group),
+                "candidates": candidates,
+            }),
+            candidates,
+        ),
+        Error::LookupIncomplete {
+            number,
+            checked,
+            candidates,
+        } => with_candidates(
+            error,
+            "lookup_incomplete",
+            "후보가 맞으면 id로 조회한다. 아니면 search로 직접 찾는다.",
+            json!({"number": number, "checked": checked, "candidates": candidates}),
+            candidates,
+        ),
     }
 }
 
@@ -379,6 +416,26 @@ fn simple(error: &Error, code: &'static str, hint: &str, details: Value) -> CliE
     }
 }
 
+/// 후보가 있는 오류. 후보마다 `get --id` 명령을 붙인다.
+fn with_candidates(
+    error: &Error,
+    code: &'static str,
+    hint: &str,
+    details: Value,
+    candidates: &[Candidate],
+) -> CliError {
+    CliError {
+        code,
+        message: format!("{error}."),
+        hint: hint.to_string(),
+        suggested_commands: candidates
+            .iter()
+            .map(|c| format!("taxsift-ingest {} get --id {}", group_name(c.group), c.id))
+            .collect(),
+        details,
+    }
+}
+
 fn not_found(error: &Error, target: &NotFoundTarget) -> CliError {
     let details = match target {
         NotFoundTarget::Document { id } => json!({"target": "document", "id": id}),
@@ -388,6 +445,9 @@ fn not_found(error: &Error, target: &NotFoundTarget) -> CliError {
         }
         NotFoundTarget::Version { law_id, as_of } => {
             json!({"target": "version", "law_id": law_id, "as_of": as_of})
+        }
+        NotFoundTarget::DocumentNumber { number } => {
+            json!({"target": "document", "number": number})
         }
     };
     CliError {
@@ -508,6 +568,121 @@ mod tests {
                 "source_result": "사용자 정보 검증에 실패하였습니다.",
                 "source_message": "IP주소 확인"
             })
+        );
+    }
+
+    // ---------- 문서번호 조회(#7b) 오류 ----------
+
+    fn candidate(id: &str, group: Group, nts_type: NtsType) -> Candidate {
+        Candidate {
+            id: id.into(),
+            document_number: "서면-2025-법규재산-4289".into(),
+            group,
+            nts_type: Some(nts_type),
+            type_code: nts_type.code().into(),
+            title: "제목".into(),
+        }
+    }
+
+    #[test]
+    fn ambiguous_is_exit_five_with_candidates_and_get_by_id_commands() {
+        let error = from_core(
+            &Error::Ambiguous {
+                number: "서면-2025-법규재산-4289".into(),
+                complete: true,
+                candidates: vec![
+                    candidate("200000000000000001", Group::Ruling, NtsType::Inquiry),
+                    candidate("200000000000000002", Group::Ruling, NtsType::Inquiry),
+                ],
+            },
+            "ruling get",
+        );
+        let document = error.to_json();
+        assert_schema_valid(&document);
+        assert_eq!(error.exit_code(), 5);
+        assert_eq!(document["error"]["code"], "ambiguous");
+        assert_eq!(document["error"]["details"]["complete"], true);
+        assert_eq!(
+            document["error"]["suggested_commands"],
+            json!([
+                "taxsift-ingest ruling get --id 200000000000000001",
+                "taxsift-ingest ruling get --id 200000000000000002"
+            ])
+        );
+    }
+
+    #[test]
+    fn lookup_type_mismatch_suggests_the_other_group_command() {
+        let error = from_core(
+            &Error::TypeMismatch {
+                expected_group: Group::Ruling,
+                actual_group: Group::Precedent,
+                candidates: vec![candidate(
+                    "200000000000023931",
+                    Group::Precedent,
+                    NtsType::Tribunal,
+                )],
+            },
+            "ruling get",
+        );
+        let document = error.to_json();
+        assert_schema_valid(&document);
+        assert_eq!(error.exit_code(), 5);
+        assert_eq!(document["error"]["details"]["expected_group"], "ruling");
+        assert_eq!(document["error"]["details"]["actual_group"], "precedent");
+        assert_eq!(
+            document["error"]["suggested_commands"],
+            json!(["taxsift-ingest precedent get --id 200000000000023931"])
+        );
+    }
+
+    #[test]
+    fn lookup_incomplete_lists_checked_collections_and_candidate_commands() {
+        let error = from_core(
+            &Error::LookupIncomplete {
+                number: "서면-2025-법규재산-4289".into(),
+                checked: vec![CheckedCollection {
+                    collection: Group::Ruling,
+                    rows: 100,
+                    complete: false,
+                }],
+                candidates: vec![candidate(
+                    "200000000000024072",
+                    Group::Ruling,
+                    NtsType::Inquiry,
+                )],
+            },
+            "ruling get",
+        );
+        let document = error.to_json();
+        assert_schema_valid(&document);
+        assert_eq!(error.exit_code(), 5);
+        assert_eq!(
+            document["error"]["details"]["checked"],
+            json!([{"collection": "question,question_gr", "rows": 100, "complete": false}])
+        );
+        assert_eq!(
+            document["error"]["suggested_commands"],
+            json!(["taxsift-ingest ruling get --id 200000000000024072"])
+        );
+    }
+
+    #[test]
+    fn missing_document_number_is_not_found_with_the_number() {
+        let error = from_core(
+            &Error::NotFound {
+                target: NotFoundTarget::DocumentNumber {
+                    number: "서면-2099-법규재산-0001".into(),
+                },
+            },
+            "ruling get",
+        );
+        let document = error.to_json();
+        assert_schema_valid(&document);
+        assert_eq!(error.exit_code(), 4);
+        assert_eq!(
+            document["error"]["details"],
+            json!({"target": "document", "number": "서면-2099-법규재산-0001"})
         );
     }
 }
