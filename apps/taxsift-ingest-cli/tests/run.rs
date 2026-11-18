@@ -1062,3 +1062,22 @@ fn from_after_to_hint_is_about_order_not_format() {
     assert!(hint.contains("--to보다 늦을 수 없다"), "{hint}");
     assert!(!hint.contains("형식"), "{hint}");
 }
+
+#[test]
+fn clamped_page_with_another_out_of_range_limit_suggests_no_command() {
+    // --page만 1로 고쳐도 --limit 500 때문에 실패하므로 추천하지 않는다.
+    let run = run_offline(&[
+        "ruling",
+        "search",
+        "상속주택",
+        "--type",
+        "inquiry",
+        "--page",
+        "0",
+        "--limit",
+        "500",
+    ]);
+    let error = failure(&run);
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(error["suggested_commands"], serde_json::json!([]));
+}

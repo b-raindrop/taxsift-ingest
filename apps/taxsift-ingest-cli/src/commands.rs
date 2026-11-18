@@ -225,6 +225,7 @@ fn check_search_supported(args: &RulingSearchArgs, nts_type: NtsType) -> Result<
 }
 
 /// `--page`·`--limit`이 범위를 벗어났을 때, 그 값만 가까운 경계로 고친 검색 명령.
+/// 고친 요청이 나머지 인자 검증까지 통과할 때만 돌려준다.
 fn clamped_search(args: &RulingSearchArgs, error: &Error) -> Option<String> {
     let Error::InvalidArgument { argument, .. } = error else {
         return None;
@@ -240,7 +241,11 @@ fn clamped_search(args: &RulingSearchArgs, error: &Error) -> Option<String> {
         "--limit" => limit = clamp(limit)?,
         _ => return None,
     }
-    Some(search_command(args, nts_type(args.nts_type), page, limit))
+    let nts_type = nts_type(args.nts_type);
+    let mut request = search_request(args, nts_type);
+    (request.page, request.limit) = (page, limit);
+    request.validate().ok()?;
+    Some(search_command(args, nts_type, page, limit))
 }
 
 /// 입력한 검색을 다시 실행하는 명령. 예정 옵션은 넣지 않고, 기본값과 같은 `--page`·`--limit`은 생략한다.
