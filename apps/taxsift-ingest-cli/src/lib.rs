@@ -4,6 +4,8 @@
 use std::time::SystemTime;
 
 use clap::error::ErrorKind;
+use taxsift_ingest_core::Error;
+use taxsift_ingest_core::config::LawOc;
 use taxsift_ingest_core::http::Transport;
 
 mod capabilities;
@@ -20,6 +22,9 @@ pub const SCHEMA_VERSION: &str = "1.0";
 /// 명령 실행에 주입하는 외부 의존. 테스트는 가짜 전송과 고정 시계를 넣는다.
 pub struct Context {
     pub nts: Box<dyn Transport>,
+    pub law: Box<dyn Transport>,
+    /// 국가법령정보 인증키를 읽는다. `law` 명령만, 인자 검증을 마친 뒤에 부른다.
+    pub law_oc: Box<dyn Fn() -> Result<LawOc, Error>>,
     pub now: Box<dyn Fn() -> SystemTime>,
 }
 

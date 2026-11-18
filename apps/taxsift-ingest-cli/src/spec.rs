@@ -50,14 +50,20 @@ impl Status {
 }
 
 /// 지금 실행할 수 있는 명령.
-pub const SUPPORTED_COMMANDS: [&str; 3] = ["ruling search", "ruling get", "capabilities"];
+pub const SUPPORTED_COMMANDS: [&str; 6] = [
+    "ruling search",
+    "ruling get",
+    "law search",
+    "law get",
+    "law article",
+    "capabilities",
+];
 
 /// 명령 이름(`"ruling search"` 같은 형태)의 지원 상태.
 pub fn command_status(command: &str) -> Status {
     match command {
         c if SUPPORTED_COMMANDS.contains(&c) => Status::Supported,
         c if c.starts_with("precedent ") => Status::Planned(12),
-        c if c.starts_with("law ") => Status::Planned(19),
         _ => Status::Supported,
     }
 }

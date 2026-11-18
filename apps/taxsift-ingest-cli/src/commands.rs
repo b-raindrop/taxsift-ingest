@@ -2,12 +2,15 @@
 
 use serde_json::{Value, json};
 use taxsift_ingest_core::Error;
+use taxsift_ingest_core::config::LawOc;
 use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
+use taxsift_ingest_core::law::{self, LawClient};
+use taxsift_ingest_core::model::FullText;
 use taxsift_ingest_core::nts::{BASE_URL, Document, Group, NtsClient, NtsType, SearchRequest};
 
 use crate::cli::{
-    Cli, Command, DateField, Format, GetArgs, LawCommand, PrecedentCommand, RulingCommand,
-    RulingSearchArgs, RulingType,
+    Cli, Command, DateField, Format, GetArgs, LawArticleArgs, LawCommand, LawGetArgs,
+    LawSearchArgs, PrecedentCommand, RulingCommand, RulingSearchArgs, RulingType,
 };
 use crate::errors::{self, CliError};
 use crate::{Context, SCHEMA_VERSION, capabilities, spec, timefmt};
@@ -25,6 +28,11 @@ fn client<'a>(ctx: &'a Context) -> NtsClient<Borrowed<'a>> {
     NtsClient::new(Borrowed(&*ctx.nts), BASE_URL)
 }
 
+const NTS_SOURCE: &str = "taxlaw.nts.go.kr";
+const LAW_SOURCE: &str = "law.go.kr";
+/// 법령 출력에 항상 남기는 출처(출력 계약 7절).
+const LAW_ATTRIBUTION: &str = "법제처 국가법령정보센터";
+
 fn nts_type(t: RulingType) -> NtsType {
     match t {
         RulingType::Inquiry => NtsType::Inquiry,
@@ -34,11 +42,11 @@ fn nts_type(t: RulingType) -> NtsType {
 }
 
 /// 성공 문서의 공통 머리 필드를 채운다.
-fn envelope(kind: &str, request: Value, ctx: &Context) -> Value {
+fn envelope(kind: &str, source: &str, request: Value, ctx: &Context) -> Value {
     json!({
         "schema_version": SCHEMA_VERSION,
         "kind": kind,
-        "source": "taxlaw.nts.go.kr",
+        "source": source,
         "request": request,
         "retrieved_at": timefmt::utc_timestamp((ctx.now)()),
     })
@@ -56,11 +64,15 @@ pub fn execute(cli: &Cli, ctx: &Context) -> Result<Value, CliError> {
             PrecedentCommand::Search(_) => "precedent search",
             PrecedentCommand::Get(_) => "precedent get",
         })),
-        Command::Law { command } => Err(planned(match command {
-            LawCommand::Search(_) => "law search",
-            LawCommand::Get(_) => "law get",
-            LawCommand::Article(_) => "law article",
-        })),
+        Command::Law {
+            command: LawCommand::Search(args),
+        } => law_search(args, ctx),
+        Command::Law {
+            command: LawCommand::Get(args),
+        } => law_get(args, ctx),
+        Command::Law {
+            command: LawCommand::Article(args),
+        } => law_article(args, ctx),
         Command::Capabilities if cli.format == Format::Text => Err(errors::capabilities_text()),
         Command::Capabilities => Ok(capabilities::build()),
     }
@@ -90,6 +102,7 @@ fn ruling_get(args: &GetArgs, ctx: &Context) -> Result<Value, CliError> {
     let document = document.map_err(|e| errors::from_core(&e, "ruling get"))?;
     let mut output = envelope(
         "document",
+        NTS_SOURCE,
         json!({
             "group": "ruling",
             "by": by,
@@ -116,6 +129,7 @@ fn ruling_search(args: &RulingSearchArgs, ctx: &Context) -> Result<Value, CliErr
     })?;
     let mut document = envelope(
         "search_result",
+        NTS_SOURCE,
         json!({
             "group": "ruling",
             "type": nts_type.as_str(),
@@ -287,4 +301,193 @@ fn shell_quote(text: &str) -> String {
     } else {
         format!("'{}'", text.replace('\'', "'\\''"))
     }
+}
+
+// ---------- law ----------
+
+/// 인자 검증을 마친 뒤에만 부른다. 키가 없으면 요청 전에 `config_missing`이다.
+fn law_client<'a>(ctx: &'a Context) -> Result<LawClient<Borrowed<'a>>, CliError> {
+    let oc: LawOc = (ctx.law_oc)().map_err(|e| errors::from_core(&e, "law"))?;
+    Ok(LawClient::new(Borrowed(&*ctx.law), law::BASE_URL, oc))
+}
+
+fn law_envelope(kind: &str, request: Value, ctx: &Context) -> Value {
+    let mut document = envelope(kind, LAW_SOURCE, request, ctx);
+    document["attribution"] = json!(LAW_ATTRIBUTION);
+    document
+}
+
+fn law_search(args: &LawSearchArgs, ctx: &Context) -> Result<Value, CliError> {
+    let fail = |e: &Error| {
+        let mut error = errors::from_core(e, "law search");
+        error.suggested_commands.extend(clamped_law_search(args, e));
+        error
+    };
+    law::validate_search(&args.query, args.page, args.limit).map_err(|e| fail(&e))?;
+    let query = args.query.trim();
+    let result = law_client(ctx)?
+        .search(query, args.page, args.limit)
+        .map_err(|e| fail(&e))?;
+    let mut document = law_envelope(
+        "law_search_result",
+        json!({"query": query, "page": args.page, "limit": args.limit}),
+        ctx,
+    );
+    document["pagination"] = json!(result.pagination);
+    document["items"] = json!(result.items);
+    Ok(document)
+}
+
+fn validate_law_get(law_id: &str, args: &LawGetArgs) -> Result<(), Error> {
+    law::validate_law_id(law_id)?;
+    if let Some(as_of) = &args.as_of {
+        law::validate_as_of(as_of)?;
+    }
+    law::validate_max_chars(args.max_chars)
+}
+
+fn law_get(args: &LawGetArgs, ctx: &Context) -> Result<Value, CliError> {
+    let fail = |e: &Error| {
+        let mut error = errors::from_core(e, "law get");
+        error.suggested_commands.extend(
+            padded_law_id(e, &args.law_id)
+                .filter(|id| validate_law_get(id, args).is_ok())
+                .map(|id| law_get_command(&id, args)),
+        );
+        error
+    };
+    validate_law_get(&args.law_id, args).map_err(|e| fail(&e))?;
+    let document = law_client(ctx)?
+        .get(&args.law_id, args.as_of.as_deref())
+        .map_err(|e| fail(&e))?;
+    let full_text =
+        FullText::slice(Some(&document.text), args.offset, args.max_chars).map_err(|e| fail(&e))?;
+    let mut output = law_envelope(
+        "law_document",
+        json!({
+            "law_id": args.law_id,
+            "as_of": args.as_of,
+            "max_chars": args.max_chars,
+            "offset": args.offset,
+        }),
+        ctx,
+    );
+    output["law"] = json!(document.law);
+    output["full_text"] = json!(full_text);
+    Ok(output)
+}
+
+fn validate_law_article(law_id: &str, args: &LawArticleArgs) -> Result<(), Error> {
+    law::validate_law_id(law_id)?;
+    if let Some(as_of) = &args.as_of {
+        law::validate_as_of(as_of)?;
+    }
+    law::parse_article(&args.article).map(drop)
+}
+
+fn law_article(args: &LawArticleArgs, ctx: &Context) -> Result<Value, CliError> {
+    let fail = |e: &Error| {
+        let mut error = errors::from_core(e, "law article");
+        error.suggested_commands.extend(
+            padded_law_id(e, &args.law_id)
+                .filter(|id| validate_law_article(id, args).is_ok())
+                .map(|id| law_article_command(&id, args)),
+        );
+        error
+    };
+    validate_law_article(&args.law_id, args).map_err(|e| fail(&e))?;
+    let result = law_client(ctx)?
+        .article(&args.law_id, &args.article, args.as_of.as_deref())
+        .map_err(|e| fail(&e))?;
+    let mut output = law_envelope(
+        "law_article",
+        json!({
+            "law_id": args.law_id,
+            "article": args.article,
+            "as_of": args.as_of,
+        }),
+        ctx,
+    );
+    output["law"] = json!(result.law);
+    output["article"] = json!(result.article);
+    Ok(output)
+}
+
+/// 0을 뺀 숫자 법령ID라면 앞을 0으로 채운 6자리 값.
+fn padded_law_id(error: &Error, law_id: &str) -> Option<String> {
+    let Error::InvalidArgument {
+        argument: "--law-id",
+        ..
+    } = error
+    else {
+        return None;
+    };
+    let digits = !law_id.is_empty() && law_id.bytes().all(|b| b.is_ascii_digit());
+    (digits && law_id.len() < 6).then(|| format!("{law_id:0>6}"))
+}
+
+fn law_get_command(law_id: &str, args: &LawGetArgs) -> String {
+    let mut command = format!("taxsift-ingest law get --law-id {law_id}");
+    if let Some(as_of) = &args.as_of {
+        command.push_str(&format!(" --as-of {}", shell_quote(as_of)));
+    }
+    if args.max_chars != 20000 {
+        command.push_str(&format!(" --max-chars {}", args.max_chars));
+    }
+    if args.offset != 0 {
+        command.push_str(&format!(" --offset {}", args.offset));
+    }
+    command
+}
+
+fn law_article_command(law_id: &str, args: &LawArticleArgs) -> String {
+    let mut command = format!(
+        "taxsift-ingest law article --law-id {law_id} --article {}",
+        shell_quote(&args.article)
+    );
+    if let Some(as_of) = &args.as_of {
+        command.push_str(&format!(" --as-of {}", shell_quote(as_of)));
+    }
+    command
+}
+
+/// `--page`·`--limit`이 범위를 벗어났을 때, 그 값만 가까운 경계로 고친 검색 명령.
+/// 고친 요청이 검증을 통과할 때만 돌려준다.
+fn clamped_law_search(args: &LawSearchArgs, error: &Error) -> Option<String> {
+    let Error::InvalidArgument { argument, .. } = error else {
+        return None;
+    };
+    let (min, max) = spec::limits("law search", argument);
+    let clamp = |value: u32| {
+        let value = i64::from(value).max(min?);
+        u32::try_from(max.map_or(value, |max| value.min(max))).ok()
+    };
+    let (mut page, mut limit) = (args.page, args.limit);
+    match *argument {
+        "--page" => page = clamp(page)?,
+        "--limit" => limit = clamp(limit)?,
+        _ => return None,
+    }
+    law::validate_search(&args.query, page, limit).ok()?;
+    Some(law_search_command(args.query.trim(), page, limit))
+}
+
+/// 검색을 다시 실행하는 명령. 기본값과 같은 `--page`·`--limit`은 생략한다.
+/// `-`로 시작하는 검색어는 옵션으로 읽히므로 `--` 뒤 맨 끝에 둔다.
+fn law_search_command(query: &str, page: u32, limit: u32) -> String {
+    let dash = query.starts_with('-');
+    let mut command = String::from("taxsift-ingest law search");
+    if !dash {
+        command.push_str(&format!(" {}", shell_quote(query)));
+    }
+    if page != 1 {
+        command.push_str(&format!(" --page {page}"));
+    }
+    if limit != 10 {
+        command.push_str(&format!(" --limit {limit}"));
+    }
+    if dash {
+        command.push_str(&format!(" -- {}", shell_quote(query)));
+    }
+    command
 }

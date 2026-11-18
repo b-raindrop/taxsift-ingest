@@ -500,6 +500,10 @@ fn invalid_from_core(
             format!("{argument}은(는) 달력에 있는 날짜를 YYYY-MM-DD 형식으로 쓴다.")
         }
         (Some(_), _) | (_, Some(_)) => format!("{argument} {value}: {reason}."),
+        // 법령ID와 조문 번호는 core가 허용 형식과 고친 값을 이유에 담는다.
+        _ if matches!(argument, "--law-id" | "--article") => {
+            format!("{argument} {value}: {reason}.")
+        }
         _ if is_date => format!("{argument} {value}: {reason}."),
         _ => CAPABILITIES_HINT.to_string(),
     };

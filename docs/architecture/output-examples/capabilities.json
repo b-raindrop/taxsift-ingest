@@ -71,38 +71,38 @@
     },
     {
       "name": "law search",
-      "status": "planned",
-      "issue": 19,
+      "status": "supported",
+      "issue": null,
       "source": "law.go.kr",
       "arguments": [
-        { "name": "QUERY", "kind": "positional", "value_type": "string", "required": true, "default": null, "min": 1, "max": 200, "values": null, "status": "planned", "issue": 19 },
-        { "name": "--page", "kind": "option", "value_type": "integer", "required": false, "default": 1, "min": 1, "max": 1000, "values": null, "status": "planned", "issue": 19 },
-        { "name": "--limit", "kind": "option", "value_type": "integer", "required": false, "default": 10, "min": 1, "max": 100, "values": null, "status": "planned", "issue": 19 }
+        { "name": "QUERY", "kind": "positional", "value_type": "string", "required": true, "default": null, "min": 1, "max": 200, "values": null, "status": "supported", "issue": null },
+        { "name": "--page", "kind": "option", "value_type": "integer", "required": false, "default": 1, "min": 1, "max": 1000, "values": null, "status": "supported", "issue": null },
+        { "name": "--limit", "kind": "option", "value_type": "integer", "required": false, "default": 10, "min": 1, "max": 100, "values": null, "status": "supported", "issue": null }
       ],
       "constraints": ["requires LAW_OC"]
     },
     {
       "name": "law get",
-      "status": "planned",
-      "issue": 19,
+      "status": "supported",
+      "issue": null,
       "source": "law.go.kr",
       "arguments": [
-        { "name": "--law-id", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 19 },
-        { "name": "--as-of", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 19 },
-        { "name": "--max-chars", "kind": "option", "value_type": "integer", "required": false, "default": 20000, "min": 1, "max": 200000, "values": null, "status": "planned", "issue": 19 },
-        { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "planned", "issue": 19 }
+        { "name": "--law-id", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--as-of", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--max-chars", "kind": "option", "value_type": "integer", "required": false, "default": 20000, "min": 1, "max": 200000, "values": null, "status": "supported", "issue": null },
+        { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null }
       ],
       "constraints": ["requires LAW_OC", "--law-id is 6 digits with leading zeros"]
     },
     {
       "name": "law article",
-      "status": "planned",
-      "issue": 19,
+      "status": "supported",
+      "issue": null,
       "source": "law.go.kr",
       "arguments": [
-        { "name": "--law-id", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 19 },
-        { "name": "--article", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 19 },
-        { "name": "--as-of", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 19 }
+        { "name": "--law-id", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--article", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--as-of", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null }
       ],
       "constraints": ["requires LAW_OC", "--article accepts 18, 18의2, 제18조, 제18조의2"]
     },
