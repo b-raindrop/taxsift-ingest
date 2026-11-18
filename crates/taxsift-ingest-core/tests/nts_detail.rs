@@ -74,7 +74,10 @@ fn advance_ruling_sample_maps_every_field() {
     assert!(conclusion.starts_with("귀 사전답변 신청의 경우"));
     assert!(conclusion.ends_with("판단할 사항입니다."));
     let tax = doc.tax_category.as_ref().unwrap();
-    assert_eq!((tax.code.as_str(), tax.name.as_deref()), ("308", None));
+    assert_eq!(
+        (tax.code.as_str(), tax.name.as_deref()),
+        ("308", Some("상속증여세"))
+    );
     assert_eq!(doc.decision_type_code.as_deref(), Some("ZZ"));
     let org = doc.producing_org.as_ref().unwrap();
     assert_eq!(
@@ -572,4 +575,20 @@ fn html_body_at_the_size_limit_is_converted() {
     let html = "a".repeat(1 << 20);
     let full_text = get(&body_with_html(&html), 10, 0).unwrap().full_text;
     assert_eq!(full_text.total_chars, Some(1 << 20));
+}
+
+#[test]
+fn tax_category_name_comes_from_the_code_table_and_is_null_for_unknown_codes() {
+    for (code, name) in [
+        ("301", Some("국세기본")),
+        ("307", Some("양도소득세")),
+        ("999", Some("기타")),
+        ("304", None),
+        ("123", None),
+    ] {
+        let doc = get_ok(&modified(|d| d["dcmDVO"]["ntstTlawClCd"] = json!(code)));
+        let tax = doc.tax_category.unwrap();
+        assert_eq!(tax.code, code);
+        assert_eq!(tax.name.as_deref(), name, "{code}");
+    }
 }

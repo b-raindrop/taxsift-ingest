@@ -114,17 +114,32 @@
     "nts_search_request": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["group", "type", "query", "page", "limit", "sort", "from", "to"],
+      "required": ["group", "type", "query", "page", "limit", "sort", "from", "to", "exclude", "tax", "date_field"],
       "properties": {
         "group": { "$ref": "#/$defs/group" },
         "type": { "$ref": "#/$defs/nts_type" },
         "query": { "type": "string", "minLength": 1, "maxLength": 200 },
         "page": { "type": "integer", "minimum": 1, "maximum": 1000 },
         "limit": { "type": "integer", "minimum": 1, "maximum": 50 },
-        "sort": { "const": "produced-desc" },
+        "sort": { "enum": ["produced-desc", "produced-asc", "registered-desc", "registered-asc"] },
         "from": { "oneOf": [{ "$ref": "#/$defs/iso_date" }, { "type": "null" }] },
-        "to": { "oneOf": [{ "$ref": "#/$defs/iso_date" }, { "type": "null" }] }
+        "to": { "oneOf": [{ "$ref": "#/$defs/iso_date" }, { "type": "null" }] },
+        "exclude": {
+          "type": "array",
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 50 }
+        },
+        "tax": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/tax_label" }
+        },
+        "date_field": { "enum": ["produced", "registered"] }
       }
+    },
+    "tax_label": {
+      "enum": ["국세기본", "국세징수", "법인세", "종합소득세", "부가가치세", "양도소득세", "상속증여세", "조세특례", "국제조세", "종합부동산세", "원천세", "소비세", "주세", "교육세", "기타"]
     },
     "nts_search_item": {
       "type": "object",

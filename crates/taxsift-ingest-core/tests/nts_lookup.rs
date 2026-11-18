@@ -676,3 +676,56 @@ fn page_with_more_rows_than_requested_is_source_format_error() {
         "{error:?}"
     );
 }
+
+#[test]
+fn duplicate_row_in_a_full_page_still_asks_for_the_next_page() {
+    // 쪽 안의 중복을 걸러도 원천이 50행을 보냈다면 다음 쪽이 있을 수 있다. 걸러낸 수로 판단하면 확인이 끝난 것으로 오판한다.
+    let mut first = filler(50);
+    first[7] = row(DETAIL_ID, NUMBER, "01");
+    first[8] = row(DETAIL_ID, NUMBER, "01");
+    let (client, fake) = client(vec![search_body(first), search_body(vec![]), detail_body()]);
+
+    let document = client
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .unwrap();
+
+    assert_eq!(document.id, DETAIL_ID);
+    assert_eq!(fake.requests.borrow().len(), 3, "검색 2회와 상세 1회");
+}
+
+#[test]
+fn duplicate_row_in_one_page_counts_as_one_match() {
+    let (client, _fake) = client(vec![
+        search_body(vec![
+            row(DETAIL_ID, NUMBER, "01"),
+            row(DETAIL_ID, NUMBER, "01"),
+        ]),
+        detail_body(),
+    ]);
+
+    let document = client
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .unwrap();
+
+    assert_eq!(document.id, DETAIL_ID);
+}
+
+#[test]
+fn checked_rows_count_what_the_source_sent_including_duplicates() {
+    // 두 쪽 모두 50행을 받았다. 중복을 뺀 49행씩으로 세면 확인한 범위가 줄어 보인다.
+    let page = || {
+        let mut rows = filler(50);
+        rows[1] = rows[0].clone();
+        search_body(rows)
+    };
+    let (client, _fake) = client(vec![page(), page()]);
+
+    let error = client
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .unwrap_err();
+
+    let Error::LookupIncomplete { checked, .. } = error else {
+        panic!("LookupIncomplete가 아니다: {error:?}");
+    };
+    assert_eq!(collections(&checked), [(Group::Ruling, 100, false)]);
+}

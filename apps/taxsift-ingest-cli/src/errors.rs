@@ -475,7 +475,14 @@ fn invalid_from_core(
     value: &str,
     reason: &str,
 ) -> CliError {
-    let (min, max) = spec::limits(command, argument);
+    // `--exclude`는 값 하나의 글자 수(1~50)와 값의 개수(최대 10)를 따로 검사한다.
+    // 글자 수 위반의 `value`는 그 제외어이고, 개수 위반의 `value`는 개수(숫자)다. 제외어는 숫자여도 20자를 넘지 않아 겹치지 않는다.
+    let count_violation = argument == "--exclude" && value.parse::<usize>().is_ok();
+    let (min, max) = if count_violation {
+        (Some(1), Some(10))
+    } else {
+        spec::limits(command, argument)
+    };
     let is_date = spec::is_date_arg(argument);
     let mut details = json!({"argument": argument, "value": value});
     if let Some(min) = min {
@@ -492,6 +499,8 @@ fn invalid_from_core(
         min.is_some_and(|m| v < m) || max.is_some_and(|m| v > m)
     });
     let hint = match (min, max) {
+        // core가 준 이유에 어긴 범위(글자 수 또는 개수)가 적혀 있다.
+        _ if argument == "--exclude" => format!("{argument} {value}: {reason}."),
         (Some(min), Some(max)) if out_of_range => {
             format!("{argument}은(는) {min} 이상 {max} 이하여야 한다.")
         }

@@ -6,11 +6,14 @@ use taxsift_ingest_core::config::LawOc;
 use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
 use taxsift_ingest_core::law::{self, LawClient};
 use taxsift_ingest_core::model::FullText;
-use taxsift_ingest_core::nts::{BASE_URL, Document, Group, NtsClient, NtsType, SearchRequest};
+use taxsift_ingest_core::nts::{
+    self, BASE_URL, DateField, Document, Group, NtsClient, NtsType, SearchRequest, Sort,
+    TaxCategory,
+};
 
 use crate::cli::{
-    Cli, Command, DateField, Format, GetArgs, LawArticleArgs, LawCommand, LawGetArgs,
-    LawSearchArgs, PrecedentCommand, RulingCommand, RulingSearchArgs, RulingType,
+    Cli, Command, Format, GetArgs, LawArticleArgs, LawCommand, LawGetArgs, LawSearchArgs,
+    PrecedentCommand, RulingCommand, RulingSearchArgs, RulingType,
 };
 use crate::errors::{self, CliError};
 use crate::{Context, SCHEMA_VERSION, capabilities, spec, timefmt};
@@ -120,25 +123,33 @@ fn ruling_get(args: &GetArgs, ctx: &Context) -> Result<Value, CliError> {
 
 fn ruling_search(args: &RulingSearchArgs, ctx: &Context) -> Result<Value, CliError> {
     let nts_type = nts_type(args.nts_type);
+    check_date_field(args)?;
     check_search_supported(args, nts_type)?;
-    let request = search_request(args, nts_type);
-    let result = client(ctx).search(&request).map_err(|e| {
-        let mut error = errors::from_core(&e, "ruling search");
-        error.suggested_commands.extend(clamped_search(args, &e));
+    let fail = |e: &Error| {
+        let mut error = errors::from_core(e, "ruling search");
+        error.suggested_commands.extend(clamped_search(args, e));
         error
-    })?;
+    };
+    // 출력의 `request`는 검증·정리를 마친 값이다(검색어 공백, 제외어·세목 중복).
+    let request = search_request(args, nts_type)
+        .normalized()
+        .map_err(|e| fail(&e))?;
+    let result = client(ctx).search(&request).map_err(|e| fail(&e))?;
     let mut document = envelope(
         "search_result",
         NTS_SOURCE,
         json!({
             "group": "ruling",
             "type": nts_type.as_str(),
-            "query": args.query.trim(),
-            "page": args.page,
-            "limit": args.limit,
-            "sort": "produced-desc",
-            "from": args.from,
-            "to": args.to,
+            "query": request.query,
+            "page": request.page,
+            "limit": request.limit,
+            "sort": request.sort.as_str(),
+            "from": request.from,
+            "to": request.to,
+            "exclude": request.exclude,
+            "tax": request.tax.iter().map(|t| t.name()).collect::<Vec<_>>(),
+            "date_field": request.date_field.as_str(),
         }),
         ctx,
     );
@@ -156,6 +167,19 @@ fn search_request(args: &RulingSearchArgs, nts_type: NtsType) -> SearchRequest {
         limit: args.limit,
         from: args.from.clone(),
         to: args.to.clone(),
+        exclude: args.filters.exclude.clone(),
+        // clap이 세목 이름만 통과시키므로 모두 코드표에서 찾는다.
+        tax: args
+            .filters
+            .tax
+            .iter()
+            .filter_map(|label| TaxCategory::from_name(label))
+            .collect(),
+        date_field: args
+            .filters
+            .date_field
+            .map_or(nts::DateField::Produced, Into::into),
+        sort: args.sort.into(),
     }
 }
 
@@ -196,15 +220,8 @@ fn check_ruling_document(document: &Document) -> Result<(), CliError> {
     }
 }
 
-/// 예정 상태인 유형과 옵션을 요청 전에 거절한다.
+/// 예정 상태인 유형을 요청 전에 거절한다.
 fn check_search_supported(args: &RulingSearchArgs, nts_type: NtsType) -> Result<(), CliError> {
-    // inquiry로 바꾼 명령은 나머지 인자도 통과할 때만 추천한다. 그대로 실패할 명령은 주지 않는다.
-    let inquiry = || {
-        search_request(args, NtsType::Inquiry)
-            .validate()
-            .is_ok()
-            .then(|| search_command(args, NtsType::Inquiry, args.page, args.limit))
-    };
     if let Some(issue) = spec::type_status(nts_type).issue() {
         let mut error = errors::unsupported_argument(
             "ruling search",
@@ -214,29 +231,32 @@ fn check_search_supported(args: &RulingSearchArgs, nts_type: NtsType) -> Result<
             &[NtsType::Inquiry.as_str()],
             format!("--type {}은(는) 아직 지원하지 않는다.", nts_type.as_str()),
         );
-        error.suggested_commands.extend(inquiry());
+        // inquiry로 바꾼 명령은 나머지 인자도 통과할 때만 추천한다.
+        error
+            .suggested_commands
+            .extend(validated_command(&search_request(args, NtsType::Inquiry)));
         return Err(error);
     }
-    let planned = [
-        ("--exclude", args.exclude.as_deref()),
-        ("--tax", args.tax.as_deref()),
-        ("--date-field", args.date_field.map(DateField::as_str)),
-    ];
-    for (option, value) in planned {
-        if let Some(value) = value {
-            let mut error = errors::unsupported_argument(
-                "ruling search",
-                option,
-                value,
-                spec::arg_status("ruling search", option).issue(),
-                &[],
-                format!("{option}은(는) 아직 지원하지 않는다."),
-            );
-            error.suggested_commands.extend(inquiry());
-            return Err(error);
-        }
-    }
     Ok(())
+}
+
+/// `--date-field`를 직접 줬는데 날짜 범위가 없으면 거절한다. 기준만 있고 범위가 없는 요청은 아무 일도 하지 않으므로
+/// 무시하지 않고 알린다. 기본값(`produced`)은 이 검사 뒤에 채우므로 직접 줬는지 구별할 수 있다.
+fn check_date_field(args: &RulingSearchArgs) -> Result<(), CliError> {
+    match args.filters.date_field {
+        Some(field) if args.from.is_none() && args.to.is_none() => {
+            let value = nts::DateField::from(field).as_str();
+            Err(errors::from_core(
+                &Error::InvalidArgument {
+                    argument: "--date-field",
+                    value: value.to_string(),
+                    reason: "--from이나 --to와 함께 써야 한다".to_string(),
+                },
+                "ruling search",
+            ))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// `--page`·`--limit`이 범위를 벗어났을 때, 그 값만 가까운 경계로 고친 검색 명령.
@@ -256,38 +276,55 @@ fn clamped_search(args: &RulingSearchArgs, error: &Error) -> Option<String> {
         "--limit" => limit = clamp(limit)?,
         _ => return None,
     }
-    let nts_type = nts_type(args.nts_type);
-    let mut request = search_request(args, nts_type);
+    let mut request = search_request(args, nts_type(args.nts_type));
     (request.page, request.limit) = (page, limit);
-    request.validate().ok()?;
-    Some(search_command(args, nts_type, page, limit))
+    validated_command(&request)
 }
 
-/// 입력한 검색을 다시 실행하는 명령. 예정 옵션은 넣지 않고, 기본값과 같은 `--page`·`--limit`은 생략한다.
+/// 검증한 요청을 다시 실행하는 명령. 기본값과 같은 옵션은 생략한다.
 /// 검색어는 계약 예시처럼 맨 앞에 둔다. `-`로 시작하면 옵션으로 읽히므로 `--` 뒤 맨 끝에 둔다.
-fn search_command(args: &RulingSearchArgs, nts_type: NtsType, page: u32, limit: u32) -> String {
-    let query = args.query.trim();
+/// 제외어도 `-`로 시작하면 옵션으로 읽히므로 `--exclude=<값>` 꼴로 쓴다.
+fn search_command(request: &SearchRequest) -> String {
+    let query = request.query.trim();
     let dash = query.starts_with('-');
     let mut command = String::from("taxsift-ingest ruling search");
     if !dash {
         command.push_str(&format!(" {}", shell_quote(query)));
     }
-    command.push_str(&format!(" --type {}", nts_type.as_str()));
-    if page != 1 {
-        command.push_str(&format!(" --page {page}"));
+    command.push_str(&format!(" --type {}", request.nts_type.as_str()));
+    if request.page != 1 {
+        command.push_str(&format!(" --page {}", request.page));
     }
-    if limit != 10 {
-        command.push_str(&format!(" --limit {limit}"));
+    if request.limit != 10 {
+        command.push_str(&format!(" --limit {}", request.limit));
     }
-    for (name, value) in [("--from", &args.from), ("--to", &args.to)] {
+    for (name, value) in [("--from", &request.from), ("--to", &request.to)] {
         if let Some(value) = value {
             command.push_str(&format!(" {name} {}", shell_quote(value)));
         }
+    }
+    for word in &request.exclude {
+        let separator = if word.starts_with('-') { '=' } else { ' ' };
+        command.push_str(&format!(" --exclude{separator}{}", shell_quote(word)));
+    }
+    for category in &request.tax {
+        command.push_str(&format!(" --tax {}", shell_quote(category.name())));
+    }
+    if request.date_field != DateField::Produced {
+        command.push_str(&format!(" --date-field {}", request.date_field.as_str()));
+    }
+    if request.sort != Sort::ProducedDesc {
+        command.push_str(&format!(" --sort {}", request.sort.as_str()));
     }
     if dash {
         command.push_str(&format!(" -- {}", shell_quote(query)));
     }
     command
+}
+
+/// 요청이 검증을 통과할 때만 그 요청을 다시 실행하는 명령을 돌려준다. 그대로 실패할 명령은 주지 않는다.
+fn validated_command(request: &SearchRequest) -> Option<String> {
+    request.normalized().ok().map(|r| search_command(&r))
 }
 
 /// 셸에서 그대로 읽히도록 필요할 때만 작은따옴표로 감싼다.

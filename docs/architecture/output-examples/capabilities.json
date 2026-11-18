@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "kind": "capabilities",
   "cli_version": "0.1.0",
   "global_arguments": [
@@ -18,14 +18,19 @@
         { "name": "--type", "kind": "option", "value_type": "enum", "required": true, "default": null, "min": null, "max": null, "values": ["inquiry", "advance-ruling", "standard-advice"], "status": "supported", "issue": null },
         { "name": "--page", "kind": "option", "value_type": "integer", "required": false, "default": 1, "min": 1, "max": 1000, "values": null, "status": "supported", "issue": null },
         { "name": "--limit", "kind": "option", "value_type": "integer", "required": false, "default": 10, "min": 1, "max": 50, "values": null, "status": "supported", "issue": null },
-        { "name": "--sort", "kind": "option", "value_type": "enum", "required": false, "default": "produced-desc", "min": null, "max": null, "values": ["produced-desc"], "status": "supported", "issue": null },
+        { "name": "--sort", "kind": "option", "value_type": "enum", "required": false, "default": "produced-desc", "min": null, "max": null, "values": ["produced-desc", "produced-asc", "registered-desc", "registered-asc"], "status": "supported", "issue": null },
         { "name": "--from", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
         { "name": "--to", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
-        { "name": "--exclude", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 9 },
-        { "name": "--tax", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 9 },
-        { "name": "--date-field", "kind": "option", "value_type": "enum", "required": false, "default": null, "min": null, "max": null, "values": ["produced", "registered"], "status": "planned", "issue": 9 }
+        { "name": "--exclude", "kind": "option", "value_type": "string", "required": false, "default": null, "min": 1, "max": 50, "values": null, "status": "supported", "issue": null },
+        { "name": "--tax", "kind": "option", "value_type": "enum", "required": false, "default": null, "min": null, "max": null, "values": ["국세기본", "국세징수", "법인세", "종합소득세", "부가가치세", "양도소득세", "상속증여세", "조세특례", "국제조세", "종합부동산세", "원천세", "소비세", "주세", "교육세", "기타"], "status": "supported", "issue": null },
+        { "name": "--date-field", "kind": "option", "value_type": "enum", "required": false, "default": "produced", "min": null, "max": null, "values": ["produced", "registered"], "status": "supported", "issue": null }
       ],
-      "constraints": ["--from must not be later than --to"]
+      "constraints": [
+        "--from must not be later than --to",
+        "--exclude is repeatable: at most 10 values, each 1 to 50 characters after trimming, duplicates removed",
+        "--tax is repeatable: several values match any of them (union)",
+        "--date-field requires --from or --to"
+      ]
     },
     {
       "name": "ruling get",
@@ -50,11 +55,19 @@
         { "name": "--type", "kind": "option", "value_type": "enum", "required": true, "default": null, "min": null, "max": null, "values": ["review", "tribunal", "court"], "status": "planned", "issue": 12 },
         { "name": "--page", "kind": "option", "value_type": "integer", "required": false, "default": 1, "min": 1, "max": 1000, "values": null, "status": "planned", "issue": 12 },
         { "name": "--limit", "kind": "option", "value_type": "integer", "required": false, "default": 10, "min": 1, "max": 50, "values": null, "status": "planned", "issue": 12 },
-        { "name": "--sort", "kind": "option", "value_type": "enum", "required": false, "default": "produced-desc", "min": null, "max": null, "values": ["produced-desc"], "status": "planned", "issue": 12 },
+        { "name": "--sort", "kind": "option", "value_type": "enum", "required": false, "default": "produced-desc", "min": null, "max": null, "values": ["produced-desc", "produced-asc", "registered-desc", "registered-asc"], "status": "planned", "issue": 12 },
         { "name": "--from", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 12 },
-        { "name": "--to", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 12 }
+        { "name": "--to", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "planned", "issue": 12 },
+        { "name": "--exclude", "kind": "option", "value_type": "string", "required": false, "default": null, "min": 1, "max": 50, "values": null, "status": "planned", "issue": 12 },
+        { "name": "--tax", "kind": "option", "value_type": "enum", "required": false, "default": null, "min": null, "max": null, "values": ["국세기본", "국세징수", "법인세", "종합소득세", "부가가치세", "양도소득세", "상속증여세", "조세특례", "국제조세", "종합부동산세", "원천세", "소비세", "주세", "교육세", "기타"], "status": "planned", "issue": 12 },
+        { "name": "--date-field", "kind": "option", "value_type": "enum", "required": false, "default": "produced", "min": null, "max": null, "values": ["produced", "registered"], "status": "planned", "issue": 12 }
       ],
-      "constraints": ["--from must not be later than --to"]
+      "constraints": [
+        "--from must not be later than --to",
+        "--exclude is repeatable: at most 10 values, each 1 to 50 characters after trimming, duplicates removed",
+        "--tax is repeatable: several values match any of them (union)",
+        "--date-field requires --from or --to"
+      ]
     },
     {
       "name": "precedent get",

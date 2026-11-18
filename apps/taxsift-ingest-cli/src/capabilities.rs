@@ -92,7 +92,7 @@ fn command(name: &str, command: &clap::Command) -> Value {
     let arguments: Vec<Value> = command
         .get_arguments()
         .filter(|arg| !GLOBAL_ARG_IDS.contains(&arg.get_id().as_str()))
-        .map(|arg| argument(name, arg, spec::arg_status(name, &arg_name(arg))))
+        .map(|arg| argument(name, arg, status))
         .collect();
     json!({
         "name": name,
@@ -147,7 +147,8 @@ fn argument(command: &str, arg: &Arg, status: Status) -> Value {
         .map(|v| match v.parse::<i64>() {
             Ok(number) if integer => json!(number),
             _ => json!(v),
-        });
+        })
+        .or_else(|| spec::applied_default(&name).map(|v| json!(v)));
     let (min, max) = spec::limits(command, &name);
     argument_json(
         &name,

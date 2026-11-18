@@ -31,7 +31,7 @@
 
 | 필드 | 타입 | 필수 | 의미 |
 |---|---|---|---|
-| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.0"`이다(11절) |
+| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.1"`이다(11절) |
 | `kind` | 문자열 | 예 | `search_result`, `document`, `law_search_result`, `law_document`, `law_article`, `capabilities`, `error` 중 하나 |
 | `source` | 문자열 | `capabilities`·`error` 제외 필수 | `taxlaw.nts.go.kr` 또는 `law.go.kr` |
 | `request` | 객체 | `capabilities`·`error` 제외 필수 | 실제로 실행한 요청. 기본값을 채우고 입력을 정규화한 값이다. 에이전트는 이 값으로 다음 페이지나 이어 읽기 명령을 만든다 |
@@ -62,8 +62,12 @@
 |---|---|---|---|
 | `request.group` | `ruling`, `precedent` | 아님 | 명령 그룹 |
 | `request.type` | 자료 유형 값 | 아님 | `--type` |
-| `request.query`, `page`, `limit`, `sort` | | 아님 | 입력과 기본값 |
+| `request.query`, `page`, `limit` | | 아님 | 입력과 기본값. `query`는 앞뒤 공백을 지운 값 |
+| `request.sort` | `produced-desc`, `produced-asc`, `registered-desc`, `registered-asc` | 아님 | `--sort`. 기본 `produced-desc` |
 | `request.from`, `request.to` | `YYYY-MM-DD` | 지정하지 않음 | `--from`, `--to` |
+| `request.date_field` | `produced`, `registered` | 아님 | `--date-field`. `from`·`to`가 걸리는 날짜. 안 주면 `produced` |
+| `request.exclude` | 문자열 배열(최대 10개, 값마다 1~50자) | 아님. 없으면 `[]` | `--exclude`. 앞뒤 공백을 지우고 같은 값은 처음 것만 남긴 값, 준 순서 |
+| `request.tax` | 세목 이름 배열 | 아님. 없으면 `[]` | `--tax`. 15개 이름(국세기본, 국세징수, 법인세, 종합소득세, 부가가치세, 양도소득세, 상속증여세, 조세특례, 국제조세, 종합부동산세, 원천세, 소비세, 주세, 교육세, 기타), 같은 값은 처음 것만. 여럿이면 합집합(OR) |
 | `pagination` | 객체 | 아님 | 6절 |
 | `items[]` | 배열 | 아님. 결과가 없으면 `[]` | `body[].dcm` |
 
@@ -185,6 +189,7 @@
 - `has_more`는 `total`을 알면 `page × limit < total`이다. `total`이 `null`이면 `returned`가 `limit`보다 작을 때 `false`, 같을 때 `null`(알 수 없음)이다.
 - `next_page`는 `has_more`가 `false`가 아니고 `page + 1`이 1,000 이하일 때 `page + 1`이다. `has_more`가 `null`이면 그 페이지는 비어 있을 수 있다.
 - `has_more`가 `true`인데 `next_page`가 `null`이면 페이지 상한(cli-spec.md 5절의 `--page` 최댓값)에 걸린 것이다. 더 넘기지 말고 검색어나 날짜 범위를 좁힌다.
+- 국세 검색은 한 쪽 안에서 `DOC_ID`가 같은 행을 처음 나온 것만 남긴다. `items`와 `returned`는 남은 행 수다. 위의 `has_more`·`next_page` 규칙에서 `returned` 대신 **원천이 보낸 행 수**를 쓴다(`total`이 `null`일 때). 중복을 뺀 수로 정하면 원천이 쪽을 가득 채웠는데도 끝난 것으로 보기 때문이다. 그래서 `returned`가 `limit`보다 작아도 `has_more`가 `null`이고 `next_page`가 있을 수 있다. 원천이 `limit`보다 많은 행을 보내면 `source_format` 오류다. 서로 다른 쪽에 같은 문서가 나오는 것은 쪽마다 따로 요청하므로 알 수 없다. 이어 읽는 쪽이 `id`로 거른다.
 - 다음 페이지는 같은 `limit`으로 요청해야 이어진다(cli-spec.md 5절). `request.limit`을 그대로 쓴다.
 
 ## 7. 법령
@@ -303,12 +308,19 @@
 
 ## 11. 버전과 호환성
 
-- `schema_version`은 `"major.minor"`다. 1.0에서 시작한다.
+- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.1이다(변경 기록 참고).
 - minor를 올리는 변경: 선택 필드나 객체 안의 키 추가, enum 값 추가(`kind`, `error.code`, 자료 유형 등), `null`만 오던 필드에 다른 타입 추가(`attachments`).
 - major를 올리는 변경: 필드 삭제·이름 변경, 타입 변경, 필드 의미 변경, 종료 코드 대응 변경.
 - 에이전트는 모르는 필드를 무시하고, 모르는 enum 값은 "알 수 없음"으로 처리한다. 모르는 `error.code`는 `exit_code`와 `retryable`로 판단한다.
 - 스키마는 `additionalProperties: false`로 엄격하게 둔다. 구현이 계약에 없는 필드를 내보내면 #5의 검증 테스트가 실패해야 하기 때문이다. 필드를 추가할 때는 스키마와 이 문서를 함께 고치고 minor를 올린다.
 - major 버전이 바뀌면 `schemas/`에 이전 버전을 남기지 않고 Git 기록으로 추적한다. 배포가 시작되면(#14) 이 방침을 다시 정한다.
+
+### 변경 기록
+
+| 버전 | 변경 |
+|---|---|
+| 1.0 | 첫 계약 |
+| 1.1 | 국세 검색 필터와 정렬(#9). `request`에 `exclude`(문자열 배열), `tax`(세목 이름 배열), `date_field`(`produced`, `registered`)를 더하고, `request.sort`에 `produced-asc`, `registered-desc`, `registered-asc`를 더했다. `capabilities`에서 `ruling search`의 `--exclude`, `--tax`, `--date-field`가 `supported`가 되고 `--tax`의 `values`(세목 이름 15개), `--exclude`의 `min`·`max`(글자 수), `--date-field`의 `default`(`produced`), `--sort`의 `values`가 채워졌다. 새 `request` 필드 셋은 항상 들어 있어서(`[]`, `[]`, `produced`) 스키마가 셋을 필수로 둔다. 모르는 필드를 무시하는 1.0 소비자는 그대로 읽는다. 예시 파일은 모두 `"1.1"`이다 |
 
 ## 12. 예시
 
@@ -349,7 +361,6 @@
 
 - #5: `output-examples/*.json`을 `schemas/output.schema.json`으로 검증하는 테스트.
 - #6·#7·#8: 이 계약대로 출력한다. 본문 텍스트 변환 규칙(5절)을 테스트로 확정한다. 안내 문장 목록(`notice_only`)을 둔다.
-- #9: 다른 정렬과 필터를 추가하면 `request`에 필드를 더하고 minor를 올린다.
 - #12: 판례 상세의 `conclusion.status`가 `notice_only`인지 확인한다.
 - #19: 법령 출력. 현행 조문의 `effective_date`를 `eflaw` 기준으로 채운다(7절).
 - 예정: 원문 HTML을 그대로 출력하는 옵션, 첨부 정보(`attachments`).

@@ -1,7 +1,9 @@
 //! 명령줄 정의. 문법은 docs/architecture/cli-spec.md 3절을 따른다.
 //! `capabilities`와 `--help`는 이 정의에서 만든다(cli-spec.md 10절).
 
+use clap::builder::PossibleValuesParser;
 use clap::{ArgGroup, Args, ColorChoice, CommandFactory, Parser, Subcommand, ValueEnum};
+use taxsift_ingest_core::nts::{self, TaxCategory};
 
 /// 국세·법령 자료를 검색하고 원문을 조회한다.
 #[derive(Parser, Debug)]
@@ -84,6 +86,20 @@ pub enum PrecedentType {
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sort {
     ProducedDesc,
+    ProducedAsc,
+    RegisteredDesc,
+    RegisteredAsc,
+}
+
+impl From<Sort> for nts::Sort {
+    fn from(sort: Sort) -> Self {
+        match sort {
+            Sort::ProducedDesc => nts::Sort::ProducedDesc,
+            Sort::ProducedAsc => nts::Sort::ProducedAsc,
+            Sort::RegisteredDesc => nts::Sort::RegisteredDesc,
+            Sort::RegisteredAsc => nts::Sort::RegisteredAsc,
+        }
+    }
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,13 +108,32 @@ pub enum DateField {
     Registered,
 }
 
-impl DateField {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            DateField::Produced => "produced",
-            DateField::Registered => "registered",
+impl From<DateField> for nts::DateField {
+    fn from(field: DateField) -> Self {
+        match field {
+            DateField::Produced => nts::DateField::Produced,
+            DateField::Registered => nts::DateField::Registered,
         }
     }
+}
+
+/// 세목 이름만 받는 값 해석기. 허용 값은 core의 세목 코드표(`TaxCategory`)에서 온다.
+fn tax_label() -> PossibleValuesParser {
+    PossibleValuesParser::new(TaxCategory::ALL.map(TaxCategory::name))
+}
+
+/// 검색 필터. 국세 검색 명령이 함께 쓴다.
+#[derive(Args, Debug)]
+pub struct SearchFilters {
+    /// 제외어. 여러 번 쓸 수 있다(1자 이상 50자 이하, 최대 10개)
+    #[arg(long)]
+    pub exclude: Vec<String>,
+    /// 세목. 여러 번 쓰면 합집합(OR)이다
+    #[arg(long, value_parser = tax_label())]
+    pub tax: Vec<String>,
+    /// 날짜 범위가 걸리는 날짜(기본 produced). --from이나 --to와 함께만 쓴다
+    #[arg(long, value_enum)]
+    pub date_field: Option<DateField>,
 }
 
 #[derive(Args, Debug)]
@@ -114,24 +149,17 @@ pub struct RulingSearchArgs {
     /// 한 번에 받을 최대 건수
     #[arg(long, default_value_t = 10)]
     pub limit: u32,
-    /// 정렬. 생산일자 내림차순만 쓸 수 있다
+    /// 정렬 기준과 방향
     #[arg(long, value_enum, default_value = "produced-desc")]
     pub sort: Sort,
-    /// 생산일자 시작(YYYY-MM-DD, 그날 포함)
+    /// 날짜 범위의 시작(YYYY-MM-DD, 그날 포함). 기준은 --date-field(기본 생산일자)
     #[arg(long)]
     pub from: Option<String>,
-    /// 생산일자 끝(YYYY-MM-DD, 그날 포함)
+    /// 날짜 범위의 끝(YYYY-MM-DD, 그날 포함). 기준은 --date-field(기본 생산일자)
     #[arg(long)]
     pub to: Option<String>,
-    /// 제외어(예정)
-    #[arg(long)]
-    pub exclude: Option<String>,
-    /// 세목(예정)
-    #[arg(long)]
-    pub tax: Option<String>,
-    /// 날짜 기준(예정)
-    #[arg(long, value_enum)]
-    pub date_field: Option<DateField>,
+    #[command(flatten)]
+    pub filters: SearchFilters,
 }
 
 #[derive(Args, Debug)]
@@ -147,15 +175,17 @@ pub struct PrecedentSearchArgs {
     /// 한 번에 받을 최대 건수
     #[arg(long, default_value_t = 10)]
     pub limit: u32,
-    /// 정렬. 생산일자 내림차순만 쓸 수 있다
+    /// 정렬 기준과 방향
     #[arg(long, value_enum, default_value = "produced-desc")]
     pub sort: Sort,
-    /// 생산일자 시작(YYYY-MM-DD, 그날 포함)
+    /// 날짜 범위의 시작(YYYY-MM-DD, 그날 포함). 기준은 --date-field(기본 생산일자)
     #[arg(long)]
     pub from: Option<String>,
-    /// 생산일자 끝(YYYY-MM-DD, 그날 포함)
+    /// 날짜 범위의 끝(YYYY-MM-DD, 그날 포함). 기준은 --date-field(기본 생산일자)
     #[arg(long)]
     pub to: Option<String>,
+    #[command(flatten)]
+    pub filters: SearchFilters,
 }
 
 #[derive(Args, Debug)]

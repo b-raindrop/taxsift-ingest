@@ -1,0 +1,88 @@
+{
+  "status": "SUCCESS",
+  "message": null,
+  "data": {
+    "ACMCMA001MR01": [
+      {
+        "cmnClsfCd": "19387",
+        "cmCodeDVOList": [
+          {
+            "cdVval": "301",
+            "cdVvalKrnNm": "국세기본",
+            "cmnClsfCd": "19387"
+          },
+          {
+            "cdVval": "302",
+            "cdVvalKrnNm": "국세징수",
+            "cmnClsfCd": "19387"
+          },
+          {
+            "cdVval": "303",
+            "cdVvalKrnNm": "법인세",
+            "cmnClsfCd": "19387"
+          },
+          {
+            "cdVval": "305",
+            "cdVvalKrnNm": "종합소득세",
+            "cmnClsfCd": "19387"
+          },
+          {
+            "cdVval": "306",
+            "cdVvalKrnNm": "부가가치세",
+            "cmnClsfCd": "19387"
+          },
+          {
+            "cdVval": "307",
+            "cdVvalKrnNm": "양도소득세",
+            "cmnClsfCd": "19387"
+          },
+          {
+            "cdVval": "308",
+            "cdVvalKrnNm": "상속증여세",
+            "cmnClsfCd": "19387"
+          },
+          {
+            "cdVval": "309",
+            "cdVvalKrnNm": "조세특례",
+            "cmnClsfCd": "19387"
+          },
+          {
+            "cdVval": "310",
+            "cdVvalKrnNm": "국제조세",
+            "cmnClsfCd": "19387"
+          },
+          {
+            "cdVval": "311",
+            "cdVvalKrnNm": "종합부동산세",
+            "cmnClsfCd": "19387"
+          },
+          {
+            "cdVval": "312",
+            "cdVvalKrnNm": "원천세",
+            "cmnClsfCd": "19387"
+          },
+          {
+            "cdVval": "313",
+            "cdVvalKrnNm": "소비세",
+            "cmnClsfCd": "19387"
+          },
+          {
+            "cdVval": "314",
+            "cdVvalKrnNm": "주세",
+            "cmnClsfCd": "19387"
+          },
+          {
+            "cdVval": "315",
+            "cdVvalKrnNm": "교육세",
+            "cmnClsfCd": "19387"
+          },
+          {
+            "cdVval": "999",
+            "cdVvalKrnNm": "기타",
+            "cmnClsfCd": "19387"
+          }
+        ]
+      }
+    ]
+  }
+}

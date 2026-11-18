@@ -101,7 +101,7 @@ fn neither_id_nor_number_is_invalid_argument() {
 }
 
 #[test]
-fn sort_other_than_produced_desc_is_invalid_argument() {
+fn sort_other_than_the_four_values_is_invalid_argument() {
     let run = run_offline(&[
         "ruling",
         "search",
@@ -116,7 +116,12 @@ fn sort_other_than_produced_desc_is_invalid_argument() {
     assert_eq!(error["details"]["value"], "relevance");
     assert_eq!(
         error["details"]["allowed_values"],
-        serde_json::json!(["produced-desc"])
+        serde_json::json!([
+            "produced-desc",
+            "produced-asc",
+            "registered-desc",
+            "registered-asc"
+        ])
     );
 }
 
@@ -384,34 +389,28 @@ fn planned_ruling_types_are_unsupported_with_issue_eleven_and_inquiry_command() 
 }
 
 #[test]
-fn planned_search_options_are_unsupported_with_issue_nine() {
-    let cases = [
-        ("--exclude", "증여"),
-        ("--tax", "양도소득세"),
-        ("--date-field", "registered"),
-    ];
-    for (option, value) in cases {
-        let run = run_offline(&[
-            "ruling",
-            "search",
-            "상속주택",
-            "--type",
-            "inquiry",
-            option,
-            value,
-        ]);
-        let error = failure(&run);
-        assert_eq!(run.outcome.exit_code, 2, "{option}");
-        assert_eq!(error["code"], "unsupported", "{option}");
-        assert_eq!(error["details"]["argument"], option);
-        assert_eq!(error["details"]["value"], value);
-        assert_eq!(error["details"]["issue"], 9);
-        assert_eq!(error["details"]["supported_values"], serde_json::json!([]));
-        assert_eq!(
-            error["suggested_commands"],
-            serde_json::json!(["taxsift-ingest ruling search 상속주택 --type inquiry"])
-        );
-    }
+fn precedent_search_takes_the_same_filter_options_and_is_still_planned() {
+    let run = run_offline(&[
+        "precedent",
+        "search",
+        "부당행위계산부인",
+        "--type",
+        "tribunal",
+        "--exclude",
+        "증여",
+        "--tax",
+        "법인세",
+        "--date-field",
+        "registered",
+        "--from",
+        "2025-01-01",
+        "--sort",
+        "registered-asc",
+    ]);
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 2);
+    assert_eq!(error["code"], "unsupported");
+    assert_eq!(error["details"]["issue"], 12);
 }
 
 fn param_data(request: &taxsift_ingest_core::http::Request) -> serde_json::Value {
@@ -970,7 +969,7 @@ fn planned_type_with_another_invalid_argument_suggests_no_command() {
 }
 
 #[test]
-fn planned_option_with_dates_out_of_order_suggests_no_command() {
+fn filter_options_with_dates_out_of_order_suggest_no_command() {
     let run = run_offline(&[
         "ruling",
         "search",
@@ -978,14 +977,15 @@ fn planned_option_with_dates_out_of_order_suggests_no_command() {
         "--type",
         "inquiry",
         "--tax",
-        "income",
+        "양도소득세",
         "--from",
         "2025-12-31",
         "--to",
         "2025-01-01",
     ]);
     let error = failure(&run);
-    assert_eq!(error["code"], "unsupported");
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(error["details"]["argument"], "--from");
     assert_eq!(error["suggested_commands"], serde_json::json!([]));
 }
 
@@ -1964,4 +1964,435 @@ fn law_text_outputs_end_with_the_attribution_line() {
             run.outcome.stdout
         );
     }
+}
+
+// ---------- 검색 필터·정렬(#9) ----------
+
+const ALL_TAX_LABELS: [&str; 15] = [
+    "국세기본",
+    "국세징수",
+    "법인세",
+    "종합소득세",
+    "부가가치세",
+    "양도소득세",
+    "상속증여세",
+    "조세특례",
+    "국제조세",
+    "종합부동산세",
+    "원천세",
+    "소비세",
+    "주세",
+    "교육세",
+    "기타",
+];
+
+fn filtered_args<'a>() -> Vec<&'a str> {
+    vec![
+        "ruling",
+        "search",
+        "상속주택",
+        "--type",
+        "inquiry",
+        "--exclude",
+        " 증여 ",
+        "--exclude",
+        "양도",
+        "--exclude",
+        "증여",
+        "--tax",
+        "양도소득세",
+        "--tax",
+        "상속증여세",
+        "--tax",
+        "양도소득세",
+        "--date-field",
+        "registered",
+        "--from",
+        "2025-01-01",
+        "--to",
+        "2025-12-31",
+        "--sort",
+        "registered-asc",
+    ]
+}
+
+#[test]
+fn filters_reach_the_source_request_and_the_echoed_request() {
+    let run = run_with(&filtered_args(), vec![json_response(&inquiry_page1())]);
+    let value = success(&run);
+    assert_eq!(
+        value["request"],
+        serde_json::json!({
+            "group": "ruling", "type": "inquiry", "query": "상속주택",
+            "page": 1, "limit": 10,
+            "sort": "registered-asc",
+            "from": "2025-01-01", "to": "2025-12-31",
+            "exclude": ["증여", "양도"],
+            "tax": ["양도소득세", "상속증여세"],
+            "date_field": "registered",
+        })
+    );
+    let requests = run.requests.borrow();
+    let param = param_data(&requests[0]);
+    assert_eq!(param["exclVcbCtl"], serde_json::json!(["증여", "양도"]));
+    assert_eq!(param["ntstTlawClCdList"], serde_json::json!(["307", "308"]));
+    assert_eq!(param["schDtBase"], "FRS_RGT_DTM");
+    assert_eq!(param["sortField"], "FRS_RGT_DTM/ASC");
+    assert_eq!(param["bltnStrtDt"], "20250101");
+}
+
+#[test]
+fn search_without_filters_echoes_empty_filters_and_defaults() {
+    let run = run_with(
+        &["ruling", "search", "상속주택", "--type", "inquiry"],
+        vec![json_response(&inquiry_page1())],
+    );
+    let value = success(&run);
+    assert_eq!(value["request"]["exclude"], serde_json::json!([]));
+    assert_eq!(value["request"]["tax"], serde_json::json!([]));
+    assert_eq!(value["request"]["date_field"], "produced");
+    assert_eq!(value["request"]["sort"], "produced-desc");
+    let requests = run.requests.borrow();
+    let param = param_data(&requests[0]);
+    assert_eq!(param["schDtBase"], "DCM_RGT_DTM");
+    assert_eq!(param["sortField"], "DCM_RGT_DTM/DESC");
+    assert_eq!(param["exclVcbCtl"], serde_json::json!([]));
+}
+
+#[test]
+fn every_sort_value_maps_to_its_source_sort_field() {
+    for (value, field) in [
+        ("produced-desc", "DCM_RGT_DTM/DESC"),
+        ("produced-asc", "DCM_RGT_DTM/ASC"),
+        ("registered-desc", "FRS_RGT_DTM/DESC"),
+        ("registered-asc", "FRS_RGT_DTM/ASC"),
+    ] {
+        let run = run_with(
+            &[
+                "ruling",
+                "search",
+                "상속주택",
+                "--type",
+                "inquiry",
+                "--sort",
+                value,
+            ],
+            vec![json_response(&inquiry_page1())],
+        );
+        let output = success(&run);
+        assert_eq!(output["request"]["sort"], value);
+        assert_eq!(param_data(&run.requests.borrow()[0])["sortField"], field);
+    }
+}
+
+#[test]
+fn explicit_date_field_without_dates_is_invalid_argument_before_any_request() {
+    for value in ["produced", "registered"] {
+        let run = run_offline(&[
+            "ruling",
+            "search",
+            "상속주택",
+            "--type",
+            "inquiry",
+            "--date-field",
+            value,
+        ]);
+        let error = failure(&run);
+        assert_eq!(run.outcome.exit_code, 2, "{value}");
+        assert_eq!(error["code"], "invalid_argument", "{value}");
+        assert_eq!(error["details"]["argument"], "--date-field");
+        assert_eq!(error["details"]["value"], value);
+        assert!(
+            error["message"].as_str().unwrap().contains("--from"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn explicit_date_field_with_only_one_bound_is_accepted() {
+    for bound in ["--from", "--to"] {
+        let run = run_with(
+            &[
+                "ruling",
+                "search",
+                "상속주택",
+                "--type",
+                "inquiry",
+                "--date-field",
+                "registered",
+                bound,
+                "2025-06-30",
+            ],
+            vec![json_response(&inquiry_page1())],
+        );
+        assert_eq!(
+            success(&run)["request"]["date_field"],
+            "registered",
+            "{bound}"
+        );
+    }
+}
+
+#[test]
+fn unknown_tax_label_is_invalid_argument_listing_the_fifteen_labels() {
+    for value in ["income", "양도", "양도소득세 "] {
+        let run = run_offline(&[
+            "ruling",
+            "search",
+            "상속주택",
+            "--type",
+            "inquiry",
+            "--tax",
+            value,
+        ]);
+        let error = failure(&run);
+        assert_eq!(run.outcome.exit_code, 2, "{value}");
+        assert_eq!(error["code"], "invalid_argument", "{value}");
+        assert_eq!(error["details"]["argument"], "--tax");
+        assert_eq!(error["details"]["value"], value);
+        assert_eq!(
+            error["details"]["allowed_values"],
+            serde_json::json!(ALL_TAX_LABELS),
+            "{value}"
+        );
+    }
+}
+
+#[test]
+fn every_tax_label_is_accepted_and_sent_as_its_code() {
+    let codes = [
+        "301", "302", "303", "305", "306", "307", "308", "309", "310", "311", "312", "313", "314",
+        "315", "999",
+    ];
+    for (label, code) in ALL_TAX_LABELS.into_iter().zip(codes) {
+        let run = run_with(
+            &[
+                "ruling",
+                "search",
+                "상속주택",
+                "--type",
+                "inquiry",
+                "--tax",
+                label,
+            ],
+            vec![json_response(&inquiry_page1())],
+        );
+        let output = success(&run);
+        assert_eq!(output["request"]["tax"], serde_json::json!([label]));
+        assert_eq!(
+            param_data(&run.requests.borrow()[0])["ntstTlawClCdList"],
+            serde_json::json!([code])
+        );
+    }
+}
+
+#[test]
+fn invalid_exclude_words_are_invalid_argument_naming_the_range() {
+    let too_long = "가".repeat(51);
+    let eleven: Vec<String> = (0..11).map(|i| format!("제외{i}")).collect();
+    let mut cases: Vec<(Vec<&str>, &str)> = vec![
+        (vec!["--exclude", "   "], "1자 이상 50자 이하"),
+        (vec!["--exclude", &too_long], "1자 이상 50자 이하"),
+    ];
+    let mut many = Vec::new();
+    for word in &eleven {
+        many.push("--exclude");
+        many.push(word.as_str());
+    }
+    cases.push((many, "10개 이하"));
+    for (extra, range) in cases {
+        let mut args = vec!["ruling", "search", "상속주택", "--type", "inquiry"];
+        args.extend(extra);
+        let run = run_offline(&args);
+        let error = failure(&run);
+        assert_eq!(run.outcome.exit_code, 2, "{range}");
+        assert_eq!(error["code"], "invalid_argument", "{range}");
+        assert_eq!(error["details"]["argument"], "--exclude");
+        assert!(error["hint"].as_str().unwrap().contains(range), "{error}");
+        // details의 범위: 글자 수 위반은 1~50, 개수 위반(`value`가 개수)은 1~10.
+        let max = if range.contains("개") { 10 } else { 50 };
+        assert_eq!(error["details"]["min"], 1, "{error}");
+        assert_eq!(error["details"]["max"], max, "{error}");
+    }
+}
+
+#[test]
+fn ruling_search_has_no_planned_arguments_and_exposes_filter_limits() {
+    let caps = success(&run_offline(&["capabilities"]));
+    let commands = caps["commands"].as_array().unwrap();
+    let find = |name: &str| commands.iter().find(|c| c["name"] == name).unwrap();
+    let ruling = find("ruling search");
+    let arg = |name: &str| {
+        ruling["arguments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["name"] == name)
+            .unwrap_or_else(|| panic!("{name}"))
+            .clone()
+    };
+    for a in ruling["arguments"].as_array().unwrap() {
+        assert_eq!(a["status"], "supported", "{a}");
+        assert_eq!(a["issue"], serde_json::Value::Null, "{a}");
+    }
+    assert_eq!(arg("--tax")["values"], serde_json::json!(ALL_TAX_LABELS));
+    assert_eq!(arg("--tax")["value_type"], "enum");
+    assert_eq!(arg("--exclude")["min"], 1);
+    assert_eq!(arg("--exclude")["max"], 50);
+    assert_eq!(
+        arg("--sort")["values"],
+        serde_json::json!([
+            "produced-desc",
+            "produced-asc",
+            "registered-desc",
+            "registered-asc"
+        ])
+    );
+    // clap에는 기본값이 없지만(직접 줬는지 구별해야 한다) 안 주면 produced로 동작하므로 그렇게 알린다.
+    assert_eq!(arg("--date-field")["default"], "produced");
+    let constraints: Vec<&str> = ruling["constraints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c.as_str().unwrap())
+        .collect();
+    for needle in ["--exclude", "--tax", "--date-field"] {
+        assert!(
+            constraints.iter().any(|c| c.contains(needle)),
+            "{needle}: {constraints:?}"
+        );
+    }
+    // precedent search는 같은 옵션을 갖지만 명령 전체가 예정(#12)이다.
+    let precedent = find("precedent search");
+    assert!(
+        precedent["arguments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["name"] == "--tax" && a["status"] == "planned" && a["issue"] == 12)
+    );
+}
+
+#[test]
+fn schema_version_is_one_point_one_in_every_output_kind() {
+    let search = success(&run_with(
+        &["ruling", "search", "상속주택", "--type", "inquiry"],
+        vec![json_response(&inquiry_page1())],
+    ));
+    let caps = success(&run_offline(&["capabilities"]));
+    let error = serde_json::from_str::<serde_json::Value>(
+        &run_offline(&["ruling", "search", "상속주택"])
+            .outcome
+            .stderr,
+    )
+    .unwrap();
+    for (kind, value) in [
+        ("search", &search),
+        ("capabilities", &caps),
+        ("error", &error),
+    ] {
+        assert_eq!(value["schema_version"], "1.1", "{kind}");
+    }
+}
+
+#[test]
+fn suggested_command_keeps_every_non_default_filter_and_parses_back() {
+    // 한국어 세목, 공백이 든 제외어, `-`로 시작하는 제외어, 작은따옴표가 든 제외어.
+    let error = failure(&run_offline(&[
+        "ruling",
+        "search",
+        "상속 주택",
+        "--type",
+        "inquiry",
+        "--limit",
+        "500",
+        "--exclude",
+        "증여 취득",
+        "--exclude=-양도",
+        "--exclude",
+        "it's",
+        "--tax",
+        "양도소득세",
+        "--tax",
+        "상속증여세",
+        "--date-field",
+        "registered",
+        "--from",
+        "2025-01-01",
+        "--to",
+        "2025-12-31",
+        "--sort",
+        "registered-asc",
+    ]));
+    let suggested = error["suggested_commands"].as_array().unwrap();
+    assert_eq!(suggested.len(), 1, "{error}");
+    let command = suggested[0].as_str().unwrap();
+    for needle in [
+        "--exclude",
+        "--tax 양도소득세",
+        "--tax 상속증여세",
+        "--date-field registered",
+        "--sort registered-asc",
+    ] {
+        assert!(command.contains(needle), "{needle}: {command}");
+    }
+    let words = shell_words(command);
+    assert_eq!(words[0], "taxsift-ingest");
+    let again: Vec<&str> = words[1..].iter().map(String::as_str).collect();
+    let run = run_with(&again, vec![json_response(&inquiry_page1())]);
+    let output = success(&run);
+    assert_eq!(
+        output["request"],
+        serde_json::json!({
+            "group": "ruling", "type": "inquiry", "query": "상속 주택",
+            "page": 1, "limit": 50,
+            "sort": "registered-asc",
+            "from": "2025-01-01", "to": "2025-12-31",
+            "exclude": ["증여 취득", "-양도", "it's"],
+            "tax": ["양도소득세", "상속증여세"],
+            "date_field": "registered",
+        })
+    );
+}
+
+#[test]
+fn suggested_command_omits_default_filters() {
+    let error = failure(&run_offline(&[
+        "ruling",
+        "search",
+        "상속주택",
+        "--type",
+        "inquiry",
+        "--limit",
+        "500",
+        "--sort",
+        "produced-desc",
+    ]));
+    assert_eq!(
+        error["suggested_commands"],
+        serde_json::json!(["taxsift-ingest ruling search 상속주택 --type inquiry --limit 50"])
+    );
+}
+
+#[test]
+fn planned_type_suggestion_keeps_the_filters() {
+    let error = failure(&run_offline(&[
+        "ruling",
+        "search",
+        "상속주택",
+        "--type",
+        "advance-ruling",
+        "--exclude",
+        "증여",
+        "--tax",
+        "법인세",
+    ]));
+    assert_eq!(error["code"], "unsupported");
+    assert_eq!(
+        error["suggested_commands"],
+        serde_json::json!([
+            "taxsift-ingest ruling search 상속주택 --type inquiry --exclude 증여 --tax 법인세"
+        ])
+    );
 }
