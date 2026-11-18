@@ -9,7 +9,7 @@ use taxsift_ingest_core::http::{Request, Transport, TransportError, UreqTranspor
 
 /// 개발자 PC의 프록시 환경 변수에 영향받지 않도록 프록시를 끈 전송을 쓴다(T-03).
 fn transport() -> UreqTransport {
-    UreqTransport::without_proxy(Duration::from_secs(5), Duration::ZERO)
+    UreqTransport::without_proxy(Duration::from_secs(5))
 }
 
 #[test]
@@ -99,7 +99,7 @@ fn non_success_status_is_returned_as_response_with_body_and_content_type() {
 #[test]
 fn unresponsive_server_fails_with_timeout() {
     let (url, _listener) = silent_server();
-    let transport = UreqTransport::without_proxy(Duration::from_millis(300), Duration::ZERO);
+    let transport = UreqTransport::without_proxy(Duration::from_millis(300));
 
     let err = transport.send(&Request::get(url)).unwrap_err();
 
@@ -114,24 +114,6 @@ fn refused_connection_fails_with_connect_error() {
     let err = transport().send(&Request::get(url)).unwrap_err();
 
     assert_eq!(err, TransportError::Connect);
-}
-
-#[test]
-fn consecutive_requests_wait_at_least_min_interval() {
-    let first = MockServer::start(200, "application/json", "{}");
-    let second = MockServer::start(200, "application/json", "{}");
-    let interval = Duration::from_millis(400);
-    let transport = UreqTransport::without_proxy(Duration::from_secs(5), interval);
-
-    transport.send(&Request::get(&first.url)).unwrap();
-    transport.send(&Request::get(&second.url)).unwrap();
-    let first = first.received();
-    let second = second.received();
-
-    // 클라이언트는 첫 응답을 다 받은 뒤부터 간격을 센다. 서버가 응답을 쓰기 시작한 시각은 그보다 앞서므로
-    // 이 차이가 간격 이상이면 클라이언트가 간격을 지킨 것이다.
-    let gap = second.received_at.duration_since(first.response_started_at);
-    assert!(gap >= interval, "{gap:?}");
 }
 
 #[test]
@@ -269,15 +251,17 @@ fn response_debug_shows_retry_after_but_never_the_body() {
 #[test]
 fn a_per_request_timeout_shorter_than_the_default_applies() {
     let (url, _listener) = silent_server();
-    // 전송 기본값은 5초지만 이 요청은 100밀리초만 기다린다.
-    let started = std::time::Instant::now();
-    let error = transport()
-        .send(&Request::get(&url).timeout(Duration::from_millis(100)))
-        .unwrap_err();
-    assert_eq!(error, TransportError::Timeout);
-    assert!(
-        started.elapsed() < Duration::from_secs(3),
-        "{:?}",
-        started.elapsed()
-    );
+    // 전송 기본값은 1시간이고 이 요청만 100밀리초를 준다. 요청별 값이 적용되지 않으면 1시간을 기다리므로,
+    // 실행 머신이 느려도 1분 안에 끝나는지만 본다(기대값 0.1초와 실패 1시간 사이가 넓어 부하에 흔들리지 않는다).
+    let (done, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let result = UreqTransport::without_proxy(Duration::from_secs(3600))
+            .send(&Request::get(&url).timeout(Duration::from_millis(100)));
+        let _ = done.send(result.map(|_| ()));
+    });
+
+    let result = wait
+        .recv_timeout(Duration::from_secs(60))
+        .expect("요청별 제한 시간이 적용되지 않았다");
+    assert_eq!(result, Err(TransportError::Timeout));
 }

@@ -314,3 +314,27 @@ fn the_first_attempt_of_a_later_request_is_refused_once_the_budget_is_gone() {
     assert_eq!(retry.send(&req()), Err(TransportError::BudgetExceeded));
     assert_eq!(rig.diagnostics.snapshot().requests, 0);
 }
+
+#[test]
+fn an_exhausted_attempt_budget_ends_before_waiting_for_a_retry() {
+    let clock = FakeClock::at(START);
+    let budget = Rc::new(RunBudget::new(Rc::new(clock.clone()), 1, 60_000));
+    let sleeper = RecordingSleeper::new(&clock);
+    let diagnostics = Rc::new(Diagnostics::new());
+    let retry = RetryTransport::new(
+        BudgetTransport::new(
+            FakeTransport::new(vec![Ok(response_retry_after(503, "30"))]),
+            Rc::clone(&budget),
+            Rc::clone(&diagnostics),
+        ),
+        Rc::new(sleeper.clone()),
+        Rc::new(FixedJitter::new(1.0)),
+        Rc::clone(&budget),
+        Rc::clone(&diagnostics),
+    );
+
+    // 남은 시도가 없으니 보낼 수 없는 재시도를 위해 30초를 기다리지 않는다.
+    assert_eq!(retry.send(&req()), Err(TransportError::BudgetExceeded));
+    assert!(sleeper.millis().is_empty(), "{:?}", sleeper.millis());
+    assert_eq!(diagnostics.snapshot().retries, 0);
+}

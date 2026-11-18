@@ -27,8 +27,8 @@ fn without_proxy_ignores_proxy_environment_variables() {
         std::env::remove_var("no_proxy");
     }
 
-    let result = UreqTransport::without_proxy(Duration::from_secs(5), Duration::ZERO)
-        .send(&Request::get(&server.url));
+    let result =
+        UreqTransport::without_proxy(Duration::from_secs(5)).send(&Request::get(&server.url));
 
     assert!(result.is_ok(), "{result:?}");
     assert_eq!(server.received().method, "GET");

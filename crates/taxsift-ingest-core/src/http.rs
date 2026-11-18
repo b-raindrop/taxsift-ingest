@@ -3,8 +3,7 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::diagnostics::Diagnostics;
 use crate::runtime::{Clock, Jitter, Sleeper};
@@ -210,6 +209,17 @@ impl RunBudget {
         u64::try_from(self.clock.now_ms().saturating_sub(self.started_ms)).unwrap_or(0)
     }
 
+    /// 실행 마감 시각(UNIX 밀리초). 이 시각보다 늦게 시작하는 시도는 없다.
+    pub fn deadline_ms(&self) -> i64 {
+        self.started_ms
+            .saturating_add(i64::try_from(self.max_wall_ms).unwrap_or(i64::MAX))
+    }
+
+    /// 시도를 하나 더 할 횟수가 남았는지. 세지는 않는다.
+    pub fn has_attempts_left(&self) -> bool {
+        self.attempts.get() < self.max_attempts
+    }
+
     /// 시도 하나를 시작해도 되는지 확인하고, 되면 센다. 시간은 한도를 넘어야(초과) 거절한다.
     fn admit(&self) -> bool {
         if self.attempts.get() >= self.max_attempts || self.expired() {
@@ -318,6 +328,10 @@ impl<T: Transport> Transport for RetryTransport<T> {
             if wait_ms > MAX_RETRY_WAIT_MS || wait_ms > self.budget.remaining_ms() {
                 return result;
             }
+            // 보낼 수 없는 재시도를 위해 기다리지 않는다. 시도 횟수가 남았는지 먼저 본다.
+            if !self.budget.has_attempts_left() {
+                return Err(TransportError::BudgetExceeded);
+            }
             if wait_ms > 0 {
                 self.sleeper.sleep(Duration::from_millis(wait_ms));
             }
@@ -352,31 +366,25 @@ pub const USER_AGENT: &str = concat!(
     " (+https://github.com/b-raindrop/taxsift-ingest)"
 );
 
-/// `ureq` 기반 실제 전송. 한 인스턴스에서 앞 요청이 끝난 뒤 `min_interval`이 지나야 다음 요청을 보낸다.
+/// `ureq` 기반 실제 전송. 요청 간격은 이 전송이 아니라 앞에 놓인 `cache::ThrottleTransport`가 맡는다.
+/// 여기서 따로 기다리면 예약한 슬롯 뒤에 대기가 겹치고, 그 대기는 요청 제한 시간(남은 실행 시간)에도 들지 않는다.
 pub struct UreqTransport {
     agent: ureq::Agent,
-    min_interval: Duration,
-    last_finished: Mutex<Option<Instant>>,
 }
 
 impl UreqTransport {
     /// 운영용 전송. HTTPS 주소만 허용하고(인증키를 query로 보내므로 평문 HTTP로 새지 않게 한다),
     /// 프록시는 `HTTPS_PROXY` 같은 환경 변수를 따른다.
-    pub fn new(timeout: Duration, min_interval: Duration) -> Self {
-        Self::build(timeout, min_interval, ureq::Proxy::try_from_env(), true)
+    pub fn new(timeout: Duration) -> Self {
+        Self::build(timeout, ureq::Proxy::try_from_env(), true)
     }
 
     /// localhost 모의 서버용 전송. 프록시 환경 변수를 무시하고 평문 HTTP를 허용한다.
-    pub fn without_proxy(timeout: Duration, min_interval: Duration) -> Self {
-        Self::build(timeout, min_interval, None, false)
+    pub fn without_proxy(timeout: Duration) -> Self {
+        Self::build(timeout, None, false)
     }
 
-    fn build(
-        timeout: Duration,
-        min_interval: Duration,
-        proxy: Option<ureq::Proxy>,
-        https_only: bool,
-    ) -> Self {
+    fn build(timeout: Duration, proxy: Option<ureq::Proxy>, https_only: bool) -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(timeout))
             .user_agent(USER_AGENT)
@@ -387,11 +395,7 @@ impl UreqTransport {
             .https_only(https_only)
             .build()
             .into();
-        Self {
-            agent,
-            min_interval,
-            last_finished: Mutex::new(None),
-        }
+        Self { agent }
     }
 
     fn call(&self, request: &Request) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
@@ -428,39 +432,28 @@ impl UreqTransport {
 
 impl Transport for UreqTransport {
     fn send(&self, request: &Request) -> Result<Response, TransportError> {
-        // 간격을 지키는 동안 다른 요청이 끼어들지 않도록 요청이 끝날 때까지 잠근다.
-        let mut last_finished = self
-            .last_finished
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(last) = *last_finished {
-            let elapsed = last.elapsed();
-            if elapsed < self.min_interval {
-                std::thread::sleep(self.min_interval - elapsed);
-            }
-        }
-        let result = self.call(request).and_then(|mut response| {
-            let status = response.status().as_u16();
-            let content_type = response
-                .headers()
-                .get("content-type")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_string);
-            let retry_after = response
-                .headers()
-                .get("retry-after")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_string);
-            let body = response.body_mut().read_to_vec()?;
-            Ok(Response {
-                status,
-                content_type,
-                body,
-                retry_after,
+        self.call(request)
+            .and_then(|mut response| {
+                let status = response.status().as_u16();
+                let content_type = response
+                    .headers()
+                    .get("content-type")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string);
+                let retry_after = response
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string);
+                let body = response.body_mut().read_to_vec()?;
+                Ok(Response {
+                    status,
+                    content_type,
+                    body,
+                    retry_after,
+                })
             })
-        });
-        *last_finished = Some(Instant::now());
-        result.map_err(transport_error)
+            .map_err(transport_error)
     }
 }
 

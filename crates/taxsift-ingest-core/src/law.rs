@@ -661,8 +661,11 @@ impl<T: Transport> LawClient<T> {
             .and_then(|info| text_field(info, "법령명_한글"))
             .filter(|name| !self.leaks(name))
             .ok_or_else(|| body.unexpected())?;
-        // 이름을 읽는 데 쓴 응답의 해석이 끝났다.
-        body.commit();
+        // 같은 키(현행 전문)를 읽는 현행 `law get`·`law article`도 쓸 수 있는 본문일 때만 저장한다.
+        // 이름만 확인하고 저장하면, 시행본 정보나 조문이 없는 본문이 다음 실행의 현행 조회를 캐시에서 실패시킨다.
+        if document_version(doc, "").is_some() && text::units(doc).is_some() {
+            body.commit();
+        }
         let rows = self.list_versions(law_id, name, "1,2,3")?;
         let mut best: Option<&VersionRow> = None;
         for row in &rows {
@@ -686,6 +689,9 @@ impl<T: Transport> LawClient<T> {
     fn list_versions(&self, law_id: &str, name: &str, nw: &str) -> Result<Vec<VersionRow>, Error> {
         let mut versions = Vec::new();
         let mut seen_rows = std::collections::HashSet::new();
+        // 목록 전체가 판정을 통과한 뒤에 한꺼번에 저장한다. 뒤쪽에서 실패한 목록의 앞쪽만 남으면
+        // 다음 실행이 그 쪽을 캐시에서 읽고 같은 자리에서 다시 실패한다.
+        let mut pages = Vec::new();
         let mut page: u64 = 1;
         loop {
             let body = self.fetch(
@@ -698,43 +704,46 @@ impl<T: Transport> LawClient<T> {
                     ("page", &page.to_string()),
                 ],
             )?;
-            let (total, rows) = search_rows(&body)?;
-            if total.div_ceil(VERSION_PAGE_SIZE) > MAX_VERSION_PAGES {
+            let before = seen_rows.len();
+            let total = {
+                let (total, rows) = search_rows(&body)?;
+                if total.div_ceil(VERSION_PAGE_SIZE) > MAX_VERSION_PAGES {
+                    return Err(body.unexpected());
+                }
+                for row in &rows {
+                    seen_rows.insert(row.to_string());
+                    if text_field(row, "법령ID") != Some(law_id) {
+                        continue;
+                    }
+                    // 시행일자와 일련번호는 다음 요청의 efYd·MST로 쓴다. 받는 즉시 형식과
+                    // 인증키 포함 여부를 본다. 숫자로만 된 인증키가 되돌아와도 요청에 실리지 않는다.
+                    let effective = text_field(row, "시행일자")
+                        .filter(|d| d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit()))
+                        .filter(|d| !self.leaks(d))
+                        .ok_or_else(|| body.unexpected())?;
+                    let serial_no = text_field(row, "법령일련번호")
+                        .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+                        .filter(|s| !self.leaks(s))
+                        .ok_or_else(|| body.unexpected())?;
+                    versions.push(VersionRow {
+                        serial_no: serial_no.to_string(),
+                        effective: effective.to_string(),
+                    });
+                }
+                total
+            };
+            let complete = seen_rows.len() as u64 >= total;
+            // 아직 남았는데 새 행이 없으면 빈 쪽이거나 같은 쪽의 반복이다.
+            if !complete && (seen_rows.len() == before || page >= MAX_VERSION_PAGES) {
                 return Err(body.unexpected());
             }
-            let before = seen_rows.len();
-            for row in &rows {
-                seen_rows.insert(row.to_string());
-                if text_field(row, "법령ID") != Some(law_id) {
-                    continue;
+            pages.push(body);
+            if complete {
+                for listed in &pages {
+                    listed.commit();
                 }
-                // 시행일자와 일련번호는 다음 요청의 efYd·MST로 쓴다. 받는 즉시 형식과
-                // 인증키 포함 여부를 본다. 숫자로만 된 인증키가 되돌아와도 요청에 실리지 않는다.
-                let effective = text_field(row, "시행일자")
-                    .filter(|d| d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit()))
-                    .filter(|d| !self.leaks(d))
-                    .ok_or_else(|| body.unexpected())?;
-                let serial_no = text_field(row, "법령일련번호")
-                    .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
-                    .filter(|s| !self.leaks(s))
-                    .ok_or_else(|| body.unexpected())?;
-                versions.push(VersionRow {
-                    serial_no: serial_no.to_string(),
-                    effective: effective.to_string(),
-                });
-            }
-            let seen = seen_rows.len() as u64;
-            if seen >= total {
-                // 마지막 쪽까지 판정을 통과했다.
-                body.commit();
                 return Ok(versions);
             }
-            // 아직 남았는데 새 행이 없으면 빈 쪽이거나 같은 쪽의 반복이다.
-            if seen_rows.len() == before || page >= MAX_VERSION_PAGES {
-                return Err(body.unexpected());
-            }
-            // 반복·빈 쪽 판정까지 통과한 쪽만 저장한다.
-            body.commit();
             page += 1;
         }
     }

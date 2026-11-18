@@ -1356,9 +1356,9 @@ fn throttled_with(
 #[test]
 fn a_slot_past_the_run_deadline_ends_as_budget_exceeded_without_waiting_or_reserving() {
     let env = Env::new();
-    // 다른 프로세스가 하루 뒤로 예약해 둔 상태.
+    // 다른 프로세스가 61초 뒤로 예약해 둔 상태. 이번 실행의 마감(60초) 뒤지만 있을 수 있는 예약이다.
     let other = store(&env);
-    other.reserve_slot("law.go.kr", T0 + DAY, 2000).unwrap();
+    other.reserve_slot("law.go.kr", T0 + 59_000, 2000).unwrap();
     let sleeper = RecordingSleeper::new(&env.clock);
     let t = throttled_with(
         &env,
@@ -1371,10 +1371,13 @@ fn a_slot_past_the_run_deadline_ends_as_budget_exceeded_without_waiting_or_reser
 
     assert_eq!(t.send(&get_request()), Err(TransportError::BudgetExceeded));
 
-    assert!(sleeper.millis().is_empty(), "하루를 기다리지 않는다");
+    assert!(
+        sleeper.millis().is_empty(),
+        "마감 뒤의 슬롯을 기다리지 않는다"
+    );
     assert_eq!(
         other.reserve_slot("law.go.kr", T0, 2000).unwrap(),
-        T0 + DAY + 2000,
+        T0 + 61_000,
         "쓰지 않을 슬롯으로 예약을 더 밀지 않는다"
     );
 }
@@ -1383,7 +1386,7 @@ fn a_slot_past_the_run_deadline_ends_as_budget_exceeded_without_waiting_or_reser
 fn reserve_slot_before_refuses_a_slot_past_the_deadline_and_leaves_the_row_alone() {
     let env = Env::new();
     let store = store(&env);
-    store.reserve_slot("law.go.kr", T0 + DAY, 2000).unwrap();
+    store.reserve_slot("law.go.kr", T0 + 59_000, 2000).unwrap();
 
     assert_eq!(
         store
@@ -1393,9 +1396,9 @@ fn reserve_slot_before_refuses_a_slot_past_the_deadline_and_leaves_the_row_alone
     );
     assert_eq!(
         store
-            .reserve_slot_before("law.go.kr", T0, 2000, T0 + 2 * DAY)
+            .reserve_slot_before("law.go.kr", T0, 2000, T0 + 2 * MINUTE)
             .unwrap(),
-        Some(T0 + DAY + 2000)
+        Some(T0 + 61_000)
     );
 }
 
@@ -1511,8 +1514,9 @@ fn a_repeated_version_list_page_is_not_cached() {
         ),
         "{result:?}"
     );
-    // 현행 전문과 정상인 첫 쪽만 저장된다. 반복 판정에 걸린 둘째 쪽은 저장하지 않는다.
-    assert_eq!(entry_count(&env.path()), 2);
+    // 현행 전문만 저장된다. 목록은 전체 판정을 통과한 뒤에 한꺼번에 저장하므로, 반복 판정에 걸린
+    // 목록은 앞쪽도 저장하지 않는다(다음 실행이 그 쪽을 캐시에서 읽고 같은 자리에서 다시 실패하지 않게).
+    assert_eq!(entry_count(&env.path()), 1);
 }
 
 #[test]
@@ -1988,4 +1992,240 @@ fn recorded_start_times_of_two_processes_keep_the_minimum_interval() {
     }
     // 슬롯까지만 기다리고 바로 보낸다(이중 대기가 없다): 시작 간격이 정확히 3초다.
     assert!(starts.windows(2).all(|p| p[1] - p[0] == 3000), "{starts:?}");
+}
+
+// ========== 2회차 리뷰 ==========
+
+/// 같은 파일에 쓰기 잠금이 걸려 있는지(다른 연결이 `BEGIN IMMEDIATE` 중인지)로 읽은 때를 가리는 시계.
+/// 잠금 안에서 읽으면 `inside`, 밖에서 읽으면 `outside`를 돌려준다. 잠금을 기다리는 사이 시간이 흐른 것을 흉내 낸다.
+struct LockProbeClock {
+    path: PathBuf,
+    inside: i64,
+    outside: i64,
+}
+
+impl taxsift_ingest_core::runtime::Clock for LockProbeClock {
+    fn now_ms(&self) -> i64 {
+        if !self.path.exists() {
+            return self.outside;
+        }
+        let probe = Connection::open(&self.path).unwrap();
+        probe.busy_timeout(Duration::ZERO).unwrap();
+        match probe.execute_batch("BEGIN IMMEDIATE") {
+            Ok(()) => {
+                probe.execute_batch("ROLLBACK").unwrap();
+                self.outside
+            }
+            Err(_) => self.inside,
+        }
+    }
+}
+
+fn throttle_row(path: &Path, source: &str) -> i64 {
+    Connection::open(path)
+        .unwrap()
+        .query_row(
+            "SELECT next_allowed_ms FROM throttle WHERE source = ?1",
+            [source],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+#[test]
+fn the_slot_is_reserved_with_the_time_read_after_taking_the_write_lock() {
+    let env = Env::new();
+    let _create = store(&env);
+    // 잠금을 기다리는 동안 5초가 흘렀다: 잠금 밖에서 읽으면 T0, 잠금 안에서 읽으면 T0+5초.
+    let clock: Rc<dyn taxsift_ingest_core::runtime::Clock> = Rc::new(LockProbeClock {
+        path: env.path(),
+        inside: T0 + 5_000,
+        outside: T0,
+    });
+    let t = ThrottleTransport::new(
+        FakeTransport::new(vec![ok()]),
+        Source::Nts,
+        Duration::from_secs(3),
+        env.handle(),
+        Rc::clone(&clock),
+        Rc::new(RecordingSleeper::new(&env.clock)),
+        Rc::clone(&env.diagnostics),
+        Rc::new(RunBudget::standard(clock)),
+    );
+
+    t.send(&get_request()).unwrap();
+
+    // 과거 시각(T0)으로 예약하면 다음 허용 시각이 T0+3초가 되어 다른 프로세스가 곧바로 보낼 수 있다.
+    assert_eq!(
+        throttle_row(&env.path(), "taxlaw.nts.go.kr"),
+        T0 + 5_000 + 3_000
+    );
+}
+
+#[test]
+fn a_reservation_beyond_any_possible_run_is_treated_as_a_clock_rollback() {
+    let env = Env::new();
+    // 시계가 하루 뒤로 돌아갔다: 앞서 적은 다음 허용 시각이 지금보다 하루 뒤에 남았다.
+    store(&env)
+        .reserve_slot("law.go.kr", T0 + DAY, 2000)
+        .unwrap();
+    let sleeper = RecordingSleeper::new(&env.clock);
+    let t = throttled_with(
+        &env,
+        FakeTransport::new(vec![ok()]),
+        Source::Law,
+        Duration::from_secs(2),
+        Rc::new(sleeper.clone()),
+        budget(&env),
+    );
+
+    // 어떤 실행도 60초 예산 + 간격보다 먼 슬롯을 예약하지 않으므로, 그런 값은 버리고 지금부터 다시 센다.
+    assert!(t.send(&get_request()).is_ok());
+    assert!(sleeper.millis().is_empty(), "{:?}", sleeper.millis());
+    assert_eq!(throttle_row(&env.path(), "law.go.kr"), T0 + 2000);
+}
+
+#[test]
+fn a_held_recovery_lock_makes_the_cache_unavailable_instead_of_waiting() {
+    let env = Env::new();
+    std::fs::write(env.path(), b"garbage").unwrap();
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(env.dir.path().join("cache.lock"))
+        .unwrap();
+    lock.lock().unwrap(); // 다른 프로세스가 복구 중이라 잠금을 잡고 있다.
+    let path = env.path();
+    let (done, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let clock = support::FakeClock::at(T0);
+        let result = CacheStore::open(&path, &options(), &clock);
+        let _ = done.send(result.is_err());
+    });
+
+    let failed = wait
+        .recv_timeout(Duration::from_secs(20))
+        .expect("복구 잠금을 기다리며 멈췄다");
+    assert!(failed, "잠금을 못 잡으면 이번 실행은 캐시 없이 간다");
+    assert_eq!(
+        std::fs::read(env.path()).unwrap(),
+        b"garbage",
+        "남의 복구를 건드리지 않는다"
+    );
+}
+
+#[test]
+fn a_numeric_key_in_a_number_field_is_never_stored() {
+    let numeric = "73519284";
+    let env = Env::new();
+    let mut body: Value = serde_json::from_str(&law_search_body()).unwrap();
+    body["LawSearch"]["비고"] = json!(73_519_284_u64);
+    let client = LawClient::new(
+        FakeTransport::new(vec![ok_json(&body.to_string())]),
+        LAW_BASE,
+        resolve_law_oc(|k| (k == "LAW_OC").then(|| numeric.to_string()), None).unwrap(),
+    )
+    .with_cache(env.cache(false));
+
+    let _ = client.search("상속세 및 증여세법", 1, 10);
+
+    assert_eq!(entry_count(&env.path()), 0);
+    let bytes = std::fs::read(env.path()).unwrap_or_default();
+    assert!(!String::from_utf8_lossy(&bytes).contains(numeric));
+}
+
+#[test]
+fn a_doubly_percent_encoded_key_is_never_stored() {
+    let env = Env::new();
+    let client = law_client(
+        &env,
+        false,
+        &[search_with_unused_field("TEST%252DOC%252D9f3a71")],
+    );
+
+    let _ = client.search("상속세 및 증여세법", 1, 10);
+
+    assert_eq!(entry_count(&env.path()), 0);
+}
+
+#[test]
+fn the_as_of_lookup_stores_the_current_document_only_if_a_plain_get_could_use_it() {
+    let env = Env::new();
+    let mut doc: Value =
+        serde_json::from_str(&sample("law-samples/get-eflaw-id.response.json")).unwrap();
+    // 이름은 있지만 조문이 없는 현행 전문: 기준일 조회는 이름만 쓰므로 계속되지만, 같은 키를 읽는
+    // 현행 `law get`은 이 본문으로 성공할 수 없다.
+    doc["법령"].as_object_mut().unwrap().remove("조문");
+    let client = law_client(
+        &env,
+        false,
+        &[
+            doc.to_string(),
+            eflaw_list("4"),
+            sample("law-samples/get-eflaw-mst-efyd.response.json"),
+        ],
+    );
+
+    assert!(client.get("001561", Some("2023-06-01")).is_ok());
+
+    // 시행본 목록과 기준일 전문만 저장한다.
+    assert_eq!(entry_count(&env.path()), 2);
+}
+
+#[test]
+fn writes_stop_while_the_file_stays_over_the_cap() {
+    let env = Env::new();
+    let cap: u64 = 64 * 1024;
+    let small = CacheOptions {
+        cap_bytes: cap,
+        ..options()
+    };
+    let store = CacheStore::open(&env.path(), &small, &env.clock).unwrap();
+    // 다른 프로세스가 읽기 트랜잭션을 오래 열어 두어 WAL을 비우지(체크포인트) 못한다.
+    let reader = Connection::open(env.path()).unwrap();
+    reader.execute_batch("BEGIN").unwrap();
+    let _: i64 = reader
+        .query_row("SELECT COUNT(*) FROM entries", [], |r| r.get(0))
+        .unwrap();
+
+    let body = vec![b'x'; 8 * 1024];
+    let mut refused = 0;
+    for i in 0..40 {
+        if store.put(&format!("k{i}"), &body, None, T0, DAY).is_err() {
+            refused += 1;
+        }
+    }
+
+    let wal = std::fs::metadata(format!("{}-wal", env.path().display())).map_or(0, |m| m.len());
+    let db = std::fs::metadata(env.path()).unwrap().len();
+    assert!(refused > 0, "상한을 넘은 동안은 쓰기를 거절한다");
+    assert!(
+        db + wal <= cap + 64 * 1024,
+        "파일이 상한을 크게 넘었다: db {db} + wal {wal}"
+    );
+}
+
+#[test]
+fn an_existing_database_without_incremental_vacuum_is_migrated_on_open() {
+    let env = Env::new();
+    {
+        let old = Connection::open(env.path()).unwrap();
+        old.execute_batch(
+            "CREATE TABLE placeholder (x INTEGER); INSERT INTO placeholder VALUES (1);",
+        )
+        .unwrap();
+        let mode: i64 = old
+            .query_row("PRAGMA auto_vacuum", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(mode, 0);
+    }
+
+    let _store = store(&env);
+
+    let mode: i64 = Connection::open(env.path())
+        .unwrap()
+        .query_row("PRAGMA auto_vacuum", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(mode, 2, "INCREMENTAL");
 }

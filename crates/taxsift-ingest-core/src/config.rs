@@ -52,14 +52,15 @@ pub fn default_config_path(
 pub const CACHE_DIR_ENV: &str = "TAXSIFT_INGEST_CACHE_DIR";
 
 /// 캐시 폴더. `TAXSIFT_INGEST_CACHE_DIR`이 있으면 그 값, 없으면 플랫폼 기본 위치.
-/// 위치를 만들 환경 변수가 없으면 `None`이고, 그때는 캐시 없이 동작한다.
+/// 환경 변수의 상대 경로는 현재 작업 폴더 기준 절대 경로로 바꾼다(출력의 `path`가 늘 절대 경로가 되게).
+/// 위치를 만들 환경 변수가 없거나 현재 폴더를 알 수 없으면 `None`이고, 그때는 캐시 없이 동작한다.
 pub fn resolve_cache_dir(
     platform: Platform,
     var: impl Fn(&str) -> Option<String>,
 ) -> Option<PathBuf> {
     let set = |name: &str| var(name).filter(|v| !v.is_empty());
     if let Some(dir) = set(CACHE_DIR_ENV) {
-        return Some(PathBuf::from(dir));
+        return std::path::absolute(dir).ok();
     }
     let app = "taxsift-ingest";
     match platform {

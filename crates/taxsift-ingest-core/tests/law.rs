@@ -1216,7 +1216,7 @@ fn oc_is_sent_only_as_a_query_parameter_over_the_wire() {
         "application/json;charset=UTF-8",
         r#"{"LawSearch": {"totalCnt": "0"}}"#,
     );
-    let transport = UreqTransport::without_proxy(Duration::from_secs(5), Duration::ZERO);
+    let transport = UreqTransport::without_proxy(Duration::from_secs(5));
     let client = LawClient::new(transport, server.url.clone(), oc());
 
     client.search("상속세", 1, 10).unwrap();

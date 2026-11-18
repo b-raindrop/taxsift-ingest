@@ -278,3 +278,10 @@ fn macos_config_file_path_matches_the_unix_one() {
         ))
     );
 }
+
+#[test]
+fn a_relative_cache_dir_env_var_is_resolved_against_the_current_directory() {
+    let dir = resolve_cache_dir(Platform::Unix, vars(&[(CACHE_DIR_ENV, "agent-cache")])).unwrap();
+    assert!(dir.is_absolute(), "{}", dir.display());
+    assert_eq!(dir, std::env::current_dir().unwrap().join("agent-cache"));
+}

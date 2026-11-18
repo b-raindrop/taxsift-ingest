@@ -13,7 +13,9 @@ use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
 use serde_json::Value;
 
 use crate::diagnostics::{Diagnostics, NetworkRead};
-use crate::http::{DEFAULT_TIMEOUT, Request, Response, RunBudget, Transport, TransportError};
+use crate::http::{
+    DEFAULT_TIMEOUT, RUN_WALL_BUDGET_MS, Request, Response, RunBudget, Transport, TransportError,
+};
 use crate::model::Source;
 use crate::runtime::{Clock, Sleeper};
 
@@ -157,8 +159,13 @@ impl CacheStore {
     fn try_open(path: &Path, options: &CacheOptions) -> Result<Self, OpenFailure> {
         let conn = Connection::open(path)?;
         conn.busy_timeout(options.busy_timeout)?;
-        // 새 파일일 때만 적용된다. 정리한 뒤 `incremental_vacuum`으로 파일을 줄이려면 표를 만들기 전에 정해야 한다.
+        // 새 파일일 때만 바로 적용된다. 정리한 뒤 `incremental_vacuum`으로 파일을 줄이려면 표를 만들기 전에 정해야 한다.
         conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")?;
+        // 이 설정 없이 만든 기존 파일은 한 번 `VACUUM`으로 바꾼다(파일 전체를 다시 쓴다).
+        let auto_vacuum: i64 = conn.query_row("PRAGMA auto_vacuum", [], |row| row.get(0))?;
+        if auto_vacuum != 2 {
+            conn.execute_batch("VACUUM")?;
+        }
         let _mode: String = conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))?;
         let check: String = conn.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
         if check != "ok" {
@@ -208,6 +215,7 @@ impl CacheStore {
 
     /// 항목을 저장한다. 파일이 상한을 넘으면 오래된 항목부터 지워 상한의 90 % 이하로 줄인다.
     /// 상한은 항목 크기의 합이 아니라 실제 파일 크기(데이터베이스 쪽 수 × 쪽 크기 + WAL)로 판단한다.
+    /// 이미 상한을 넘었는데 줄이지 못하면(다른 프로세스의 긴 읽기가 WAL 정리를 막는 등) 쓰지 않고 오류다.
     pub fn put(
         &self,
         key: &str,
@@ -216,6 +224,18 @@ impl CacheStore {
         stored_at_ms: i64,
         ttl_ms: i64,
     ) -> Result<(), CacheError> {
+        if self.actual_bytes() > self.cap_bytes {
+            self.reclaim();
+            // WAL을 비웠는데도 넘으면 항목을 지운다. WAL이 남았으면 지우기도 WAL을 키울 뿐이라 하지 않는다.
+            if self.actual_bytes() > self.cap_bytes && self.wal_bytes() == 0 {
+                self.shrink(stored_at_ms);
+            }
+            if self.actual_bytes() > self.cap_bytes {
+                return Err(CacheError(
+                    "캐시 파일이 상한을 넘어 더 쓰지 않는다".to_string(),
+                ));
+            }
+        }
         let size = key.len() + body.len() + content_type.map_or(0, str::len);
         let size = i64::try_from(size).unwrap_or(i64::MAX);
         self.immediate(|conn| {
@@ -248,8 +268,11 @@ impl CacheStore {
                 .and_then(|n| u64::try_from(n).ok())
                 .unwrap_or(0)
         };
-        let wal = std::fs::metadata(sidecar(&self.path, "-wal")).map_or(0, |m| m.len());
-        pragma("page_count") * pragma("page_size") + wal
+        pragma("page_count") * pragma("page_size") + self.wal_bytes()
+    }
+
+    fn wal_bytes(&self) -> u64 {
+        std::fs::metadata(sidecar(&self.path, "-wal")).map_or(0, |m| m.len())
     }
 
     fn shrink(&self, now_ms: i64) {
@@ -271,6 +294,10 @@ impl CacheStore {
             match self.immediate(|conn| delete_oldest(conn, need)) {
                 Ok(0) | Err(_) => return,
                 Ok(_) => self.reclaim(),
+            }
+            // 지워도 줄지 않으면(WAL 정리가 막힘) 더 지우지 않는다. 지우기도 WAL에 쌓인다.
+            if self.actual_bytes() >= actual {
+                return;
             }
         }
     }
@@ -297,7 +324,7 @@ impl CacheStore {
     }
 
     /// `reserve_slot`과 같지만 슬롯이 `deadline_ms`보다 늦으면 예약하지 않고 `None`을 돌려준다.
-    /// 쓰지 않을 슬롯으로 다른 프로세스의 허용 시각을 밀지 않는다.
+    /// 쓰지 않을 슬롯으로 다른 프로세스의 허용 시각을 밀지 않는다. `earliest_ms`를 지금으로 본다.
     pub fn reserve_slot_before(
         &self,
         source: &str,
@@ -305,7 +332,38 @@ impl CacheStore {
         interval_ms: i64,
         deadline_ms: i64,
     ) -> Result<Option<i64>, CacheError> {
+        self.reserve(source, || earliest_ms, i64::MIN, interval_ms, deadline_ms)
+    }
+
+    /// 쓰기 잠금을 잡은 뒤에 `clock`을 읽어 슬롯을 예약한다. 잠금을 기다리는 사이 시간이 흘러도
+    /// 지난 시각으로 예약하지 않는다. 슬롯은 지금과 `floor_ms`(이 프로세스의 다음 허용 시각)보다 빠르지 않다.
+    pub fn reserve_slot_at(
+        &self,
+        source: &str,
+        clock: &dyn Clock,
+        floor_ms: i64,
+        interval_ms: i64,
+        deadline_ms: i64,
+    ) -> Result<Option<i64>, CacheError> {
+        self.reserve(
+            source,
+            || clock.now_ms(),
+            floor_ms,
+            interval_ms,
+            deadline_ms,
+        )
+    }
+
+    fn reserve(
+        &self,
+        source: &str,
+        now: impl FnOnce() -> i64,
+        floor_ms: i64,
+        interval_ms: i64,
+        deadline_ms: i64,
+    ) -> Result<Option<i64>, CacheError> {
         self.immediate(|conn| {
+            let now = now();
             let next: Option<i64> = conn
                 .query_row(
                     "SELECT next_allowed_ms FROM throttle WHERE source = ?1",
@@ -313,7 +371,13 @@ impl CacheStore {
                     |row| row.get(0),
                 )
                 .optional()?;
-            let slot = earliest_ms.max(next.unwrap_or(i64::MIN));
+            // 어떤 실행도 자기 마감(시작 + 실행 예산) 뒤의 슬롯은 예약하지 않는다. 지금 + 예산 + 간격보다
+            // 먼 값은 시계가 뒤로 돌아갔거나 손상된 기록이므로 버리고 지금부터 다시 센다.
+            let horizon = now
+                .saturating_add(i64::try_from(RUN_WALL_BUDGET_MS).unwrap_or(i64::MAX))
+                .saturating_add(interval_ms);
+            let next = next.filter(|next| *next <= horizon);
+            let slot = now.max(floor_ms).max(next.unwrap_or(i64::MIN));
             if slot > deadline_ms {
                 return Ok(None);
             }
@@ -362,7 +426,16 @@ pub fn recover(
         .write(true)
         .open(&lock_path)
         .map_err(io_error)?;
-    lock.lock().map_err(io_error)?;
+    // 다른 프로세스가 복구 중이면 기다리지 않는다. 이번 실행은 캐시 없이 간다(실행 시간 한도 밖에서 멈추지 않게).
+    match lock.try_lock() {
+        Ok(()) => {}
+        Err(std::fs::TryLockError::WouldBlock) => {
+            return Err(CacheError(
+                "다른 프로세스가 캐시를 복구하고 있다".to_string(),
+            ));
+        }
+        Err(std::fs::TryLockError::Error(error)) => return Err(io_error(error)),
+    }
     let result = match CacheStore::try_open(path, options) {
         Ok(store) => Ok(store),
         Err(OpenFailure::Other(error)) => Err(error),
@@ -541,13 +614,31 @@ fn percent_decode(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// 문자열에 인증키가 들어 있는지. 그대로 든 경우와 퍼센트 인코딩(대소문자 모두)으로 든 경우를 본다.
+/// 퍼센트 인코딩을 여러 겹(`%252D`) 쓴 값을 풀 때 몇 번까지 푸는지.
+const MAX_DECODE_ROUNDS: usize = 4;
+
+/// 문자열에 인증키가 들어 있는지. 그대로 든 경우와 퍼센트 인코딩(대소문자 모두, `+`는 공백, 여러 겹)으로
+/// 든 경우를 본다. 더 풀리지 않을 때까지 최대 `MAX_DECODE_ROUNDS`번 푼다.
 /// JSON의 `\uXXXX` 이스케이프는 값을 해석할 때 이미 풀리므로 해석한 문자열에 이 함수를 쓴다.
 pub fn text_leaks(text: &str, secret: &str) -> bool {
-    !secret.is_empty()
-        && (text.contains(secret)
-            || percent_decode(text).contains(secret)
-            || percent_decode(&text.replace('+', " ")).contains(secret))
+    if secret.is_empty() {
+        return false;
+    }
+    [text.to_string(), text.replace('+', " ")]
+        .into_iter()
+        .any(|mut form| {
+            for _ in 0..MAX_DECODE_ROUNDS {
+                if form.contains(secret) {
+                    return true;
+                }
+                let decoded = percent_decode(&form);
+                if decoded == form {
+                    return false;
+                }
+                form = decoded;
+            }
+            form.contains(secret)
+        })
 }
 
 /// 링크의 `OC=<키>`(키는 그대로나 퍼센트 인코딩)를 `OC=***`로 바꾼다.
@@ -590,7 +681,8 @@ fn redact_value(value: &mut Value, secret: &str) -> bool {
 
 /// 저장할 본문에서 인증키를 지운다. 본문은 JSON으로 해석해 모든 문자열을 푼 상태로 검사한다
 /// (`\uXXXX`, 퍼센트 인코딩 포함). 링크의 `OC=<키>`는 `OC=***`로 바꿔 다시 직렬화하고,
-/// 그 밖의 위치에 키가 있거나 JSON이 아니면 저장하지 않는다(`None`).
+/// 그 밖의 위치에 키가 있거나 JSON이 아니면 저장하지 않는다(`None`). 숫자처럼 문자열이 아닌 값에 든
+/// 키까지 잡도록, 실제로 저장할 직렬화 결과를 마지막에 한 번 더 본다.
 fn redact_secret<'a>(bytes: &'a [u8], secret: Option<&str>) -> Option<Cow<'a, [u8]>> {
     let Some(secret) = secret.filter(|s| !s.is_empty()) else {
         return Some(Cow::Borrowed(bytes));
@@ -599,7 +691,11 @@ fn redact_secret<'a>(bytes: &'a [u8], secret: Option<&str>) -> Option<Cow<'a, [u
     if !redact_value(&mut value, secret) {
         return None;
     }
-    serde_json::to_vec(&value).ok().map(Cow::Owned)
+    let stored = serde_json::to_vec(&value).ok()?;
+    if text_leaks(&String::from_utf8_lossy(&stored), secret) {
+        return None;
+    }
+    Some(Cow::Owned(stored))
 }
 
 const STORED_MEDIA_TYPES: [&str; 4] = ["application/json", "text/json", "text/plain", "text/html"];
@@ -863,17 +959,19 @@ impl<T: Transport> ThrottleTransport<T> {
 
 impl<T: Transport> Transport for ThrottleTransport<T> {
     fn send(&self, request: &Request) -> Result<Response, TransportError> {
-        let now = self.clock.now_ms();
-        let remaining = i64::try_from(self.budget.remaining_ms()).unwrap_or(i64::MAX);
-        let deadline = now.saturating_add(remaining);
-        let earliest = now.max(self.local_next_ms.get());
-        let in_process = || (earliest <= deadline).then_some(earliest);
+        let deadline = self.budget.deadline_ms();
+        let floor = self.local_next_ms.get();
+        let in_process = || {
+            let earliest = self.clock.now_ms().max(floor);
+            (earliest <= deadline).then_some(earliest)
+        };
         // 슬롯이 실행 마감보다 늦으면 기다리지 않고 예산 초과로 끝낸다(예약도 하지 않는다).
         let slot = match self.handle.store() {
             Some(store) => {
-                match store.reserve_slot_before(
+                match store.reserve_slot_at(
                     self.source.as_str(),
-                    earliest,
+                    &*self.clock,
+                    floor,
                     self.interval_ms,
                     deadline,
                 ) {
@@ -891,7 +989,8 @@ impl<T: Transport> Transport for ThrottleTransport<T> {
         };
         self.local_next_ms
             .set(slot.saturating_add(self.interval_ms));
-        if let Ok(wait) = u64::try_from(slot - now)
+        // 예약한 뒤의 지금으로 기다릴 시간을 센다.
+        if let Ok(wait) = u64::try_from(slot - self.clock.now_ms())
             && wait > 0
         {
             self.sleeper.sleep(Duration::from_millis(wait));
