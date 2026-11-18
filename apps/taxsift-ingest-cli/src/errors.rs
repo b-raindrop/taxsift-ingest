@@ -43,12 +43,16 @@ impl CliError {
         })
     }
 
-    /// `--format text`의 오류 문장. 메시지에는 인자와 원천 문구가 들어갈 수 있어 제어 문자를 글자로 바꾼다.
+    /// `--format text`의 오류 문장: 오류 한 줄과 힌트 한 줄. 메시지에는 인자와 원천 문구가 들어갈 수 있어
+    /// 줄바꿈을 포함한 제어 문자를 모두 글자로 바꾼다.
     pub fn to_text(&self) -> String {
-        crate::text::escape_controls(&format!(
+        use crate::text::escape_inline;
+        format!(
             "오류({}): {}\n힌트: {}\n",
-            self.code, self.message, self.hint
-        ))
+            self.code,
+            escape_inline(&self.message),
+            escape_inline(&self.hint)
+        )
     }
 }
 

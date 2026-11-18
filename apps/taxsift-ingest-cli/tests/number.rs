@@ -126,3 +126,42 @@ fn number_resolving_to_a_planned_ruling_type_is_unsupported_after_the_detail() {
     assert_eq!(error["code"], "unsupported");
     assert_eq!(error["details"]["issue"], 11);
 }
+
+#[test]
+fn text_error_keeps_a_newline_in_the_number_on_one_line() {
+    // 번호에 든 줄바꿈으로 가짜 오류 줄을 끼워 넣지 못한다. 오류 문장은 오류·힌트 두 줄이다.
+    let forged = "x\n오류(fake): 위조";
+    let run = run_with(
+        &["--format", "text", "ruling", "get", "--number", forged],
+        vec![
+            json_response(&search_body(vec![])),
+            json_response(&search_body(vec![])),
+        ],
+    );
+    assert_eq!(run.outcome.exit_code, 4);
+    let lines: Vec<&str> = run.outcome.stderr.lines().collect();
+    assert_eq!(lines.len(), 2, "{:?}", run.outcome.stderr);
+    assert!(lines[0].contains("x\\n오류(fake)"), "{:?}", lines[0]);
+}
+
+#[test]
+fn text_search_keeps_a_newline_in_a_source_title_on_one_line() {
+    let mut body: Value =
+        serde_json::from_str(&sample("source-samples/search-inquiry-page1.response.json")).unwrap();
+    let rows = body["data"]["ASIPDI002PR01"]["body"]
+        .as_array()
+        .unwrap()
+        .len();
+    body["data"]["ASIPDI002PR01"]["body"][0]["dcm"]["TTL"] = json!("제목\n가짜 줄\t탭");
+    let run = run_with(
+        &[
+            "--format", "text", "ruling", "search", "상속", "--type", "inquiry",
+        ],
+        vec![json_response(&body.to_string())],
+    );
+    assert_eq!(run.outcome.exit_code, 0, "{}", run.outcome.stderr);
+    let lines: Vec<&str> = run.outcome.stdout.lines().collect();
+    // 결과마다 1줄과 페이지 정보 1줄.
+    assert_eq!(lines.len(), rows + 1, "{:?}", run.outcome.stdout);
+    assert!(lines[0].contains("제목\\n가짜 줄\\t탭"), "{:?}", lines[0]);
+}
