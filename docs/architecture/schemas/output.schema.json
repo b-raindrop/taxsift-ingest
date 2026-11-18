@@ -491,7 +491,7 @@
         "command": { "type": "string" },
         "argument": { "type": "string" },
         "value": { "type": "string" },
-        "issue": { "type": "integer" },
+        "issue": { "type": ["integer", "null"] },
         "supported_values": { "type": "array", "items": { "type": "string" } }
       },
       "anyOf": [{ "required": ["command"] }, { "required": ["argument"] }]

@@ -1,0 +1,91 @@
+//! `--format text`: 사람이 읽는 간단한 출력. 계약 대상이 아니므로 JSON 문서에서 필요한 값만 골라 쓴다.
+
+use serde_json::Value;
+
+fn field<'a>(value: &'a Value, pointer: &str) -> &'a str {
+    value.pointer(pointer).and_then(Value::as_str).unwrap_or("")
+}
+
+/// `{value, raw}` 날짜는 해석한 값을 쓰고, 해석하지 못했으면 원천 값을 쓴다.
+fn date(value: &Value, pointer: &str) -> String {
+    let value_at = format!("{pointer}/value");
+    let raw_at = format!("{pointer}/raw");
+    match field(value, &value_at) {
+        "" => field(value, &raw_at).to_string(),
+        parsed => parsed.to_string(),
+    }
+}
+
+/// 성공 JSON 문서를 사람이 읽는 텍스트로 바꾼다.
+pub fn render(document: &Value) -> String {
+    let text = match field(document, "/kind") {
+        "search_result" => search(document),
+        "document" => detail(document),
+        _ => format!("{document}\n"),
+    };
+    escape_controls(&text)
+}
+
+/// 터미널이 해석할 수 있는 제어 문자를 `\u{1b}` 같은 글자로 바꾼다. 원천 문자열과 인자는 믿지 않는다.
+/// 줄바꿈과 탭은 본문 모양에 필요해서 남긴다. JSON 출력은 serde가 이미 이스케이프한다.
+pub fn escape_controls(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_control() && c != '\n' && c != '\t' {
+            out.push_str(&format!("\\u{{{:x}}}", u32::from(c)));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn search(document: &Value) -> String {
+    let mut out = String::new();
+    for item in document["items"].as_array().into_iter().flatten() {
+        out.push_str(&format!(
+            "{}  {}  {}\n",
+            field(item, "/document_number"),
+            field(item, "/title"),
+            date(item, "/produced_date")
+        ));
+    }
+    let page = &document["pagination"];
+    let total = page["total"]
+        .as_u64()
+        .map_or("전체 알 수 없음".to_string(), |t| {
+            format!("전체 {t}건")
+        });
+    let next = page["next_page"]
+        .as_u64()
+        .map_or("다음 페이지 없음".to_string(), |n| {
+            format!("다음 페이지 {n}")
+        });
+    out.push_str(&format!(
+        "페이지 {} (이번 {}건, {total}, {next})\n",
+        page["page"], page["returned"]
+    ));
+    out
+}
+
+fn detail(document: &Value) -> String {
+    let doc = &document["document"];
+    let mut out = format!(
+        "문서번호: {}\n제목: {}\n유형: {}\n생산일자: {}\nID: {}\n\n",
+        field(doc, "/document_number"),
+        field(doc, "/title"),
+        field(doc, "/type_name"),
+        date(doc, "/produced_date"),
+        field(doc, "/id")
+    );
+    let full_text = &doc["full_text"];
+    match full_text["text"].as_str() {
+        Some(text) => out.push_str(text),
+        None => out.push_str("(원천이 본문을 제공하지 않았다)"),
+    }
+    out.push('\n');
+    if let Some(next) = full_text["next_offset"].as_u64() {
+        out.push_str(&format!("(본문이 잘렸다. 이어 읽기: --offset {next})\n"));
+    }
+    out
+}
