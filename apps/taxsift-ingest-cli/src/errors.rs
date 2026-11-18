@@ -492,6 +492,8 @@ fn invalid_from_core(
         min.is_some_and(|m| v < m) || max.is_some_and(|m| v > m)
     });
     let hint = match (min, max) {
+        // core가 준 이유에 어긴 범위(글자 수 또는 개수)가 적혀 있다.
+        _ if argument == "--exclude" => format!("{argument} {value}: {reason}."),
         (Some(min), Some(max)) if out_of_range => {
             format!("{argument}은(는) {min} 이상 {max} 이하여야 한다.")
         }
@@ -499,13 +501,8 @@ fn invalid_from_core(
         _ if is_date && !is_date_shaped(value) => {
             format!("{argument}은(는) 달력에 있는 날짜를 YYYY-MM-DD 형식으로 쓴다.")
         }
-        (Some(_), _) | (_, Some(_)) => format!("{argument} {value}: {reason}."),
-        // 법령ID와 조문 번호는 core가 허용 형식과 고친 값을 이유에 담는다.
-        _ if matches!(argument, "--law-id" | "--article") => {
-            format!("{argument} {value}: {reason}.")
-        }
-        _ if is_date => format!("{argument} {value}: {reason}."),
-        _ => CAPABILITIES_HINT.to_string(),
+        // 그 밖에는 core가 준 이유가 실제 원인이다(법령ID·조문의 허용 형식, 날짜 순서, --date-field 조합 등).
+        _ => format!("{argument} {value}: {reason}."),
     };
     CliError {
         code: "invalid_argument",

@@ -97,15 +97,19 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `--type` | 3절의 값 | 없음(필수) | 그룹에 맞는 값만 | `dcmClCdCtl=["001_<코드>"]` | MVP는 `inquiry` |
 | `--page` | 정수 | `1` | 1 이상 1,000 이하 | `startCount`(1부터 시작하는 페이지 번호) | MVP |
 | `--limit` | 정수 | `10` | 1 이상 50 이하 | `viewCount` | MVP |
-| `--sort` | `produced-desc` | `produced-desc` | 이 값만 허용 | `sortField=DCM_RGT_DTM/DESC` | MVP |
-| `--from`, `--to` | `YYYY-MM-DD` | 없음(제한 없음) | 6절 | `bltnStrtDt`, `bltnEndDt`, `schDtBase=DCM_RGT_DTM` | MVP |
-| `--exclude` | 문자열 | — | — | `exclVcbCtl` | 예정(#9). 원천 동작을 다시 확인하지 않았다 |
-| `--tax` | 세목 이름 | — | — | `ntstTlawClCdList` | 예정(#9). 원천 동작을 다시 확인하지 않았다 |
-| `--date-field` | `produced`, `registered` | — | — | `schDtBase` | 예정(#9). `registered`(`FRS_RGT_DTM`) 범위 동작을 확인하지 않았다 |
+| `--sort` | `produced-desc`, `produced-asc`, `registered-desc`, `registered-asc` | `produced-desc` | 이 값만 허용 | `sortField=DCM_RGT_DTM/DESC`, `DCM_RGT_DTM/ASC`, `FRS_RGT_DTM/DESC`, `FRS_RGT_DTM/ASC` | MVP |
+| `--from`, `--to` | `YYYY-MM-DD` | 없음(제한 없음) | 6절 | `bltnStrtDt`, `bltnEndDt`. 기준 날짜는 `--date-field` | MVP |
+| `--date-field` | `produced`, `registered` | `produced` | `--from`이나 `--to` 없이 직접 주면 `invalid_argument` | `schDtBase=DCM_RGT_DTM`(`produced`, 생산일자), `FRS_RGT_DTM`(`registered`, 등록일자) | MVP |
+| `--exclude` | 문자열, 여러 번 | 없음(`[]`) | 앞뒤 공백을 지운 뒤 값마다 1자 이상 50자 이하, 값은 10개 이하(입력한 개수로 센다). 같은 값은 처음 것만 남긴다 | `exclVcbCtl`(주어진 순서) | MVP |
+| `--tax` | 세목 이름, 여러 번 | 없음(`[]`) | 15개 이름만 허용: 국세기본, 국세징수, 법인세, 종합소득세, 부가가치세, 양도소득세, 상속증여세, 조세특례, 국제조세, 종합부동산세, 원천세, 소비세, 주세, 교육세, 기타. 같은 값은 처음 것만 남긴다 | `ntstTlawClCdList`(코드 301, 302, 303, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 999) | MVP |
 
-- `<QUERY>`는 원천에 문자열 하나로 넘긴다. `|`, 제외어 같은 검색 연산은 해석하지 않는다. 원천의 연산 규칙을 확인하지 않았기 때문이다(#1 5절).
+- `<QUERY>`는 원천에 문자열 하나로 넘긴다. `|` 같은 검색 연산은 해석하지 않는다. 원천의 연산 규칙을 확인하지 않았기 때문이다(#1 5절). 제외는 `--exclude`로 한다.
+- 필터·정렬 실측(2026-11-18 23:36~23:38 KST, 질의회신 "상속주택" 기준 15회 요청, 요청 사이 3초). 기준 총건수는 6,636건이다. `exclVcbCtl=["증여"]`는 3,470건이고 첫 20행에 증여가 든 행이 없었다(기준은 2행). `["증여","양도"]`는 323건이고 20행 모두 두 낱말이 없었다. `ntstTlawClCdList=["307"]`은 4,629건이고 20행 모두 `NTST_TLAW_CL_CD=307`이었다. `["307","308"]`은 5,912건으로 한 세목보다 많아 합집합(OR)이다. 2025년 범위는 `schDtBase=FRS_RGT_DTM`에서 89건, `DCM_RGT_DTM`에서 63건이고 첫 20행의 해당 날짜가 모두 2025년이었다. `sortField`는 `DCM_RGT_DTM/ASC`(1985-01-07부터), `FRS_RGT_DTM/DESC`, `FRS_RGT_DTM/ASC`(1991-07-01부터)가 모두 정렬대로 왔고 총건수는 그대로였다. `startCount=2`는 1쪽과 겹치지 않는 20행을, `startCount=10000`은 0행과 총건수를 돌려줬다. 세목 코드표(`cmnClsfCd` 19387)는 `ACMCMA001MR01`로 조회했고 `/pd/USEPDI001M.do`의 검색 화면이 `cdVval`이 3으로 시작하는 코드와 999, 15개를 보여 준다(source-interface.md 5절).
+- `--date-field`는 범위를 거는 날짜만 바꾼다. 결과의 `produced_date`는 항상 생산일자이고, 정렬은 `--sort`가 정한다. 범위 없이 기준만 주면 아무 일도 하지 않는 요청이므로 무시하지 않고 `invalid_argument`로 알린다. 안 주면 `produced`로 동작한다.
+- `--tax`를 여러 번 주면 합집합(OR)이다. 세목마다 따로 요청해 합치지 않는다.
 - `--sort`의 다른 값은 받지 않는다. 원천은 잘못된 정렬 값에도 오류 없이 0건을 돌려주므로(#1 5절), 검증하지 않은 값을 보내면 "결과 없음"과 "요청 오류"를 구별할 수 없다.
 - `--limit`은 이 요청 한 번에 돌려받을 최대 건수이고, 원천 페이지 크기(`viewCount`)와 같다. 여러 번 요청해 합치지 않는다. 상한 50은 실측 값이다. 2026-11-17 23:10 KST에 질의회신 "상속주택" 검색을 `viewCount=50`으로 1회 요청했고, `status=SUCCESS`와 서로 다른 문서 50건(응답 243KB)을 받았다. 50보다 큰 값은 시험하지 않았다.
+- 쪽 검증: 원천이 요청한 `--limit`보다 많은 행을 보내면 `source_format`(`unexpected_structure`)이다. 한 쪽 안에서 `DOC_ID`가 같은 행은 처음 것만 남기고 `items`와 `returned`는 남은 행 수다. 다만 `total`을 모를 때 `has_more`와 `next_page`는 원천이 보낸 행 수로 정해서 중복 제거가 페이지 넘김을 일찍 끝내지 않는다(output-contract.md 6절). 같은 문서가 서로 다른 쪽에 나오는 것은 CLI가 한 번에 한 쪽만 요청하므로 알 수 없다. 쪽을 이어 읽는 쪽(에이전트)이 `id`로 거른다.
 - 페이지는 `--limit`이 같을 때만 이어진다. 출력에는 다음 페이지 번호와 이번에 쓴 `--limit`을 넣는다(필드 이름은 #4). 다음 페이지가 없으면 그 값은 없음으로 표시한다.
 - `--limit`과 `--page`를 여러 번 바꿔 가며 쓰는 일괄 수집 기능은 두지 않는다. 원천의 재이용 조건을 확인하지 못했다(#1 2절).
 - 빈 결과는 오류가 아니다. 성공으로 끝내고 빈 목록을 출력한다.
@@ -161,7 +165,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | 두 컬렉션 모두 일치 0건, 모두 끝까지 확인함 | `not_found` |
 | 일치 0건, 어느 한 컬렉션이라도 확인 한도에 걸림 | `lookup_incomplete`. 컬렉션별로 확인한 행 수를 넣는다 |
 
-원천 검색은 낱말 단위라 다른 문서가 함께 걸린다(#1 7절). 그래서 확인 한도에 걸린 경우를 `not_found`나 상세 출력으로 보고하지 않고 `lookup_incomplete`로 따로 구분한다. 한 번의 `--number` 조회는 검색 요청 최대 4회와 상세 요청 1회를 보낸다. 한도와 페이지 처리는 #9에서 다시 정할 수 있다.
+원천 검색은 낱말 단위라 다른 문서가 함께 걸린다(#1 7절). 그래서 확인 한도에 걸린 경우를 `not_found`나 상세 출력으로 보고하지 않고 `lookup_incomplete`로 따로 구분한다. 한 번의 `--number` 조회는 검색 요청 최대 4회와 상세 요청 1회를 보낸다. 쪽 검증(요청한 행 수 초과 거절, 같은 `DOC_ID` 제거)은 검색과 같은 함수를 쓴다(5절). 확인한 행 수와 쪽이 가득 찼는지는 중복을 빼기 전의 행 수로 센다.
 
 ### 본문 크기
 
@@ -276,8 +280,12 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest ruling search "상속주택" --type inquiry --limit 500` | `invalid_argument`. 최댓값 50 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --from 2025-13-01` | `invalid_argument`. 없는 날짜 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --from 2025-12-31 --to 2025-01-01` | `invalid_argument`. 시작일이 끝일보다 늦음 |
-| `taxsift-ingest ruling search "상속주택" --type inquiry --sort relevance` | `invalid_argument`. 허용 값 `produced-desc` |
-| `taxsift-ingest ruling search "상속주택" --type inquiry --exclude 증여` | `unsupported`. #9 |
+| `taxsift-ingest ruling search "상속주택" --type inquiry --sort relevance` | `invalid_argument`. 허용 값 `produced-desc`, `produced-asc`, `registered-desc`, `registered-asc` |
+| `taxsift-ingest ruling search "상속주택" --type inquiry --exclude 증여 --tax 양도소득세` | 성공. 증여를 뺀 양도소득세 질의회신 |
+| `taxsift-ingest ruling search "상속주택" --type inquiry --tax 양도소득세 --tax 상속증여세 --sort produced-asc` | 성공. 두 세목의 합집합, 오래된 것부터 |
+| `taxsift-ingest ruling search "상속주택" --type inquiry --date-field registered --from 2025-01-01 --to 2025-12-31` | 성공. 등록일자가 2025년인 문서 |
+| `taxsift-ingest ruling search "상속주택" --type inquiry --date-field registered` | `invalid_argument`. `--from`이나 `--to`가 없다 |
+| `taxsift-ingest ruling search "상속주택" --type inquiry --tax income` | `invalid_argument`. 허용 값 15개 세목 이름 |
 | `taxsift-ingest law article --law-id 001561 --article 제18조의2` | MVP에서는 `unsupported`(#19). #19 뒤에는 키가 없으면 `config_missing`, 있으면 성공 |
 | `taxsift-ingest capabilities` | 성공. 명령·옵션 목록 JSON |
 
@@ -286,5 +294,4 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - #4: 성공·오류 JSON 필드, 다음 페이지와 본문 이어 읽기 필드, 종료 코드 번호, `capabilities` 출력 필드. 9절의 원인 코드를 그대로 쓴다.
 - #7: `--number` 확인 한도와 `lookup_incomplete`(7절).
 - #8: `capabilities`, 예정 명령의 `unsupported` 처리, 날짜·옵션 사전 검증.
-- #9: `--exclude`, `--tax`, `--date-field`, 다른 정렬 값. 원천 동작을 실측한 뒤 이 문서를 고친다. `--limit`은 한 번의 요청으로 받는 건수이고 원천 페이지 크기와 같다(5절). 이슈 #9가 적은 "총 반환 상한과 원천 페이지 크기 구분"은 이 정의에 맞춰 이슈 본문을 고친다.
 - #19: `law` 명령 전체와 `--article` 변환.

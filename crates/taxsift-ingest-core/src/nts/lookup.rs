@@ -6,7 +6,9 @@ use super::detail::MAX_CHARS_LIMIT;
 use serde_json::{Value, json};
 
 use super::Document;
-use super::{Group, NtsClient, NtsType, SEARCH_ACTION_ID, invalid, str_field, strip_highlight};
+use super::{
+    Group, NtsClient, NtsType, SEARCH_ACTION_ID, invalid, page_rows, str_field, strip_highlight,
+};
 use crate::http::Transport;
 use crate::{Error, NotFoundTarget};
 
@@ -165,26 +167,22 @@ impl<T: Transport> NtsClient<T> {
                 "sortField": "DCM_RGT_DTM/DESC",
             });
             let (data, meta) = self.action(SEARCH_ACTION_ID, &param_data)?;
-            // 요청한 행 수보다 많이 오면 후보 목록과 처리 시간이 원천에 따라 늘어나므로 거절한다.
-            let rows = data
-                .get("body")
-                .and_then(Value::as_array)
-                .filter(|rows| rows.len() <= PAGE_ROWS)
-                .ok_or_else(|| meta.unexpected())?;
-            for entry in rows {
+            let page = page_rows(&data, PAGE_ROWS, &meta)?;
+            for entry in &page.rows {
                 let candidate = parse_row(entry.get("dcm").unwrap_or(&Value::Null), group)
                     .ok_or_else(|| meta.unexpected())?;
-                // 결과가 쪽 사이에서 밀리면 같은 문서가 두 쪽에 나올 수 있다. 같은 ID는 한 번만 센다.
+                // 쪽 사이에서 같은 문서가 두 쪽에 나올 수 있다. 같은 ID는 한 번만 센다.
                 if normalize(&candidate.document_number) == wanted
                     && !checked.matches.iter().any(|m| m.id == candidate.id)
                 {
                     checked.matches.push(candidate);
                 }
             }
+            // 확인한 행 수와 마지막 쪽 판정은 원천이 보낸 행 수로 한다. 중복을 뺀 수로 하면 가득 찬 쪽을 끝으로 오판한다.
             checked.rows = checked
                 .rows
-                .saturating_add(u32::try_from(rows.len()).unwrap_or(u32::MAX));
-            if rows.len() < PAGE_ROWS {
+                .saturating_add(u32::try_from(page.raw).unwrap_or(u32::MAX));
+            if page.raw < PAGE_ROWS {
                 checked.complete = true;
                 break;
             }

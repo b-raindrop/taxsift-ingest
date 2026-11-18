@@ -3,7 +3,9 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{DOCUMENT_URL, Group, Meta, NtsClient, NtsType, invalid, str_field, strip_highlight};
+use super::{
+    DOCUMENT_URL, Group, Meta, NtsClient, NtsType, TaxCategory, invalid, str_field, strip_highlight,
+};
 use crate::html_text::{MAX_HTML_BYTES, html_to_text};
 use crate::http::Transport;
 use crate::model::{CodeName, DateValue, FullText, LocalDateTime};
@@ -64,7 +66,7 @@ pub struct Document {
     pub title: String,
     pub summary: Option<String>,
     pub conclusion: Conclusion,
-    /// 세목 코드표가 없어 `name`은 항상 `None`이다.
+    /// `name`은 세목 코드표(`TaxCategory`)에서 찾고, 표에 없는 코드면 `None`이다.
     pub tax_category: Option<CodeName>,
     pub decision_type_code: Option<String>,
     pub producing_org: Option<CodeName>,
@@ -145,7 +147,10 @@ fn parse_document(
         title: highlight_field(dcm, "ntstDcmTtl").ok_or_else(bad)?,
         summary: highlight_field(dcm, "ntstDcmGistCntn"),
         conclusion: conclusion(str_field(dcm, "ntstDcmCntn")),
-        tax_category: text_field(dcm, "ntstTlawClCd").map(|code| CodeName { code, name: None }),
+        tax_category: text_field(dcm, "ntstTlawClCd").map(|code| {
+            let name = TaxCategory::from_code(&code).map(|t| t.name().to_string());
+            CodeName { code, name }
+        }),
         decision_type_code: text_field(dcm, "ntstDcmDcsClCd"),
         producing_org: text_field(dcm, "ntstDcmSrcsOrgnClCd").map(|code| {
             let name = match code.as_str() {

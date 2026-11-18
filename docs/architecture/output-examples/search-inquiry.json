@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "kind": "search_result",
   "source": "taxlaw.nts.go.kr",
   "request": {
@@ -10,7 +10,10 @@
     "limit": 2,
     "sort": "produced-desc",
     "from": null,
-    "to": null
+    "to": null,
+    "exclude": [],
+    "tax": [],
+    "date_field": "produced"
   },
   "retrieved_at": "2026-11-17T12:40:00Z",
   "pagination": {
