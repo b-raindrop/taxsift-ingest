@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+/// 본문처럼 줄바꿈이 있는 값. 이스케이프하지 않은 원문이다.
 fn raw<'a>(value: &'a Value, pointer: &str) -> &'a str {
     value.pointer(pointer).and_then(Value::as_str).unwrap_or("")
 }
@@ -24,6 +25,9 @@ pub fn render(document: &Value) -> String {
     let text = match raw(document, "/kind") {
         "search_result" => search(document),
         "document" => detail(document),
+        "law_search_result" => law_search(document),
+        "law_document" => law_detail(document),
+        "law_article" => law_article(document),
         _ => format!("{document}\n"),
     };
     escape_controls(&text)
@@ -67,6 +71,12 @@ fn search(document: &Value) -> String {
             date(item, "/produced_date")
         ));
     }
+    out.push_str(&page_info(document));
+    out
+}
+
+/// `페이지 1 (이번 3건, 전체 3건, 다음 페이지 없음)` 한 줄.
+fn page_info(document: &Value) -> String {
     let page = &document["pagination"];
     let total = page["total"]
         .as_u64()
@@ -78,11 +88,59 @@ fn search(document: &Value) -> String {
         .map_or("다음 페이지 없음".to_string(), |n| {
             format!("다음 페이지 {n}")
         });
-    out.push_str(&format!(
+    format!(
         "페이지 {} (이번 {}건, {total}, {next})\n",
         page["page"], page["returned"]
-    ));
+    )
+}
+
+fn law_search(document: &Value) -> String {
+    let mut out = String::new();
+    for item in document["items"].as_array().into_iter().flatten() {
+        out.push_str(&format!(
+            "{}  {}  {}  시행 {}\n",
+            field(item, "/law_id"),
+            field(item, "/name"),
+            field(item, "/law_kind"),
+            date(item, "/effective_date")
+        ));
+    }
+    out.push_str(&page_info(document));
     out
+}
+
+fn law_detail(document: &Value) -> String {
+    let law = &document["law"];
+    let mut out = format!(
+        "법령명: {}\n구분: {}\n시행일자: {}\n법령ID: {}\n\n",
+        field(law, "/name"),
+        field(law, "/law_kind"),
+        date(law, "/effective_date"),
+        field(law, "/law_id")
+    );
+    let full_text = &document["full_text"];
+    out.push_str(raw(full_text, "/text"));
+    out.push('\n');
+    if let Some(next) = full_text["next_offset"].as_u64() {
+        out.push_str(&format!("(본문이 잘렸다. 이어 읽기: --offset {next})\n"));
+    }
+    out
+}
+
+fn law_article(document: &Value) -> String {
+    let (law, article) = (&document["law"], &document["article"]);
+    let title = match field(article, "/title") {
+        title if title.is_empty() => String::new(),
+        title => format!(" {title}"),
+    };
+    format!(
+        "법령명: {}\n법령ID: {}\n조문: {}{title}\n시행일자: {}\n\n{}\n",
+        field(law, "/name"),
+        field(law, "/law_id"),
+        field(article, "/label"),
+        date(article, "/effective_date"),
+        raw(article, "/text")
+    )
 }
 
 fn detail(document: &Value) -> String {

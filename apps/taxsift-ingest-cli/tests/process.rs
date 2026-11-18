@@ -39,7 +39,7 @@ fn invalid_argument_exits_two_with_error_json_on_stderr_only() {
 #[test]
 fn planned_command_exits_two_as_unsupported_without_network() {
     let assert = cli()
-        .args(["law", "search", "상속세 및 증여세법"])
+        .args(["precedent", "get", "--id", "200000000000023931"])
         .assert()
         .code(2)
         .stdout("");
@@ -47,7 +47,30 @@ fn planned_command_exits_two_as_unsupported_without_network() {
     let value: Value = serde_json::from_str(&stderr).unwrap();
     assert_matches_schema(&value);
     assert_eq!(value["error"]["code"], "unsupported");
-    assert_eq!(value["error"]["details"]["issue"], 19);
+    assert_eq!(value["error"]["details"]["issue"], 12);
+}
+
+#[test]
+fn law_command_without_any_key_exits_three_as_config_missing() {
+    // 실제 홈의 설정 파일을 읽지 않도록 HOME과 APPDATA를 빈 임시 폴더로 돌린다.
+    let home =
+        std::env::temp_dir().join(format!("taxsift-ingest-empty-home-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    let assert = cli()
+        .env_remove("TAXSIFT_INGEST_LAW_OC")
+        .env_remove("LAW_OC")
+        .env("HOME", &home)
+        .env("APPDATA", &home)
+        .args(["law", "search", "상속세"])
+        .assert()
+        .code(3)
+        .stdout("");
+    let stderr = String::from_utf8(assert.get_output().stderr.clone()).unwrap();
+    let value: Value = serde_json::from_str(&stderr).unwrap();
+    assert_matches_schema(&value);
+    assert_eq!(value["error"]["code"], "config_missing");
+    assert_eq!(value["error"]["exit_code"], 3);
+    std::fs::remove_dir_all(&home).unwrap();
 }
 
 #[test]

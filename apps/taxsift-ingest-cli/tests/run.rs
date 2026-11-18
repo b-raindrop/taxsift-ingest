@@ -339,7 +339,7 @@ fn from_after_to_is_invalid_argument() {
 
 #[test]
 fn planned_commands_are_unsupported_with_their_issue_number() {
-    let cases: [(&[&str], &str, u64); 5] = [
+    let cases: [(&[&str], &str, u64); 2] = [
         (
             &["precedent", "search", "상속", "--type", "tribunal"],
             "precedent search",
@@ -349,20 +349,6 @@ fn planned_commands_are_unsupported_with_their_issue_number() {
             &["precedent", "get", "--id", "200000000000023931"],
             "precedent get",
             12,
-        ),
-        (&["law", "search", "상속세 및 증여세법"], "law search", 19),
-        (&["law", "get", "--law-id", "001561"], "law get", 19),
-        (
-            &[
-                "law",
-                "article",
-                "--law-id",
-                "001561",
-                "--article",
-                "제18조의2",
-            ],
-            "law article",
-            19,
         ),
     ];
     for (args, command, issue) in cases {
@@ -1125,4 +1111,804 @@ fn suggested_search_commands_parse_back_and_succeed() {
             run.outcome.stderr
         );
     }
+}
+
+// ---------- law: 검색·전문·조문 ----------
+
+const T0: &str = "2026-11-18T05:21:00Z";
+
+type Responses =
+    Vec<Result<taxsift_ingest_core::http::Response, taxsift_ingest_core::http::TransportError>>;
+
+fn law_search_body() -> String {
+    sample("law-samples/search-law.response.json")
+}
+
+/// 현행 조회: 전문 응답 뒤에 법령일련번호를 찾는 시행본 목록이 이어진다.
+fn current_law_responses() -> Responses {
+    vec![
+        json_response(&sample("law-samples/get-eflaw-id.response.json")),
+        json_response(&law_fixture("eflaw-list-001561.json")),
+    ]
+}
+
+/// 기준일 조회: 현행 전문(이름) → 시행본 목록 → 선택한 시행본 응답.
+fn as_of_law_responses(selected: &str) -> Responses {
+    vec![
+        json_response(&sample("law-samples/get-eflaw-id.response.json")),
+        json_response(&law_fixture("eflaw-list-001561.json")),
+        json_response(selected),
+    ]
+}
+
+fn law_param(request: &taxsift_ingest_core::http::Request, key: &str) -> Option<String> {
+    request
+        .query
+        .iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v.clone())
+}
+
+fn law_search_args() -> [&'static str; 3] {
+    ["law", "search", "상속세 및 증여세법"]
+}
+
+#[test]
+fn law_search_success_matches_the_contract_example() {
+    let run = run_law(&law_search_args(), vec![json_response(&law_search_body())]);
+    let value = success(&run);
+    let mut expected = example("law-search.json");
+    expected["retrieved_at"] = serde_json::json!(T0);
+    assert_eq!(value, expected);
+    assert_eq!(run.oc_calls.get(), 1);
+}
+
+#[test]
+fn law_search_request_carries_query_page_limit_and_oc_only_in_the_query() {
+    let run = run_law(
+        &[
+            "law",
+            "search",
+            "상속세 및 증여세법",
+            "--page",
+            "2",
+            "--limit",
+            "30",
+        ],
+        vec![json_response(&law_search_body())],
+    );
+    let value = success(&run);
+    assert_eq!(
+        value["request"],
+        serde_json::json!({"query": "상속세 및 증여세법", "page": 2, "limit": 30})
+    );
+    let requests = run.law_requests.borrow();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].url, "https://www.law.go.kr/DRF/lawSearch.do");
+    assert_eq!(law_param(&requests[0], "target").as_deref(), Some("law"));
+    assert_eq!(
+        law_param(&requests[0], "query").as_deref(),
+        Some("상속세 및 증여세법")
+    );
+    assert_eq!(law_param(&requests[0], "display").as_deref(), Some("30"));
+    assert_eq!(law_param(&requests[0], "page").as_deref(), Some("2"));
+    assert_eq!(law_param(&requests[0], "OC").as_deref(), Some(SENTINEL_OC));
+    assert!(!requests[0].url.contains(SENTINEL_OC));
+    assert!(run.requests.borrow().is_empty(), "국세 전송을 쓰면 안 된다");
+}
+
+#[test]
+fn law_search_without_results_prints_empty_items() {
+    let run = run_law(
+        &["law", "search", "zqxjv존재하지않는법령"],
+        vec![json_response(&sample(
+            "law-samples/search-law-empty.response.json",
+        ))],
+    );
+    let value = success(&run);
+    assert_eq!(value["kind"], "law_search_result");
+    assert_eq!(value["items"], serde_json::json!([]));
+    assert_eq!(value["pagination"]["total"], 0);
+    assert_eq!(value["pagination"]["has_more"], false);
+    assert_eq!(value["attribution"], "법제처 국가법령정보센터");
+}
+
+#[test]
+fn law_search_query_is_trimmed_in_request_and_output() {
+    let run = run_law(
+        &["law", "search", "  상속세  "],
+        vec![json_response(&law_search_body())],
+    );
+    let value = success(&run);
+    assert_eq!(value["request"]["query"], "상속세");
+    let requests = run.law_requests.borrow();
+    assert_eq!(law_param(&requests[0], "query").as_deref(), Some("상속세"));
+}
+
+#[test]
+fn law_search_argument_errors_come_before_the_key_lookup_and_any_request() {
+    // 인증키가 없는 환경에서도 인자 오류가 먼저 나와야 에이전트가 키 없이 인자를 고칠 수 있다.
+    let cases: [(&[&str], &str); 4] = [
+        (&["law", "search", "   "], "<QUERY>"),
+        (&["law", "search", "상속세", "--limit", "101"], "--limit"),
+        (&["law", "search", "상속세", "--limit", "0"], "--limit"),
+        (&["law", "search", "상속세", "--page", "1001"], "--page"),
+    ];
+    for (args, argument) in cases {
+        let run = run_law_without_oc(args, vec![]);
+        let error = failure(&run);
+        assert_eq!(run.outcome.exit_code, 2, "{args:?}");
+        assert_eq!(error["code"], "invalid_argument", "{args:?}");
+        assert_eq!(error["details"]["argument"], argument, "{args:?}");
+        assert_eq!(run.oc_calls.get(), 0, "{args:?}: 키를 읽으면 안 된다");
+        assert!(run.law_requests.borrow().is_empty());
+    }
+}
+
+#[test]
+fn law_search_limit_range_is_one_to_one_hundred() {
+    let run = run_law_without_oc(&["law", "search", "상속세", "--limit", "101"], vec![]);
+    let error = failure(&run);
+    assert_eq!(error["details"]["min"], 1);
+    assert_eq!(error["details"]["max"], 100);
+    assert!(error["hint"].as_str().unwrap().contains("100"), "{error}");
+}
+
+#[test]
+fn law_command_without_key_is_config_missing_exit_three_before_any_request() {
+    let cases: [&[&str]; 3] = [
+        &["law", "search", "상속세"],
+        &["law", "get", "--law-id", "001561"],
+        &["law", "article", "--law-id", "001561", "--article", "18"],
+    ];
+    for args in cases {
+        let run = run_law_without_oc(args, vec![]);
+        let error = failure(&run);
+        assert_eq!(run.outcome.exit_code, 3, "{args:?}");
+        assert_eq!(error["code"], "config_missing", "{args:?}");
+        assert_eq!(error["retryable"], false);
+        assert!(
+            error["details"]["sources_checked"]
+                .as_array()
+                .is_some_and(|s| s.len() >= 2),
+            "{error}"
+        );
+        assert!(run.law_requests.borrow().is_empty(), "{args:?}");
+        assert_eq!(run.oc_calls.get(), 1, "{args:?}");
+    }
+}
+
+#[test]
+fn ruling_commands_never_read_the_law_key() {
+    let search = run_with(
+        &["ruling", "search", "상속주택", "--type", "inquiry"],
+        vec![json_response(&inquiry_page1())],
+    );
+    success(&search);
+    assert_eq!(search.oc_calls.get(), 0);
+    let get = run_with(
+        &["ruling", "get", "--id", DETAIL_ID],
+        vec![json_response(&detail_body("02"))],
+    );
+    success(&get);
+    assert_eq!(get.oc_calls.get(), 0);
+    let invalid = run_offline(&["ruling", "get", "--id", "abc"]);
+    assert_eq!(invalid.oc_calls.get(), 0);
+}
+
+#[test]
+fn law_get_success_matches_the_contract_example() {
+    let run = run_law(
+        &["law", "get", "--law-id", "001561", "--max-chars", "300"],
+        current_law_responses(),
+    );
+    let mut value = success(&run);
+    let mut expected = example("law-document-truncated.json");
+    expected["retrieved_at"] = serde_json::json!(T0);
+    // 예시의 본문 길이는 실제 법령 전체(18만 자) 기준이라 표본(조문 4건)과 다르다. 본문 칸은 따로 확인한다.
+    let full_text = value["full_text"].take();
+    let example_text = expected["full_text"].take();
+    assert_eq!(value, expected);
+    assert_eq!(full_text["status"], "provided");
+    assert_eq!(full_text["format"], "text");
+    assert_eq!(full_text["offset"], 0);
+    let text = full_text["text"].as_str().unwrap();
+    assert_eq!(text.chars().count(), full_text["returned_chars"]);
+    assert!(
+        example_text["text"]
+            .as_str()
+            .unwrap()
+            .starts_with(text.chars().take(50).collect::<String>().as_str())
+    );
+}
+
+#[test]
+fn law_get_slices_the_body_by_max_chars_and_offset_and_echoes_them() {
+    let full = {
+        let run = run_law(
+            &["law", "get", "--law-id", "001561"],
+            current_law_responses(),
+        );
+        let value = success(&run);
+        assert_eq!(
+            value["request"],
+            serde_json::json!({"law_id": "001561", "as_of": null, "max_chars": 20000, "offset": 0})
+        );
+        value["full_text"]["text"].as_str().unwrap().to_string()
+    };
+    let total = full.chars().count();
+    let run = run_law(
+        &[
+            "law",
+            "get",
+            "--law-id",
+            "001561",
+            "--max-chars",
+            "40",
+            "--offset",
+            "10",
+        ],
+        current_law_responses(),
+    );
+    let value = success(&run);
+    let part: String = full.chars().skip(10).take(40).collect();
+    assert_eq!(value["full_text"]["text"], part.as_str());
+    assert_eq!(value["full_text"]["offset"], 10);
+    assert_eq!(value["full_text"]["returned_chars"], 40);
+    assert_eq!(value["full_text"]["total_chars"], total);
+    assert_eq!(value["full_text"]["truncated"], true);
+    assert_eq!(value["full_text"]["next_offset"], 50);
+    assert_eq!(value["request"]["max_chars"], 40);
+    assert_eq!(value["request"]["offset"], 10);
+}
+
+#[test]
+fn law_get_current_requests_eflaw_by_id_with_the_key_as_query_only() {
+    let run = run_law(
+        &["law", "get", "--law-id", "001561"],
+        current_law_responses(),
+    );
+    success(&run);
+    let requests = run.law_requests.borrow();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].url, "https://www.law.go.kr/DRF/lawService.do");
+    assert_eq!(law_param(&requests[0], "target").as_deref(), Some("eflaw"));
+    assert_eq!(law_param(&requests[0], "ID").as_deref(), Some("001561"));
+    for request in requests.iter() {
+        assert_eq!(law_param(request, "OC").as_deref(), Some(SENTINEL_OC));
+        assert!(!request.url.contains(SENTINEL_OC));
+    }
+}
+
+#[test]
+fn law_get_as_of_selects_the_version_and_echoes_the_date() {
+    let run = run_law(
+        &["law", "get", "--law-id", "001561", "--as-of", "2023-06-01"],
+        as_of_law_responses(&sample("law-samples/get-eflaw-mst-efyd.response.json")),
+    );
+    let value = success(&run);
+    assert_eq!(value["request"]["as_of"], "2023-06-01");
+    assert_eq!(value["law"]["law_serial_no"], "247439");
+    let requests = run.law_requests.borrow();
+    let last = requests.last().unwrap();
+    assert_eq!(law_param(last, "MST").as_deref(), Some("247439"));
+    assert_eq!(law_param(last, "efYd").as_deref(), Some("20230101"));
+}
+
+#[test]
+fn law_get_offset_beyond_body_is_invalid_argument_after_the_response() {
+    let run = run_law(
+        &["law", "get", "--law-id", "001561", "--offset", "999999"],
+        current_law_responses(),
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 2);
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(error["details"]["argument"], "--offset");
+    assert!(error["hint"].as_str().unwrap().contains('자'), "{error}");
+}
+
+#[test]
+fn law_get_argument_errors_come_before_the_key_lookup() {
+    let cases: [(&[&str], &str); 5] = [
+        (&["law", "get", "--law-id", "ABC123"], "--law-id"),
+        (&["law", "get", "--law-id", "0015610"], "--law-id"),
+        (
+            &["law", "get", "--law-id", "001561", "--as-of", "2023-02-30"],
+            "--as-of",
+        ),
+        (
+            &["law", "get", "--law-id", "001561", "--as-of", "20230601"],
+            "--as-of",
+        ),
+        (
+            &["law", "get", "--law-id", "001561", "--max-chars", "0"],
+            "--max-chars",
+        ),
+    ];
+    for (args, argument) in cases {
+        let run = run_law_without_oc(args, vec![]);
+        let error = failure(&run);
+        assert_eq!(run.outcome.exit_code, 2, "{args:?}");
+        assert_eq!(error["code"], "invalid_argument", "{args:?}");
+        assert_eq!(error["details"]["argument"], argument, "{args:?}");
+        assert_eq!(run.oc_calls.get(), 0, "{args:?}");
+    }
+}
+
+#[test]
+fn law_id_without_leading_zeros_is_rejected_with_the_padded_value_in_hint() {
+    let run = run_law_without_oc(&["law", "get", "--law-id", "1561"], vec![]);
+    let error = failure(&run);
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(error["details"]["argument"], "--law-id");
+    assert_eq!(error["details"]["value"], "1561");
+    assert!(
+        error["hint"].as_str().unwrap().contains("001561"),
+        "{error}"
+    );
+    assert!(
+        error["message"].as_str().unwrap().contains("001561"),
+        "{error}"
+    );
+}
+
+#[test]
+fn missing_law_id_or_article_is_invalid_argument_naming_the_option() {
+    let run = run_offline(&["law", "get"]);
+    let error = failure(&run);
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(error["details"]["argument"], "--law-id");
+    let run = run_offline(&["law", "article", "--law-id", "001561"]);
+    let error = failure(&run);
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(error["details"]["argument"], "--article");
+    assert_eq!(run.oc_calls.get(), 0);
+}
+
+#[test]
+fn law_article_success_matches_the_contract_example() {
+    let run = run_law(
+        &["law", "article", "--law-id", "001561", "--article", "제1조"],
+        current_law_responses(),
+    );
+    let value = success(&run);
+    let mut expected = example("law-article.json");
+    expected["retrieved_at"] = serde_json::json!(T0);
+    assert_eq!(value, expected);
+}
+
+#[test]
+fn law_article_accepts_the_four_forms_and_echoes_the_input() {
+    for input in ["1", "제1조"] {
+        let run = run_law(
+            &["law", "article", "--law-id", "001561", "--article", input],
+            current_law_responses(),
+        );
+        let value = success(&run);
+        assert_eq!(value["request"]["article"], input);
+        assert_eq!(value["article"]["label"], "제1조");
+        assert_eq!(value["article"]["jo"], "000100");
+    }
+}
+
+#[test]
+fn law_article_as_of_requests_the_selected_version_with_jo() {
+    let run = run_law(
+        &[
+            "law",
+            "article",
+            "--law-id",
+            "001561",
+            "--article",
+            "제18조의2",
+            "--as-of",
+            "2023-06-01",
+        ],
+        as_of_law_responses(&sample(
+            "law-samples/article-eflaw-mst-efyd-jo.response.json",
+        )),
+    );
+    let value = success(&run);
+    assert_eq!(
+        value["request"],
+        serde_json::json!({"law_id": "001561", "article": "제18조의2", "as_of": "2023-06-01"})
+    );
+    assert_eq!(value["article"]["jo"], "001802");
+    assert_eq!(value["article"]["branch"], 2);
+    assert_eq!(value["law"]["law_serial_no"], "247439");
+    let requests = run.law_requests.borrow();
+    let last = requests.last().unwrap();
+    assert_eq!(law_param(last, "JO").as_deref(), Some("001802"));
+    assert_eq!(law_param(last, "MST").as_deref(), Some("247439"));
+}
+
+#[test]
+fn law_article_text_is_not_truncated() {
+    let run = run_law(
+        &[
+            "law",
+            "article",
+            "--law-id",
+            "001561",
+            "--article",
+            "18의2",
+            "--as-of",
+            "2023-06-01",
+        ],
+        as_of_law_responses(&sample(
+            "law-samples/article-eflaw-mst-efyd-jo.response.json",
+        )),
+    );
+    let value = success(&run);
+    assert!(value["article"]["text"].as_str().unwrap().chars().count() > 2000);
+}
+
+#[test]
+fn law_article_argument_errors_come_before_the_key_lookup() {
+    let cases: [(&str, &str); 5] = [
+        ("18-2", "--article"),
+        ("제18조제1항", "--article"),
+        ("제18조 의2", "--article"),
+        ("0", "--article"),
+        ("", "--article"),
+    ];
+    for (article, argument) in cases {
+        let run = run_law_without_oc(
+            &["law", "article", "--law-id", "001561", "--article", article],
+            vec![],
+        );
+        let error = failure(&run);
+        assert_eq!(run.outcome.exit_code, 2, "{article}");
+        assert_eq!(error["code"], "invalid_argument", "{article}");
+        assert_eq!(error["details"]["argument"], argument, "{article}");
+        assert_eq!(run.oc_calls.get(), 0, "{article}");
+        assert!(
+            error["hint"].as_str().unwrap().contains("제18조의2"),
+            "허용 형식을 알려야 한다: {error}"
+        );
+    }
+}
+
+#[test]
+fn law_article_bad_law_id_or_date_is_invalid_before_the_key_lookup() {
+    let run = run_law_without_oc(
+        &["law", "article", "--law-id", "1561", "--article", "18"],
+        vec![],
+    );
+    let error = failure(&run);
+    assert_eq!(error["details"]["argument"], "--law-id");
+    assert!(error["hint"].as_str().unwrap().contains("001561"));
+    let run = run_law_without_oc(
+        &[
+            "law",
+            "article",
+            "--law-id",
+            "001561",
+            "--article",
+            "18",
+            "--as-of",
+            "1899-12-31",
+        ],
+        vec![],
+    );
+    assert_eq!(failure(&run)["details"]["argument"], "--as-of");
+    assert_eq!(run.oc_calls.get(), 0);
+}
+
+#[test]
+fn missing_law_is_not_found_law_with_exit_four() {
+    let run = run_law(
+        &["law", "get", "--law-id", "999999"],
+        vec![json_response(&sample(
+            "law-samples/get-law-missing-id.response.json",
+        ))],
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 4);
+    assert_eq!(error["code"], "not_found");
+    assert_eq!(
+        error["details"],
+        serde_json::json!({"target": "law", "law_id": "999999"})
+    );
+}
+
+#[test]
+fn missing_article_is_not_found_article_with_exit_four() {
+    let run = run_law(
+        &["law", "article", "--law-id", "001561", "--article", "999"],
+        current_law_responses(),
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 4);
+    assert_eq!(
+        error["details"],
+        serde_json::json!({"target": "article", "law_id": "001561", "article": "999"})
+    );
+}
+
+#[test]
+fn as_of_before_the_first_version_is_not_found_version() {
+    let run = run_law(
+        &["law", "get", "--law-id", "001561", "--as-of", "2000-01-01"],
+        current_law_responses(),
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 4);
+    assert_eq!(
+        error["details"],
+        serde_json::json!({"target": "version", "law_id": "001561", "as_of": "2000-01-01"})
+    );
+}
+
+#[test]
+fn law_auth_failure_is_source_auth_exit_six_without_leaking_the_key() {
+    let run = run_law(
+        &law_search_args(),
+        vec![json_response(&sample(
+            "law-samples/error-auth-failed.response.json",
+        ))],
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 6);
+    assert_eq!(error["code"], "source_auth");
+    assert_eq!(error["retryable"], false);
+    assert_eq!(error["details"]["source"], "law.go.kr");
+    assert_eq!(
+        error["details"]["source_result"],
+        "사용자 정보 검증에 실패하였습니다."
+    );
+}
+
+#[test]
+fn law_html_response_is_source_format_not_json_exit_seven() {
+    let run = run_law(
+        &law_search_args(),
+        vec![raw_response(
+            200,
+            "text/html",
+            &sample("law-samples/error-html-page.response.html"),
+        )],
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 7);
+    assert_eq!(error["code"], "source_format");
+    assert_eq!(error["retryable"], true);
+    assert_eq!(error["details"]["source"], "law.go.kr");
+    assert_eq!(error["details"]["reason"], "not_json");
+}
+
+#[test]
+fn law_transport_failure_is_network_exit_eight_naming_law_go_kr() {
+    let run = run_law(
+        &law_search_args(),
+        vec![Err(taxsift_ingest_core::http::TransportError::Timeout)],
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 8);
+    assert_eq!(error["code"], "network");
+    assert_eq!(error["details"]["source"], "law.go.kr");
+    assert_eq!(error["details"]["reason"], "timeout");
+}
+
+#[test]
+fn source_echoing_the_key_is_rejected_and_never_printed() {
+    // 원천이 응답 필드에 인증키를 되돌려 보내도 출력에 나오지 않는다(run_full이 모든 출력을 검사한다).
+    let mut body: serde_json::Value = serde_json::from_str(&law_search_body()).unwrap();
+    body["LawSearch"]["law"][0]["법령명한글"] = serde_json::json!(format!("상속세 {SENTINEL_OC}"));
+    let run = run_law(&law_search_args(), vec![json_response(&body.to_string())]);
+    let error = failure(&run);
+    assert_eq!(error["code"], "source_format");
+    assert_eq!(run.outcome.exit_code, 7);
+}
+
+#[test]
+fn text_law_search_prints_one_line_per_law_and_page_info() {
+    let run = run_law(
+        &["law", "search", "상속세 및 증여세법", "--format", "text"],
+        vec![json_response(&law_search_body())],
+    );
+    assert_eq!(run.outcome.exit_code, 0);
+    assert_eq!(run.outcome.stderr, "");
+    assert_eq!(
+        run.outcome.stdout,
+        "001561  상속세 및 증여세법  법률  시행 2026-01-02\n\
+         003814  상속세 및 증여세법 시행령  대통령령  시행 2026-10-01\n\
+         007388  상속세 및 증여세법 시행규칙  재정경제부령  시행 2026-03-20\n\
+         페이지 1 (이번 3건, 전체 3건, 다음 페이지 없음)\n"
+    );
+}
+
+#[test]
+fn text_law_get_prints_header_blank_line_body_and_continuation_hint() {
+    let args = ["law", "get", "--law-id", "001561", "--max-chars", "20"];
+    let json_run = run_law(&args, current_law_responses());
+    let body = success(&json_run)["full_text"]["text"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mut text_args = args.to_vec();
+    text_args.extend(["--format", "text"]);
+    let run = run_law(&text_args, current_law_responses());
+    assert_eq!(run.outcome.exit_code, 0);
+    assert_eq!(run.outcome.stderr, "");
+    let head = "법령명: 상속세 및 증여세법\n\
+        구분: 법률\n\
+        시행일자: 2026-01-02\n\
+        법령ID: 001561\n\n";
+    assert_eq!(
+        run.outcome.stdout,
+        format!("{head}{body}\n(본문이 잘렸다. 이어 읽기: --offset 20)\n")
+    );
+}
+
+#[test]
+fn text_law_article_prints_label_title_and_the_whole_text() {
+    let run = run_law(
+        &[
+            "law",
+            "article",
+            "--law-id",
+            "001561",
+            "--article",
+            "제1조",
+            "--format",
+            "text",
+        ],
+        current_law_responses(),
+    );
+    assert_eq!(run.outcome.exit_code, 0);
+    assert_eq!(run.outcome.stderr, "");
+    let expected_text = example("law-article.json")["article"]["text"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        run.outcome.stdout,
+        format!(
+            "법령명: 상속세 및 증여세법\n\
+             법령ID: 001561\n\
+             조문: 제1조 목적\n\
+             시행일자: 2026-01-02\n\n\
+             {expected_text}\n"
+        )
+    );
+}
+
+#[test]
+fn text_law_output_escapes_terminal_control_characters_from_the_source() {
+    let mut body: serde_json::Value = serde_json::from_str(&law_search_body()).unwrap();
+    body["LawSearch"]["law"][0]["법령명한글"] = serde_json::json!("상속세\u{1b}[2J법");
+    let run = run_law(
+        &["law", "search", "상속세", "--format", "text"],
+        vec![json_response(&body.to_string())],
+    );
+    assert_eq!(run.outcome.exit_code, 0);
+    assert!(
+        !run.outcome.stdout.contains('\u{1b}'),
+        "{}",
+        run.outcome.stdout
+    );
+    assert!(run.outcome.stdout.contains("\\u{1b}[2J"));
+}
+
+#[test]
+fn law_errors_in_text_format_go_to_stderr_as_text() {
+    let run = run_law_without_oc(&["law", "search", "상속세", "--format", "text"], vec![]);
+    assert_eq!(run.outcome.stdout, "");
+    assert_eq!(run.outcome.exit_code, 3);
+    assert!(
+        run.outcome.stderr.starts_with("오류(config_missing): "),
+        "{}",
+        run.outcome.stderr
+    );
+}
+
+fn run_suggested(error: &serde_json::Value, responses: Responses) -> Run {
+    let suggested = error["suggested_commands"].as_array().unwrap();
+    assert_eq!(suggested.len(), 1, "{error}");
+    let words = shell_words(suggested[0].as_str().unwrap());
+    assert_eq!(words[0], "taxsift-ingest");
+    let again: Vec<&str> = words[1..].iter().map(String::as_str).collect();
+    run_law(&again, responses)
+}
+
+#[test]
+fn law_search_clamped_command_parses_back_and_succeeds() {
+    // 따옴표가 든 검색어와, 옵션처럼 보여 `--` 뒤에 둬야 하는 검색어.
+    let cases: [&[&str]; 3] = [
+        &["law", "search", "상속세 및 증여세법", "--limit", "500"],
+        &["law", "search", "상속 주택's", "--page", "0"],
+        &["law", "search", "--limit", "101", "--", "-상속"],
+    ];
+    for args in cases {
+        let error = failure(&run_law_without_oc(args, vec![]));
+        let run = run_suggested(&error, vec![json_response(&law_search_body())]);
+        assert_eq!(run.outcome.exit_code, 0, "{args:?}: {}", run.outcome.stderr);
+    }
+}
+
+#[test]
+fn law_id_without_zeros_suggests_the_padded_command_that_runs() {
+    let get = ["law", "get", "--law-id", "1561", "--max-chars", "300"];
+    let error = failure(&run_law_without_oc(&get, vec![]));
+    assert_eq!(
+        error["suggested_commands"],
+        serde_json::json!(["taxsift-ingest law get --law-id 001561 --max-chars 300"])
+    );
+    let run = run_suggested(&error, current_law_responses());
+    assert_eq!(run.outcome.exit_code, 0, "{}", run.outcome.stderr);
+
+    let article = [
+        "law",
+        "article",
+        "--law-id",
+        "1561",
+        "--article",
+        "제1조",
+        "--as-of",
+        "2026-06-01",
+    ];
+    let error = failure(&run_law_without_oc(&article, vec![]));
+    assert_eq!(
+        error["suggested_commands"],
+        serde_json::json!([
+            "taxsift-ingest law article --law-id 001561 --article 제1조 --as-of 2026-06-01"
+        ])
+    );
+    let run = run_suggested(
+        &error,
+        as_of_law_responses(&sample(
+            "law-samples/article-eflaw-mst-efyd-jo.response.json",
+        )),
+    );
+    // 표본 시행본 목록에 따라 결과가 달라질 수 있어 명령이 해석되어 요청까지 갔는지만 본다.
+    assert!(
+        !run.law_requests.borrow().is_empty(),
+        "{}",
+        run.outcome.stderr
+    );
+}
+
+#[test]
+fn padded_law_id_suggestion_is_withheld_when_another_argument_is_invalid() {
+    let error = failure(&run_law_without_oc(
+        &["law", "get", "--law-id", "1561", "--as-of", "2023-02-30"],
+        vec![],
+    ));
+    assert_eq!(error["details"]["argument"], "--law-id");
+    assert_eq!(error["suggested_commands"], serde_json::json!([]));
+}
+
+#[test]
+fn text_law_single_line_fields_keep_one_line_when_the_source_has_newlines() {
+    // 원천 법령명의 줄바꿈·탭이 가짜 줄을 끼워 넣지 못하고 글자로 남는다. 본문의 줄바꿈은 그대로다.
+    let mut body: serde_json::Value = serde_json::from_str(&law_search_body()).unwrap();
+    body["LawSearch"]["law"][0]["법령명한글"] = serde_json::json!("상속세\n003814  가짜 법령\t끝");
+    let run = run_law(
+        &["law", "search", "상속세", "--format", "text"],
+        vec![json_response(&body.to_string())],
+    );
+    assert_eq!(run.outcome.exit_code, 0);
+    let first = run.outcome.stdout.lines().next().unwrap();
+    assert!(
+        first.starts_with("001561  상속세\\n003814  가짜 법령\\t끝  법률"),
+        "{first}"
+    );
+    assert_eq!(run.outcome.stdout.lines().count(), 4);
+
+    let run = run_law(
+        &[
+            "law",
+            "get",
+            "--law-id",
+            "001561",
+            "--max-chars",
+            "20",
+            "--format",
+            "text",
+        ],
+        current_law_responses(),
+    );
+    assert!(run.outcome.stdout.contains("\n\n"), "본문 앞 빈 줄");
 }

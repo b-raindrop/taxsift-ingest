@@ -128,7 +128,8 @@ fn article_label(article: u16, branch: Option<u8>) -> String {
     }
 }
 
-fn validate_law_id(law_id: &str) -> Result<(), Error> {
+/// `--law-id`가 6자리 숫자인지. 0을 뺀 값은 채운 값을 알려 주며 거절한다.
+pub fn validate_law_id(law_id: &str) -> Result<(), Error> {
     if law_id.len() == 6 && law_id.bytes().all(|b| b.is_ascii_digit()) {
         return Ok(());
     }
@@ -142,7 +143,7 @@ fn validate_law_id(law_id: &str) -> Result<(), Error> {
 }
 
 /// `YYYY-MM-DD`가 달력에 있는 1900-01-01 이후 날짜인지 보고 `YYYYMMDD`로 돌려준다(cli-spec.md 6절).
-fn validate_as_of(as_of: &str) -> Result<String, Error> {
+pub fn validate_as_of(as_of: &str) -> Result<String, Error> {
     let bytes = as_of.as_bytes();
     let shaped = bytes.len() == 10
         && bytes.iter().enumerate().all(|(i, b)| {
@@ -163,6 +164,43 @@ fn validate_as_of(as_of: &str) -> Result<String, Error> {
             "YYYY-MM-DD 형식의 1900-01-01 이후 실제 날짜여야 한다",
         ))
     }
+}
+
+/// `--max-chars` 상한(출력 계약 5절). 전문은 core가 아니라 호출자가 자르므로 호출자가 먼저 확인한다.
+pub const MAX_CHARS_LIMIT: usize = 200_000;
+
+/// `law get --max-chars`가 `1..=200000`인지.
+pub fn validate_max_chars(max_chars: usize) -> Result<(), Error> {
+    if (1..=MAX_CHARS_LIMIT).contains(&max_chars) {
+        return Ok(());
+    }
+    Err(invalid(
+        "--max-chars",
+        &max_chars.to_string(),
+        "1 이상 200000 이하여야 한다",
+    ))
+}
+
+/// 검색어(공백만이면 안 되고 200자 이하), `--page`, `--limit` 범위.
+pub fn validate_search(query: &str, page: u32, limit: u32) -> Result<(), Error> {
+    if query.trim().is_empty() || query.chars().count() > 200 {
+        return Err(invalid("<QUERY>", query, "1자 이상 200자 이하여야 한다"));
+    }
+    if !(1..=MAX_PAGE).contains(&page) {
+        return Err(invalid(
+            "--page",
+            &page.to_string(),
+            "1 이상 1000 이하여야 한다",
+        ));
+    }
+    if !(1..=100).contains(&limit) {
+        return Err(invalid(
+            "--limit",
+            &limit.to_string(),
+            "1 이상 100 이하여야 한다",
+        ));
+    }
+    Ok(())
 }
 
 // ---------- 원천 값 읽기 ----------
@@ -278,23 +316,7 @@ impl<T: Transport> LawClient<T> {
 
     /// 법령명 부분 일치 검색(현행 법령, 공포일 기준).
     pub fn search(&self, query: &str, page: u32, limit: u32) -> Result<LawSearchResult, Error> {
-        if query.trim().is_empty() || query.chars().count() > 200 {
-            return Err(invalid("<QUERY>", query, "1자 이상 200자 이하여야 한다"));
-        }
-        if !(1..=MAX_PAGE).contains(&page) {
-            return Err(invalid(
-                "--page",
-                &page.to_string(),
-                "1 이상 1000 이하여야 한다",
-            ));
-        }
-        if !(1..=100).contains(&limit) {
-            return Err(invalid(
-                "--limit",
-                &limit.to_string(),
-                "1 이상 100 이하여야 한다",
-            ));
-        }
+        validate_search(query, page, limit)?;
         let body = self.fetch(
             "lawSearch.do",
             &[
