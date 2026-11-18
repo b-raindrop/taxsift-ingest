@@ -1081,3 +1081,79 @@ fn clamped_page_with_another_out_of_range_limit_suggests_no_command() {
     assert_eq!(error["code"], "invalid_argument");
     assert_eq!(error["suggested_commands"], serde_json::json!([]));
 }
+
+/// POSIX 셸의 단어 나누기 중 추천 명령이 쓰는 부분만 흉내 낸다: 작은따옴표와 따옴표 밖 `\` 이스케이프.
+fn shell_words(command: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let (mut quoted, mut in_word) = (false, false);
+    let mut chars = command.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' => {
+                quoted = !quoted;
+                in_word = true;
+            }
+            ' ' if !quoted => {
+                if in_word {
+                    words.push(std::mem::take(&mut word));
+                }
+                in_word = false;
+            }
+            // 따옴표 밖 `\`는 다음 글자를 그대로 둔다(`'\''`의 가운데 `'`).
+            '\\' if !quoted => {
+                word.extend(chars.next());
+                in_word = true;
+            }
+            _ => {
+                word.push(c);
+                in_word = true;
+            }
+        }
+    }
+    if in_word {
+        words.push(word);
+    }
+    words
+}
+
+#[test]
+fn suggested_search_commands_parse_back_and_succeed() {
+    // 추천 명령을 셸처럼 나눠 다시 실행하면 성공해야 한다. 옵션처럼 보이는 검색어와 따옴표가 든 검색어.
+    let cases: [&[&str]; 3] = [
+        &[
+            "ruling", "search", " -foo", "--type", "inquiry", "--limit", "500",
+        ],
+        &[
+            "ruling",
+            "search",
+            "--type",
+            "advance-ruling",
+            "--",
+            "-상속",
+        ],
+        &[
+            "ruling",
+            "search",
+            "상속 주택's",
+            "--type",
+            "inquiry",
+            "--page",
+            "0",
+        ],
+    ];
+    for args in cases {
+        let error = failure(&run_offline(args));
+        let suggested = error["suggested_commands"].as_array().unwrap();
+        assert_eq!(suggested.len(), 1, "{args:?}: {error}");
+        let words = shell_words(suggested[0].as_str().unwrap());
+        assert_eq!(words[0], "taxsift-ingest");
+        let again: Vec<&str> = words[1..].iter().map(String::as_str).collect();
+        let run = run_with(&again, vec![json_response(&inquiry_page1())]);
+        assert_eq!(
+            run.outcome.exit_code, 0,
+            "{again:?}: {}",
+            run.outcome.stderr
+        );
+    }
+}

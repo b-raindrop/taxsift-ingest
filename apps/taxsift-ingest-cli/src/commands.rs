@@ -249,12 +249,15 @@ fn clamped_search(args: &RulingSearchArgs, error: &Error) -> Option<String> {
 }
 
 /// 입력한 검색을 다시 실행하는 명령. 예정 옵션은 넣지 않고, 기본값과 같은 `--page`·`--limit`은 생략한다.
+/// 검색어는 계약 예시처럼 맨 앞에 둔다. `-`로 시작하면 옵션으로 읽히므로 `--` 뒤 맨 끝에 둔다.
 fn search_command(args: &RulingSearchArgs, nts_type: NtsType, page: u32, limit: u32) -> String {
-    let mut command = format!(
-        "taxsift-ingest ruling search {} --type {}",
-        shell_quote(args.query.trim()),
-        nts_type.as_str()
-    );
+    let query = args.query.trim();
+    let dash = query.starts_with('-');
+    let mut command = String::from("taxsift-ingest ruling search");
+    if !dash {
+        command.push_str(&format!(" {}", shell_quote(query)));
+    }
+    command.push_str(&format!(" --type {}", nts_type.as_str()));
     if page != 1 {
         command.push_str(&format!(" --page {page}"));
     }
@@ -265,6 +268,9 @@ fn search_command(args: &RulingSearchArgs, nts_type: NtsType, page: u32, limit: 
         if let Some(value) = value {
             command.push_str(&format!(" {name} {}", shell_quote(value)));
         }
+    }
+    if dash {
+        command.push_str(&format!(" -- {}", shell_quote(query)));
     }
     command
 }
