@@ -652,3 +652,27 @@ fn lookup_incomplete_details_match_the_schema_and_name_collections() {
         ])
     );
 }
+
+#[test]
+fn page_with_more_rows_than_requested_is_source_format_error() {
+    // 50행을 요청했는데 원천이 더 보내면 후보 목록과 처리 시간이 원천에 따라 무한히 늘 수 있다.
+    let rows: Vec<Value> = (0..51)
+        .map(|i| row(&format!("2000000000000{i:05}"), NUMBER, "01"))
+        .collect();
+    let (client, _fake) = client(vec![search_body(rows)]);
+
+    let error = client
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            error,
+            Error::SourceFormat {
+                reason: FormatReason::UnexpectedStructure,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}

@@ -165,9 +165,11 @@ impl<T: Transport> NtsClient<T> {
                 "sortField": "DCM_RGT_DTM/DESC",
             });
             let (data, meta) = self.action(SEARCH_ACTION_ID, &param_data)?;
+            // 요청한 행 수보다 많이 오면 후보 목록과 처리 시간이 원천에 따라 늘어나므로 거절한다.
             let rows = data
                 .get("body")
                 .and_then(Value::as_array)
+                .filter(|rows| rows.len() <= PAGE_ROWS)
                 .ok_or_else(|| meta.unexpected())?;
             for entry in rows {
                 let candidate = parse_row(entry.get("dcm").unwrap_or(&Value::Null), group)
