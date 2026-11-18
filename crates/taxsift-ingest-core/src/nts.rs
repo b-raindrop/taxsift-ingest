@@ -380,7 +380,7 @@ impl<T: Transport> NtsClient<T> {
             .cache
             .as_ref()
             .map(|_| cache_key(Source::Nts, action_id, &canonical_json(param_data)));
-        let mut fetch = None;
+        let mut missed = false;
         let cached = match (&self.cache, &key) {
             (Some(cache), Some(key)) => match cache.lookup(key) {
                 Lookup::Hit(entry) => Some(Response {
@@ -389,8 +389,8 @@ impl<T: Transport> NtsClient<T> {
                     body: entry.body,
                     retry_after: None,
                 }),
-                Lookup::Miss(at) => {
-                    fetch = Some(at);
+                Lookup::Miss => {
+                    missed = true;
                     None
                 }
             },
@@ -414,9 +414,9 @@ impl<T: Transport> NtsClient<T> {
         let data = check_envelope(&response, action_id)?;
         // 문서가 없다는 응답(`dcmDVO: null`)은 나중에 생길 수 있으므로 저장하지 않는다.
         let absent = data.get("dcmDVO").is_some_and(Value::is_null);
-        let pending = match (&self.cache, &key, fetch) {
-            (Some(cache), Some(key), Some(fetch)) if !absent => {
-                cache.defer(fetch, key, &response, ttl_ms, None)
+        let pending = match (&self.cache, &key) {
+            (Some(cache), Some(key)) if missed && !absent => {
+                cache.defer(key, &response, ttl_ms, None)
             }
             _ => Pending::none(),
         };

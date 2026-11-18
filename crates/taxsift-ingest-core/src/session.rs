@@ -66,6 +66,7 @@ impl Session {
             Rc::clone(&self.clock),
             Rc::clone(&self.sleeper),
             Rc::clone(&self.diagnostics),
+            Rc::clone(&self.budget),
         );
         let budgeted = BudgetTransport::new(
             throttled,

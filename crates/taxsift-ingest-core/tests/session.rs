@@ -138,3 +138,47 @@ fn retry_stops_when_the_shared_run_budget_has_no_time_left() {
     assert!(sleeper.millis().is_empty());
     assert_eq!(session.snapshot().retries, 0);
 }
+
+#[test]
+fn a_cache_miss_is_stored_with_the_time_the_successful_attempt_was_sent() {
+    use taxsift_ingest_core::nts::{BASE_URL, Group, NtsClient, NtsType, SearchRequest, Sort};
+    let dir = tempfile::tempdir().unwrap();
+    let clock = FakeClock::at(T0);
+    let sleeper = RecordingSleeper::new(&clock);
+    let session = session(&dir, &clock, &sleeper);
+    let body = support::sample("source-samples/search-inquiry-page1.response.json");
+    let transport = session.transport(
+        FakeTransport::new(vec![
+            status(503),
+            Ok(response(200, Some("application/json"), &body)),
+        ]),
+        Source::Nts,
+        Duration::from_secs(3),
+    );
+    let client = NtsClient::new(transport, BASE_URL).with_cache(session.client_cache(false));
+    let request = SearchRequest {
+        group: Group::Ruling,
+        nts_type: NtsType::Inquiry,
+        query: "상속주택".to_string(),
+        page: 1,
+        limit: 2,
+        from: None,
+        to: None,
+        exclude: vec![],
+        tax: vec![],
+        date_field: None,
+        sort: Sort::ProducedDesc,
+    };
+
+    client.search(&request).unwrap();
+
+    // 첫 시도 T0 → 503 → 백오프 1초 → 간격 슬롯(T0+3초)까지 2초 더 → 성공한 시도는 T0+3초에 나갔다.
+    let sent_at = T0 + 3000;
+    let stored: i64 = rusqlite::Connection::open(dir.path().join(CACHE_FILE_NAME))
+        .unwrap()
+        .query_row("SELECT stored_at_ms FROM entries", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(stored, sent_at, "조회한 시각(T0)이 아니라 보낸 시각이다");
+    assert_eq!(session.snapshot().earliest_fetch_ms, Some(sent_at));
+    assert_eq!(session.retrieved_at_ms(), sent_at);
+}

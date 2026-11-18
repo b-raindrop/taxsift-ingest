@@ -11,7 +11,7 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::cache::{ClientCache, Lookup, Pending, cache_key, canonical_query};
+use crate::cache::{ClientCache, Lookup, Pending, cache_key, canonical_query, text_leaks};
 use crate::config::LawOc;
 use crate::http::{Request, Response, Transport};
 use crate::model::{CodeName, DateValue, MAX_PAGE, Pagination, Source};
@@ -497,7 +497,7 @@ impl<T: Transport> LawClient<T> {
             .cache
             .as_ref()
             .map(|_| cache_key(Source::Law, endpoint, &canonical_query(params)));
-        let mut fetch = None;
+        let mut missed = false;
         let mut cached = None;
         if let (Some(cache), Some(key)) = (&self.cache, &key) {
             match cache.lookup(key) {
@@ -509,7 +509,7 @@ impl<T: Transport> LawClient<T> {
                         retry_after: None,
                     });
                 }
-                Lookup::Miss(at) => fetch = Some(at),
+                Lookup::Miss => missed = true,
             }
         }
         let response = match cached {
@@ -533,9 +533,10 @@ impl<T: Transport> LawClient<T> {
             }
         };
         let body = self.judge(&response)?;
-        if let (Some(cache), Some(key), Some(fetch)) = (&self.cache, &key, fetch) {
+        if let (Some(cache), Some(key)) = (&self.cache, &key)
+            && missed
+        {
             body.pending.set(cache.defer(
-                fetch,
                 key,
                 &response,
                 ttl_ms(endpoint, params),
@@ -599,8 +600,7 @@ impl<T: Transport> LawClient<T> {
 
     /// 문자열에 인증키가 들어 있는지. 원천이 키를 되돌려 보낸 경우를 잡는다(law-interface.md 3절).
     fn leaks(&self, text: &str) -> bool {
-        let oc = self.oc.expose();
-        !oc.is_empty() && text.contains(oc)
+        text_leaks(text, self.oc.expose())
     }
 
     /// 돌려줄 값에 인증키가 들어 있으면 고쳐 쓰지 않고 거절한다. 법령 문구를 바꾸면 변조가 된다(law-interface.md 2절).
@@ -654,6 +654,8 @@ impl<T: Transport> LawClient<T> {
         // 시행본 목록은 법령명으로 찾으므로 현행 전문에서 이름을 알아낸다.
         let body = self.fetch_current(law_id)?;
         let doc = document(&body, law_id, None)?;
+        // 요청한 법령의 전문인지 대조한다(현행 전문 조회와 같은 검증).
+        check_document(&body, doc, law_id, None)?;
         let name = doc
             .get("기본정보")
             .and_then(|info| text_field(info, "법령명_한글"))
@@ -721,16 +723,18 @@ impl<T: Transport> LawClient<T> {
                     effective: effective.to_string(),
                 });
             }
-            // 쪽 해석이 끝났다.
-            body.commit();
             let seen = seen_rows.len() as u64;
             if seen >= total {
+                // 마지막 쪽까지 판정을 통과했다.
+                body.commit();
                 return Ok(versions);
             }
             // 아직 남았는데 새 행이 없으면 빈 쪽이거나 같은 쪽의 반복이다.
             if seen_rows.len() == before || page >= MAX_VERSION_PAGES {
                 return Err(body.unexpected());
             }
+            // 반복·빈 쪽 판정까지 통과한 쪽만 저장한다.
+            body.commit();
             page += 1;
         }
     }

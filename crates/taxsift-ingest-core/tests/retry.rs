@@ -302,7 +302,8 @@ fn every_retry_attempt_spends_budget_and_exhaustion_is_not_retried() {
     // 시도 둘을 쓰고 셋째는 예산이 거절한다. 거절은 재시도 대상이 아니라 그대로 돌려준다.
     assert_eq!(retry.send(&req()), Err(TransportError::BudgetExceeded));
     assert_eq!(diagnostics.snapshot().requests, 2);
-    assert_eq!(diagnostics.snapshot().retries, 2);
+    // 예산이 거절한 셋째 시도는 재시도로 세지 않는다. 실제로 시작한 재시도는 둘째 시도 하나다.
+    assert_eq!(diagnostics.snapshot().retries, 1);
 }
 
 #[test]

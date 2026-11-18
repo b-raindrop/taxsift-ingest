@@ -1,11 +1,11 @@
 use std::io::Write;
 use std::rc::Rc;
+use std::time::Duration;
 
 use taxsift_ingest_cli::{Context, run};
 use taxsift_ingest_core::config::{self, Platform};
 use taxsift_ingest_core::http::{DEFAULT_TIMEOUT, UreqTransport};
 use taxsift_ingest_core::runtime::{SystemClock, SystemJitter, ThreadSleeper};
-use taxsift_ingest_core::{law, nts};
 
 fn env_var(name: &str) -> Option<String> {
     std::env::var(name).ok()
@@ -20,14 +20,10 @@ fn main() {
         Platform::Unix
     };
     let ctx = Context {
-        nts: Box::new(UreqTransport::new(
-            DEFAULT_TIMEOUT,
-            nts::MIN_REQUEST_INTERVAL,
-        )),
-        law: Box::new(UreqTransport::new(
-            DEFAULT_TIMEOUT,
-            law::MIN_REQUEST_INTERVAL,
-        )),
+        // 요청 간격은 `Session`의 간격 래퍼가 유일하게 책임진다(저장소를 쓸 수 없으면 프로세스 안 간격으로 대신한다).
+        // 전송이 따로 `min_interval`만큼 더 기다리면 예약한 슬롯 뒤에 이중 대기가 생겨 간격이 깨진다.
+        nts: Box::new(UreqTransport::new(DEFAULT_TIMEOUT, Duration::ZERO)),
+        law: Box::new(UreqTransport::new(DEFAULT_TIMEOUT, Duration::ZERO)),
         law_oc: Box::new(move || {
             config::resolve_law_oc(
                 env_var,

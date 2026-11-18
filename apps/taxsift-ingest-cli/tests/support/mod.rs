@@ -42,11 +42,16 @@ pub fn assert_matches_schema(value: &Value) {
 pub struct Fake {
     responses: RefCell<VecDeque<Result<Response, TransportError>>>,
     pub requests: Rc<RefCell<Vec<Request>>>,
+    /// 요청 하나가 걸린 시간만큼 시계를 보낸다(느린 원천 흉내).
+    latency: Option<(Rc<Cell<i64>>, i64)>,
 }
 
 impl Transport for Fake {
     fn send(&self, request: &Request) -> Result<Response, TransportError> {
         self.requests.borrow_mut().push(request.clone());
+        if let Some((clock, latency_ms)) = &self.latency {
+            clock.set(clock.get() + latency_ms);
+        }
         self.responses
             .borrow_mut()
             .pop_front()
@@ -143,6 +148,8 @@ pub struct Setup {
     pub cache_dir: Option<PathBuf>,
     pub clock: Rc<Cell<i64>>,
     pub sleep_factor: i64,
+    /// 요청마다 걸리는 시간(밀리초). 0이면 시계를 보내지 않는다.
+    pub request_latency_ms: i64,
 }
 
 impl Setup {
@@ -151,6 +158,7 @@ impl Setup {
             cache_dir,
             clock: Rc::new(Cell::new(i64::try_from(unix_seconds).unwrap() * 1000)),
             sleep_factor: 1,
+            request_latency_ms: 0,
         }
     }
 
@@ -164,6 +172,10 @@ impl Setup {
             .expect("캐시 폴더가 있어야 한다")
             .join("cache.sqlite3")
     }
+}
+
+fn latency(setup: &Setup) -> Option<(Rc<Cell<i64>>, i64)> {
+    (setup.request_latency_ms > 0).then(|| (Rc::clone(&setup.clock), setup.request_latency_ms))
 }
 
 /// 두 원천의 응답과 인증키 결과, 실행 환경을 모두 정해서 실행한다.
@@ -183,10 +195,12 @@ pub fn run_setup(
         nts: Box::new(Fake {
             responses: RefCell::new(nts.into()),
             requests: Rc::clone(&requests),
+            latency: latency(setup),
         }),
         law: Box::new(Fake {
             responses: RefCell::new(law.into()),
             requests: Rc::clone(&law_requests),
+            latency: latency(setup),
         }),
         law_oc: Box::new(move || {
             calls.set(calls.get() + 1);

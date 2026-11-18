@@ -265,3 +265,19 @@ fn response_debug_shows_retry_after_but_never_the_body() {
     assert!(shown.contains("retry_after"), "{shown}");
     assert!(!shown.contains("SECRET-BODY"), "{shown}");
 }
+
+#[test]
+fn a_per_request_timeout_shorter_than_the_default_applies() {
+    let (url, _listener) = silent_server();
+    // 전송 기본값은 5초지만 이 요청은 100밀리초만 기다린다.
+    let started = std::time::Instant::now();
+    let error = transport()
+        .send(&Request::get(&url).timeout(Duration::from_millis(100)))
+        .unwrap_err();
+    assert_eq!(error, TransportError::Timeout);
+    assert!(
+        started.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        started.elapsed()
+    );
+}

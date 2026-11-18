@@ -2,6 +2,7 @@
 
 mod support;
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -11,14 +12,15 @@ use serde_json::{Value, json};
 use support::{FakeClock, FakeTransport, RecordingSleeper, response, sample};
 use taxsift_ingest_core::cache::{
     CACHE_FILE_NAME, CacheOptions, CacheStore, ClientCache, StoreHandle, ThrottleTransport,
-    cache_key, canonical_json, canonical_query, clear,
+    cache_key, canonical_json, canonical_query, clear, recover,
 };
 use taxsift_ingest_core::config::{LawOc, resolve_law_oc};
 use taxsift_ingest_core::diagnostics::{CacheState, Diagnostics};
-use taxsift_ingest_core::http::{Request, Transport, TransportError};
+use taxsift_ingest_core::http::{Request, RunBudget, Transport, TransportError};
 use taxsift_ingest_core::law::LawClient;
 use taxsift_ingest_core::model::Source;
 use taxsift_ingest_core::nts::{BASE_URL, Group, NtsClient, NtsType, SearchRequest, Sort};
+use taxsift_ingest_core::runtime::Sleeper;
 use taxsift_ingest_core::{Error, FormatReason};
 
 const T0: i64 = 1_800_000_000_000;
@@ -84,6 +86,10 @@ impl Env {
     fn state(&self) -> CacheState {
         self.diagnostics.snapshot().cache
     }
+}
+
+fn budget(env: &Env) -> Rc<RunBudget> {
+    Rc::new(RunBudget::standard(Rc::new(env.clock.clone())))
 }
 
 fn store(env: &Env) -> CacheStore {
@@ -242,83 +248,6 @@ fn write_lock_held_elsewhere_makes_put_fail_fast_but_reads_still_work() {
     assert_eq!(store.get("k", T0 + 1).unwrap().unwrap().body, b"v");
 }
 
-#[test]
-fn oldest_entries_are_evicted_down_to_ninety_percent_of_the_cap() {
-    let env = Env::new();
-    let small = CacheOptions {
-        cap_bytes: 1000,
-        busy_timeout: Duration::ZERO,
-    };
-    let store = CacheStore::open(&env.path(), &small, &env.clock).unwrap();
-    // 항목마다 키와 본문을 합쳐 약 290바이트다.
-    let body = [b'x'; 280];
-    for (i, key) in ["a", "b", "c"].iter().enumerate() {
-        store.put(key, &body, None, T0 + i as i64, DAY).unwrap();
-    }
-    for key in ["a", "b", "c"] {
-        assert!(
-            store.get(key, T0 + 10).unwrap().is_some(),
-            "{key}: 상한 이하라 그대로"
-        );
-    }
-
-    store.put("d", &body, None, T0 + 3, DAY).unwrap();
-
-    assert!(
-        store.get("a", T0 + 10).unwrap().is_none(),
-        "가장 오래된 항목이 지워진다"
-    );
-    for key in ["b", "c", "d"] {
-        assert!(store.get(key, T0 + 10).unwrap().is_some(), "{key}");
-    }
-}
-
-#[test]
-fn eviction_goes_down_to_ninety_percent_not_just_under_the_cap() {
-    let env = Env::new();
-    let small = CacheOptions {
-        cap_bytes: 1000,
-        busy_timeout: Duration::ZERO,
-    };
-    let store = CacheStore::open(&env.path(), &small, &env.clock).unwrap();
-    // 항목마다 약 320바이트라 넷이면 1280이다. 하나만 지우면 960으로 상한 아래지만 90 %(900)를 넘는다.
-    for (i, key) in ["a", "b", "c", "d"].iter().enumerate() {
-        store
-            .put(key, &[b'x'; 319], None, T0 + i as i64, DAY)
-            .unwrap();
-    }
-
-    assert!(store.get("a", T0 + 10).unwrap().is_none());
-    assert!(
-        store.get("b", T0 + 10).unwrap().is_none(),
-        "90 % 이하가 될 때까지 더 지운다"
-    );
-    assert!(store.get("c", T0 + 10).unwrap().is_some());
-    assert!(store.get("d", T0 + 10).unwrap().is_some());
-}
-
-#[test]
-fn eviction_removes_as_many_oldest_entries_as_needed() {
-    let env = Env::new();
-    let small = CacheOptions {
-        cap_bytes: 1000,
-        busy_timeout: Duration::ZERO,
-    };
-    let store = CacheStore::open(&env.path(), &small, &env.clock).unwrap();
-    for (i, key) in ["a", "b", "c", "d"].iter().enumerate() {
-        store
-            .put(key, &[b'x'; 200], None, T0 + i as i64, DAY)
-            .unwrap();
-    }
-    // 큰 항목 하나가 들어와 합계가 상한을 크게 넘는다. 90%(900) 이하가 될 때까지 오래된 순으로 지운다.
-    store.put("big", &[b'y'; 600], None, T0 + 10, DAY).unwrap();
-
-    assert!(store.get("big", T0 + 20).unwrap().is_some());
-    assert!(store.get("a", T0 + 20).unwrap().is_none());
-    assert!(store.get("b", T0 + 20).unwrap().is_none());
-    assert!(store.get("c", T0 + 20).unwrap().is_none());
-}
-
 // ---------- 간격 예약 ----------
 
 #[test]
@@ -372,6 +301,7 @@ fn throttled(
         Rc::new(env.clock.clone()),
         Rc::new(sleeper.clone()),
         Rc::clone(&env.diagnostics),
+        budget(env),
     )
 }
 
@@ -461,6 +391,7 @@ fn unavailable_store_falls_back_to_in_process_spacing() {
         Rc::new(env.clock.clone()),
         Rc::new(sleeper.clone()),
         Rc::clone(&env.diagnostics),
+        budget(&env),
     );
     t.send(&get_request()).unwrap();
     t.send(&get_request()).unwrap();
@@ -1394,4 +1325,667 @@ fn nts_detail_that_fails_to_parse_is_not_cached() {
     let again = nts_client(&env, false, &[bad]);
     assert!(again.get_by_id("1", 20_000, 0).is_err());
     assert_eq!(sent(&again), 1);
+}
+
+// ====================================================================
+// 리뷰 반영: 예산·간격, 확정 시점, 인증키, 파일 처리
+// ====================================================================
+
+fn throttled_with(
+    env: &Env,
+    inner: impl Transport,
+    source: Source,
+    interval: Duration,
+    sleeper: Rc<dyn Sleeper>,
+    budget: Rc<RunBudget>,
+) -> ThrottleTransport<impl Transport> {
+    ThrottleTransport::new(
+        inner,
+        source,
+        interval,
+        env.handle(),
+        Rc::new(env.clock.clone()),
+        sleeper,
+        Rc::clone(&env.diagnostics),
+        budget,
+    )
+}
+
+// ---------- A1: 슬롯이 마감보다 늦으면 기다리지 않는다 ----------
+
+#[test]
+fn a_slot_past_the_run_deadline_ends_as_budget_exceeded_without_waiting_or_reserving() {
+    let env = Env::new();
+    // 다른 프로세스가 하루 뒤로 예약해 둔 상태.
+    let other = store(&env);
+    other.reserve_slot("law.go.kr", T0 + DAY, 2000).unwrap();
+    let sleeper = RecordingSleeper::new(&env.clock);
+    let t = throttled_with(
+        &env,
+        FakeTransport::new(vec![ok()]),
+        Source::Law,
+        Duration::from_secs(2),
+        Rc::new(sleeper.clone()),
+        budget(&env),
+    );
+
+    assert_eq!(t.send(&get_request()), Err(TransportError::BudgetExceeded));
+
+    assert!(sleeper.millis().is_empty(), "하루를 기다리지 않는다");
+    assert_eq!(
+        other.reserve_slot("law.go.kr", T0, 2000).unwrap(),
+        T0 + DAY + 2000,
+        "쓰지 않을 슬롯으로 예약을 더 밀지 않는다"
+    );
+}
+
+#[test]
+fn reserve_slot_before_refuses_a_slot_past_the_deadline_and_leaves_the_row_alone() {
+    let env = Env::new();
+    let store = store(&env);
+    store.reserve_slot("law.go.kr", T0 + DAY, 2000).unwrap();
+
+    assert_eq!(
+        store
+            .reserve_slot_before("law.go.kr", T0, 2000, T0 + 60_000)
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        store
+            .reserve_slot_before("law.go.kr", T0, 2000, T0 + 2 * DAY)
+            .unwrap(),
+        Some(T0 + DAY + 2000)
+    );
+}
+
+#[test]
+fn an_in_process_slot_past_the_deadline_is_refused_too() {
+    let env = Env::new();
+    let sleeper = RecordingSleeper::new(&env.clock);
+    let handle = Rc::new(StoreHandle::new(
+        None,
+        options(),
+        Rc::new(env.clock.clone()),
+        Rc::clone(&env.diagnostics),
+    ));
+    // 남은 시간이 1초뿐인데 간격이 3초라 둘째 요청의 슬롯이 마감 뒤다.
+    let budget = Rc::new(RunBudget::new(Rc::new(env.clock.clone()), 30, 1_000));
+    let t = ThrottleTransport::new(
+        FakeTransport::new(vec![ok(), ok()]),
+        Source::Nts,
+        Duration::from_secs(3),
+        handle,
+        Rc::new(env.clock.clone()),
+        Rc::new(sleeper.clone()),
+        Rc::clone(&env.diagnostics),
+        budget,
+    );
+    t.send(&get_request()).unwrap();
+    assert_eq!(t.send(&get_request()), Err(TransportError::BudgetExceeded));
+    assert!(sleeper.millis().is_empty());
+}
+
+/// 요청받은 시간의 100배가 지나 버리는 대기. 기다리는 동안 마감이 지날 수 있다.
+struct SlowSleeper(FakeClock);
+
+impl Sleeper for SlowSleeper {
+    fn sleep(&self, duration: Duration) {
+        self.0
+            .advance(i64::try_from(duration.as_millis()).unwrap() * 100);
+    }
+}
+
+#[test]
+fn the_budget_is_checked_again_right_before_sending() {
+    let env = Env::new();
+    store(&env)
+        .reserve_slot("law.go.kr", T0 + 2000, 2000)
+        .unwrap();
+    let t = throttled_with(
+        &env,
+        FakeTransport::new(vec![]),
+        Source::Law,
+        Duration::from_secs(2),
+        Rc::new(SlowSleeper(env.clock.clone())),
+        budget(&env),
+    );
+
+    // 슬롯은 2초 뒤라 마감 안이지만, 기다리는 사이 마감이 지났다. 전송하지 않는다(전송하면 FakeTransport가 패닉한다).
+    assert_eq!(t.send(&get_request()), Err(TransportError::BudgetExceeded));
+}
+
+#[test]
+fn the_send_timeout_is_capped_by_the_remaining_run_time() {
+    let env = Env::new();
+    let fake = Rc::new(FakeTransport::new(vec![ok(), ok()]));
+    let sleeper = RecordingSleeper::new(&env.clock);
+    let t = throttled_with(
+        &env,
+        Shared(Rc::clone(&fake)),
+        Source::Law,
+        Duration::ZERO,
+        Rc::new(sleeper),
+        budget(&env),
+    );
+
+    t.send(&get_request()).unwrap();
+    env.clock.advance(50_000);
+    t.send(&get_request()).unwrap();
+
+    let sent = fake.requests.borrow();
+    assert_eq!(
+        sent[0].timeout, None,
+        "남은 시간이 넉넉하면 전송 기본값을 쓴다"
+    );
+    assert_eq!(sent[1].timeout, Some(Duration::from_secs(10)));
+}
+
+// ---------- C1·C2: 해석을 끝까지 통과한 응답만 저장한다 ----------
+
+fn eflaw_list(total: &str) -> String {
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/law/eflaw-list-001561.json");
+    let mut list: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    list["LawSearch"]["totalCnt"] = json!(total);
+    list.to_string()
+}
+
+#[test]
+fn a_repeated_version_list_page_is_not_cached() {
+    let env = Env::new();
+    let doc = sample("law-samples/get-eflaw-id.response.json");
+    // 전체 10건이라 둘째 쪽을 요청하는데, 둘째 쪽이 첫 쪽의 반복이다.
+    let list = eflaw_list("10");
+    let client = law_client(&env, false, &[doc, list.clone(), list]);
+
+    let result = client.get("001561", Some("2023-06-01"));
+
+    assert!(
+        matches!(
+            result,
+            Err(Error::SourceFormat {
+                reason: FormatReason::UnexpectedStructure,
+                ..
+            })
+        ),
+        "{result:?}"
+    );
+    // 현행 전문과 정상인 첫 쪽만 저장된다. 반복 판정에 걸린 둘째 쪽은 저장하지 않는다.
+    assert_eq!(entry_count(&env.path()), 2);
+}
+
+#[test]
+fn a_current_document_for_another_law_is_not_cached_by_the_as_of_lookup() {
+    let env = Env::new();
+    let mut doc: Value =
+        serde_json::from_str(&sample("law-samples/get-eflaw-id.response.json")).unwrap();
+    doc["법령"]["기본정보"]["법령ID"] = json!("999999");
+    let client = law_client(
+        &env,
+        false,
+        &[
+            doc.to_string(),
+            eflaw_list("4"),
+            sample("law-samples/get-eflaw-mst-efyd.response.json"),
+        ],
+    );
+
+    let result = client.get("001561", Some("2023-06-01"));
+
+    assert!(
+        matches!(
+            result,
+            Err(Error::SourceFormat {
+                reason: FormatReason::UnexpectedStructure,
+                ..
+            })
+        ),
+        "요청한 법령ID와 다른 전문은 거절한다: {result:?}"
+    );
+    assert_eq!(entry_count(&env.path()), 0);
+}
+
+// ---------- D: 인증키 ----------
+
+/// 검색 표본에서 출력에 쓰이지 않는 칸(`비고`)에 값을 넣은 응답 본문 텍스트.
+fn search_with_unused_field(raw_json_string: &str) -> String {
+    let mut value: Value = serde_json::from_str(&law_search_body()).unwrap();
+    value["LawSearch"]["비고"] = json!("@@");
+    value
+        .to_string()
+        .replace("\"@@\"", &format!("\"{raw_json_string}\""))
+}
+
+#[test]
+fn a_key_hidden_in_an_unused_field_by_any_encoding_is_never_stored() {
+    let forms = [
+        ("raw", OC.to_string()),
+        ("json unicode escape", "\\u0054EST-OC-9f3a71".to_string()),
+        ("percent upper", "TEST%2DOC%2D9f3a71".to_string()),
+        ("percent lower", "TEST%2dOC%2d9f3a71".to_string()),
+        (
+            "percent in a link",
+            "/x?a=1&b=%54EST%2DOC-9f3a71".to_string(),
+        ),
+    ];
+    for (name, form) in forms {
+        let env = Env::new();
+        let body = search_with_unused_field(&form);
+        let client = law_client(&env, false, std::slice::from_ref(&body));
+
+        let result = client.search("상속세", 1, 10);
+
+        assert!(
+            result.is_ok(),
+            "{name}: 출력과 무관한 칸이라 조회는 성공한다: {result:?}"
+        );
+        assert_eq!(
+            entry_count(&env.path()),
+            0,
+            "{name}: 키가 든 본문은 저장하지 않는다"
+        );
+    }
+}
+
+#[test]
+fn a_key_used_as_an_object_key_is_never_stored() {
+    let env = Env::new();
+    let mut value: Value = serde_json::from_str(&law_search_body()).unwrap();
+    value["LawSearch"][format!("x{OC}")] = json!("y");
+    let body = value.to_string();
+
+    law_client(&env, false, &[body])
+        .search("상속세", 1, 10)
+        .unwrap();
+
+    assert_eq!(entry_count(&env.path()), 0);
+}
+
+#[test]
+fn an_encoded_key_in_an_output_field_is_rejected_like_a_raw_one() {
+    for form in ["TEST%2DOC%2D9f3a71", "TEST%2dOC%2d9f3a71", "TEST-OC-9f3a71"] {
+        let env = Env::new();
+        let mut value: Value = serde_json::from_str(&law_search_body()).unwrap();
+        value["LawSearch"]["law"][0]["법령명한글"] = json!(format!("상속세 {form}"));
+        let result = law_client(&env, false, &[value.to_string()]).search("상속세", 1, 10);
+        assert!(
+            matches!(result, Err(Error::SourceFormat { .. })),
+            "{form}: {result:?}"
+        );
+        assert_eq!(entry_count(&env.path()), 0, "{form}");
+    }
+}
+
+#[test]
+fn an_encoded_key_in_an_error_response_is_blanked_from_the_error() {
+    let env = Env::new();
+    let mut value: Value =
+        serde_json::from_str(&sample("law-samples/error-auth-failed.response.json")).unwrap();
+    value["result"] = json!("사용자 정보 검증에 실패 TEST%2DOC%2D9f3a71");
+    value["msg"] = json!("TEST%2dOC%2d9f3a71 확인");
+    let result = law_client(&env, false, &[value.to_string()]).search("상속세", 1, 10);
+
+    let Err(error) = result else {
+        panic!("인증 오류여야 한다")
+    };
+    let shown = format!("{error:?}");
+    assert!(!shown.contains("%2D") && !shown.contains("%2d"), "{shown}");
+    match error {
+        Error::SourceAuth {
+            source_result,
+            source_message,
+        } => {
+            assert_eq!(source_result, "");
+            assert_eq!(source_message, None);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+fn stored_content_type(path: &Path) -> Option<String> {
+    Connection::open(path)
+        .unwrap()
+        .query_row("SELECT content_type FROM entries", [], |r| r.get(0))
+        .unwrap()
+}
+
+#[test]
+fn only_known_content_types_are_stored() {
+    let long_param = format!("application/json; charset=UTF-8; x={}", "a".repeat(120));
+    let cases: Vec<(String, Option<&str>)> = vec![
+        (
+            "application/json;charset=UTF-8".into(),
+            Some("application/json;charset=UTF-8"),
+        ),
+        ("application/json".into(), Some("application/json")),
+        ("application/vnd.evil+json".into(), None),
+        ("application/json; secret=TEST-OC-9f3a71x".into(), None),
+        (long_param, None),
+        ("application/json; charset=UTF-8; foo=bar".into(), None),
+    ];
+    for (content_type, expected) in cases {
+        let env = Env::new();
+        let client = LawClient::new(
+            FakeTransport::new(vec![Ok(response(
+                200,
+                Some(&content_type),
+                &law_search_body(),
+            ))]),
+            LAW_BASE,
+            oc(),
+        )
+        .with_cache(env.cache(false));
+        client.search("상속세", 1, 10).unwrap();
+        assert_eq!(
+            stored_content_type(&env.path()).as_deref(),
+            expected,
+            "{content_type}"
+        );
+    }
+}
+
+// ---------- A3: 저장 시각은 성공한 시도를 보낸 시각 ----------
+// (core/tests/session.rs)
+
+// ---------- E1: 손상 복구는 프로세스 사이에서 직렬화한다 ----------
+
+fn corrupt_files(dir: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            p.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("cache.sqlite3.corrupt-")
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn a_late_recovery_keeps_the_database_another_process_already_recreated() {
+    let env = Env::new();
+    std::fs::write(env.path(), b"garbage").unwrap();
+    let first = store(&env); // 이 프로세스가 복구한다.
+    first.put("k", b"v", None, T0, DAY).unwrap();
+
+    // 다른 프로세스는 앞서 손상을 보고 복구에 들어왔다. 잠금 안에서 다시 확인하면 멀쩡하므로 옮기지 않는다.
+    let second = recover(&env.path(), &options(), &env.clock).unwrap();
+
+    assert_eq!(second.get("k", T0 + 1).unwrap().unwrap().body, b"v");
+    assert_eq!(corrupt_files(env.dir.path()).len(), 1);
+}
+
+#[test]
+fn a_corrupt_file_name_that_already_exists_is_not_overwritten() {
+    let env = Env::new();
+    let taken = env
+        .dir
+        .path()
+        .join(format!("{CACHE_FILE_NAME}.corrupt-{T0}"));
+    std::fs::write(&taken, b"keep me").unwrap();
+    std::fs::write(env.path(), b"garbage again").unwrap();
+
+    let _store = store(&env);
+
+    assert_eq!(std::fs::read(&taken).unwrap(), b"keep me");
+    let others: Vec<_> = corrupt_files(env.dir.path())
+        .into_iter()
+        .filter(|p| *p != taken)
+        .collect();
+    assert_eq!(others.len(), 1, "{others:?}");
+    assert_eq!(std::fs::read(&others[0]).unwrap(), b"garbage again");
+}
+
+#[test]
+fn recovery_takes_the_lock_file_in_the_cache_directory() {
+    let env = Env::new();
+    std::fs::write(env.path(), b"garbage").unwrap();
+    let _store = store(&env);
+    assert!(env.dir.path().join("cache.lock").exists());
+}
+
+// ---------- E2: 심볼릭 링크는 따라가지 않는다 ----------
+
+#[cfg(unix)]
+mod symlinks {
+    use super::*;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    #[test]
+    fn a_symlinked_cache_directory_is_not_used() {
+        let env = Env::new();
+        let real = env.dir.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        let link = env.dir.path().join("link");
+        symlink(&real, &link).unwrap();
+
+        let result = CacheStore::open(&link.join(CACHE_FILE_NAME), &options(), &env.clock);
+
+        assert!(result.is_err());
+        assert!(
+            !real.join(CACHE_FILE_NAME).exists(),
+            "링크 너머에 만들지 않는다"
+        );
+    }
+
+    #[test]
+    fn a_symlinked_cache_file_or_sidecar_is_not_used() {
+        for suffix in ["", "-wal", "-shm"] {
+            let env = Env::new();
+            drop(store(&env));
+            let target = env.dir.path().join("elsewhere");
+            std::fs::write(&target, b"precious").unwrap();
+            let link = PathBuf::from(format!("{}{suffix}", env.path().display()));
+            let _ = std::fs::remove_file(&link);
+            symlink(&target, &link).unwrap();
+
+            let result = CacheStore::open(&env.path(), &options(), &env.clock);
+
+            assert!(result.is_err(), "{suffix:?}");
+            assert_eq!(std::fs::read(&target).unwrap(), b"precious", "{suffix:?}");
+        }
+    }
+
+    #[test]
+    fn a_symlinked_cache_is_reported_unavailable_and_the_command_still_works() {
+        let env = Env::new();
+        let target = env.dir.path().join("elsewhere");
+        std::fs::write(&target, b"precious").unwrap();
+        symlink(&target, env.path()).unwrap();
+        let body = nts_body();
+
+        nts_client(&env, false, &[&body])
+            .search(&nts_search_request("상속주택"))
+            .unwrap();
+
+        assert_eq!(env.state(), CacheState::Unavailable);
+        assert_eq!(std::fs::read(&target).unwrap(), b"precious");
+    }
+
+    #[test]
+    fn clear_refuses_symlinks_and_removes_nothing() {
+        for suffix in ["", "-wal", "-shm"] {
+            let env = Env::new();
+            let target = env.dir.path().join("elsewhere");
+            std::fs::write(&target, b"precious").unwrap();
+            let link = PathBuf::from(format!("{}{suffix}", env.path().display()));
+            symlink(&target, &link).unwrap();
+
+            assert!(clear(&env.path()).is_err(), "{suffix:?}");
+
+            assert!(
+                std::fs::symlink_metadata(&link)
+                    .unwrap()
+                    .file_type()
+                    .is_symlink(),
+                "링크 자체도 지우지 않는다 {suffix:?}"
+            );
+            assert_eq!(std::fs::read(&target).unwrap(), b"precious");
+        }
+    }
+
+    #[test]
+    fn clear_refuses_a_symlinked_directory() {
+        let env = Env::new();
+        let real = env.dir.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        std::fs::write(real.join(CACHE_FILE_NAME), b"keep").unwrap();
+        let link = env.dir.path().join("link");
+        symlink(&real, &link).unwrap();
+
+        assert!(clear(&link.join(CACHE_FILE_NAME)).is_err());
+        assert_eq!(std::fs::read(real.join(CACHE_FILE_NAME)).unwrap(), b"keep");
+    }
+
+    #[test]
+    fn a_newly_created_cache_directory_is_private() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a/b").join(CACHE_FILE_NAME);
+
+        let _store = CacheStore::open(&path, &options(), &FakeClock::at(T0)).unwrap();
+
+        let mode = std::fs::metadata(path.parent().unwrap())
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
+}
+
+// ---------- E3: 용량 상한은 실제 파일 크기 ----------
+
+fn file_bytes(path: &Path) -> u64 {
+    let len = |p: PathBuf| std::fs::metadata(p).map_or(0, |m| m.len());
+    len(path.to_path_buf()) + len(PathBuf::from(format!("{}-wal", path.display())))
+}
+
+#[test]
+fn size_includes_the_content_type() {
+    let env = Env::new();
+    let store = store(&env);
+    store
+        .put("k", &[b'x'; 10], Some("text/plain"), T0, DAY)
+        .unwrap();
+    let size: i64 = Connection::open(env.path())
+        .unwrap()
+        .query_row("SELECT size FROM entries", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(size, 1 + 10 + 10);
+}
+
+#[test]
+fn new_databases_use_incremental_auto_vacuum() {
+    let env = Env::new();
+    let _store = store(&env);
+    let mode: i64 = Connection::open(env.path())
+        .unwrap()
+        .query_row("PRAGMA auto_vacuum", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(mode, 2);
+}
+
+#[test]
+fn the_real_file_size_stays_under_the_cap_and_the_oldest_entries_go_first() {
+    let env = Env::new();
+    let cap: u64 = 256 * 1024;
+    let small = CacheOptions {
+        cap_bytes: cap,
+        busy_timeout: Duration::ZERO,
+    };
+    let store = CacheStore::open(&env.path(), &small, &env.clock).unwrap();
+    let mut evicted_once = false;
+    let mut previous = 0;
+    for i in 0..200_i64 {
+        let body = vec![u8::try_from(i % 251).unwrap(); 8 * 1024];
+        store
+            .put(&format!("k{i:03}"), &body, None, T0 + i, DAY)
+            .unwrap();
+        let size = file_bytes(&env.path());
+        assert!(
+            size <= cap,
+            "{i}번째 쓰기 뒤 파일 {size}바이트가 상한 {cap}을 넘는다"
+        );
+        if size < previous {
+            evicted_once = true;
+            assert!(size <= cap / 10 * 9, "정리 뒤에는 상한의 90 % 이하: {size}");
+        }
+        previous = size;
+    }
+    assert!(evicted_once, "정리가 한 번도 일어나지 않았다");
+    assert!(
+        store.get("k199", T0 + 300).unwrap().is_some(),
+        "가장 새 항목은 남는다"
+    );
+    assert!(
+        store.get("k000", T0 + 300).unwrap().is_none(),
+        "가장 오래된 항목은 지워진다"
+    );
+    // 남은 항목은 가장 새 쪽에서 이어진 구간이다.
+    let kept: Vec<bool> = (0..200)
+        .map(|i| store.get(&format!("k{i:03}"), T0 + 300).unwrap().is_some())
+        .collect();
+    let first = kept.iter().position(|k| *k).unwrap();
+    assert!(kept[first..].iter().all(|k| *k), "{kept:?}");
+}
+
+// ---------- B1: 간격은 전송 시작 시각 기준으로 지켜진다 ----------
+
+/// 전송이 시작된 시각(가짜 시계)을 기록하는 전송. 요청 하나가 `latency_ms`만큼 걸린다.
+struct StartRecorder {
+    clock: FakeClock,
+    starts: Rc<RefCell<Vec<i64>>>,
+    latency_ms: i64,
+}
+
+impl Transport for StartRecorder {
+    fn send(
+        &self,
+        _request: &Request,
+    ) -> Result<taxsift_ingest_core::http::Response, TransportError> {
+        self.starts.borrow_mut().push(self.clock.0.get());
+        self.clock.advance(self.latency_ms);
+        ok()
+    }
+}
+
+#[test]
+fn recorded_start_times_of_two_processes_keep_the_minimum_interval() {
+    let env = Env::new();
+    let starts = Rc::new(RefCell::new(Vec::new()));
+    let sleeper: Rc<dyn Sleeper> = Rc::new(RecordingSleeper::new(&env.clock));
+    let process = || {
+        throttled_with(
+            &env,
+            StartRecorder {
+                clock: env.clock.clone(),
+                starts: Rc::clone(&starts),
+                latency_ms: 700,
+            },
+            Source::Nts,
+            Duration::from_secs(3),
+            Rc::clone(&sleeper),
+            budget(&env),
+        )
+    };
+    let (a, b) = (process(), process());
+
+    for _ in 0..3 {
+        a.send(&get_request()).unwrap();
+        b.send(&get_request()).unwrap();
+    }
+
+    let starts = starts.borrow();
+    assert_eq!(starts.len(), 6);
+    for pair in starts.windows(2) {
+        assert!(
+            pair[1] - pair[0] >= 3000,
+            "시작 간격이 3초보다 짧다: {starts:?}"
+        );
+    }
+    // 슬롯까지만 기다리고 바로 보낸다(이중 대기가 없다): 시작 간격이 정확히 3초다.
+    assert!(starts.windows(2).all(|p| p[1] - p[0] == 3000), "{starts:?}");
 }

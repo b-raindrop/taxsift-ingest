@@ -376,8 +376,8 @@ fn timeouts_are_retried_and_then_reported_as_network() {
 fn exhausting_the_run_time_budget_is_network_budget_exceeded_and_a_rerun_resumes_from_cache() {
     let dir = tempfile::tempdir().unwrap();
     let mut setup = Setup::new(Some(dir.path().to_path_buf()), NOW);
-    // 대기 한 번이 40배의 시간을 쓴 것처럼 시계를 보내 60초를 넘긴다.
-    setup.sleep_factor = 40;
+    // 요청 하나가 35초 걸린다고 하면 둘째 요청이 끝난 70초에 셋째 요청은 60초 예산을 넘어 보내지 못한다.
+    setup.request_latency_ms = 35_000;
     let args = ["law", "get", "--law-id", "001561", "--as-of", "2023-06-01"];
     let current = || json_response(&sample("law-samples/get-eflaw-id.response.json"));
     let list = || json_response(&law_fixture("eflaw-list-001561.json"));
@@ -406,7 +406,7 @@ fn exhausting_the_run_time_budget_is_network_budget_exceeded_and_a_rerun_resumes
 
     // 같은 명령을 다시 실행하면 받아 둔 둘은 캐시에서 읽고 나머지만 요청한다.
     setup.set_unix(NOW + 120);
-    setup.sleep_factor = 1;
+    setup.request_latency_ms = 0;
     let second = run_setup(&args, vec![], vec![selected()], sentinel_oc, &setup);
     let value = success(&second);
     assert_eq!(diagnostics(&value), (1, 0, "partial"));
@@ -660,4 +660,49 @@ fn cache_clear_that_cannot_remove_the_file_is_a_config_error_naming_the_path() {
         json!([blocked.display().to_string()])
     );
     assert!(blocked.exists(), "지우지 못했으므로 그대로 있다");
+}
+
+#[cfg(unix)]
+#[test]
+fn cache_clear_refuses_a_symlinked_cache_file_and_leaves_link_and_target_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("precious");
+    std::fs::write(&target, b"keep").unwrap();
+    let link = dir.path().join("cache.sqlite3");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let setup = Setup::new(Some(dir.path().to_path_buf()), NOW);
+
+    let run = run_setup(&["cache", "clear"], vec![], vec![], sentinel_oc, &setup);
+
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 3);
+    assert_eq!(error["code"], "config_missing");
+    assert!(
+        std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(std::fs::read(&target).unwrap(), b"keep");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_cache_file_is_not_used_by_a_search() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("precious");
+    std::fs::write(&target, b"keep").unwrap();
+    std::os::unix::fs::symlink(&target, dir.path().join("cache.sqlite3")).unwrap();
+    let setup = Setup::new(Some(dir.path().to_path_buf()), NOW);
+
+    let run = run_setup(
+        &SEARCH,
+        vec![json_response(&inquiry_page1())],
+        vec![],
+        sentinel_oc,
+        &setup,
+    );
+
+    assert_eq!(diagnostics(&success(&run)), (1, 0, "unavailable"));
+    assert_eq!(std::fs::read(&target).unwrap(), b"keep");
 }

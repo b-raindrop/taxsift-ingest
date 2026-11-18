@@ -27,6 +27,8 @@ pub struct Request {
     pub query: Vec<(String, String)>,
     pub form: Vec<(String, String)>,
     pub headers: Vec<(String, String)>,
+    /// 이 요청만의 전체 제한 시간. `None`이면 전송의 기본값을 쓴다. 남은 실행 시간이 기본값보다 짧을 때 줄인다.
+    pub timeout: Option<Duration>,
 }
 
 /// 인증키 파라미터 이름. 국가법령정보 API가 쓴다.
@@ -54,6 +56,7 @@ impl std::fmt::Debug for Request {
             .field("query", &masked(&self.query))
             .field("form", &masked(&self.form))
             .field("headers", &self.headers)
+            .field("timeout", &self.timeout)
             .finish()
     }
 }
@@ -74,7 +77,13 @@ impl Request {
             query: Vec::new(),
             form: Vec::new(),
             headers: Vec::new(),
+            timeout: None,
         }
+    }
+
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = Some(timeout);
+        self
     }
 
     pub fn query(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
@@ -192,13 +201,18 @@ impl RunBudget {
         self.max_wall_ms.saturating_sub(self.elapsed_ms())
     }
 
+    /// 시간 예산을 넘겼는지.
+    pub fn expired(&self) -> bool {
+        self.elapsed_ms() > self.max_wall_ms
+    }
+
     fn elapsed_ms(&self) -> u64 {
         u64::try_from(self.clock.now_ms().saturating_sub(self.started_ms)).unwrap_or(0)
     }
 
     /// 시도 하나를 시작해도 되는지 확인하고, 되면 센다. 시간은 한도를 넘어야(초과) 거절한다.
     fn admit(&self) -> bool {
-        if self.attempts.get() >= self.max_attempts || self.elapsed_ms() > self.max_wall_ms {
+        if self.attempts.get() >= self.max_attempts || self.expired() {
             return false;
         }
         self.attempts.set(self.attempts.get() + 1);
@@ -228,8 +242,12 @@ impl<T: Transport> Transport for BudgetTransport<T> {
         if !self.budget.admit() {
             return Err(TransportError::BudgetExceeded);
         }
-        self.diagnostics.record_request();
-        self.inner.send(request)
+        let result = self.inner.send(request);
+        // 안쪽(간격 래퍼)이 마감을 넘겨 보내지 못한 시도는 요청으로 세지 않는다.
+        if !matches!(result, Err(TransportError::BudgetExceeded)) {
+            self.diagnostics.record_request();
+        }
+        result
     }
 }
 
@@ -286,6 +304,10 @@ impl<T: Transport> Transport for RetryTransport<T> {
         let mut attempt = 1;
         loop {
             let result = self.inner.send(request);
+            // 예산이 승인해 실제로 나간 재시도만 센다. 예산이 거절한 시도는 세지 않는다.
+            if attempt > 1 && !matches!(result, Err(TransportError::BudgetExceeded)) {
+                self.diagnostics.record_retry();
+            }
             if attempt >= MAX_ATTEMPTS {
                 return result;
             }
@@ -296,7 +318,6 @@ impl<T: Transport> Transport for RetryTransport<T> {
             if wait_ms > MAX_RETRY_WAIT_MS || wait_ms > self.budget.remaining_ms() {
                 return result;
             }
-            self.diagnostics.record_retry();
             if wait_ms > 0 {
                 self.sleeper.sleep(Duration::from_millis(wait_ms));
             }
@@ -383,6 +404,9 @@ impl UreqTransport {
                 for (k, v) in &request.headers {
                     builder = builder.header(k, v);
                 }
+                if let Some(timeout) = request.timeout {
+                    builder = builder.config().timeout_global(Some(timeout)).build();
+                }
                 builder.call()
             }
             Method::PostForm => {
@@ -392,6 +416,9 @@ impl UreqTransport {
                 }
                 for (k, v) in &request.headers {
                     builder = builder.header(k, v);
+                }
+                if let Some(timeout) = request.timeout {
+                    builder = builder.config().timeout_global(Some(timeout)).build();
                 }
                 builder.send_form(request.form.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             }

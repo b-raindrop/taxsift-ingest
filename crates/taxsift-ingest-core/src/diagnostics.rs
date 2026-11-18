@@ -55,6 +55,7 @@ struct State {
     bypass: bool,
     unavailable: bool,
     earliest_fetch_ms: Option<i64>,
+    last_sent_ms: Option<i64>,
 }
 
 #[derive(Default)]
@@ -83,15 +84,29 @@ impl Diagnostics {
         earliest(&mut state, stored_at_ms);
     }
 
-    /// 네트워크로 읽는다. `fetched_at_ms`는 요청 시각이다.
-    pub fn record_network_read(&self, why: NetworkRead, fetched_at_ms: i64) {
+    /// 읽기 하나가 네트워크로 가야 한다.
+    pub fn record_network_read(&self, why: NetworkRead) {
         let mut state = self.state.borrow_mut();
         match why {
             NetworkRead::Miss => state.misses += 1,
             NetworkRead::Bypass => state.bypass = true,
             NetworkRead::Unavailable => state.unavailable = true,
         }
-        earliest(&mut state, fetched_at_ms);
+    }
+
+    /// 네트워크로 받은 자료를 원천에 실제로 요청한 시각(`retrieved_at`에 쓴다).
+    pub fn record_fetch_time(&self, fetched_at_ms: i64) {
+        earliest(&mut self.state.borrow_mut(), fetched_at_ms);
+    }
+
+    /// 네트워크 시도를 실제로 내보낸 시각. 간격 대기와 재시도 대기가 끝난 뒤의 시각이다.
+    pub fn record_sent(&self, sent_at_ms: i64) {
+        self.state.borrow_mut().last_sent_ms = Some(sent_at_ms);
+    }
+
+    /// 가장 최근 시도를 내보낸 시각.
+    pub fn last_sent_ms(&self) -> Option<i64> {
+        self.state.borrow().last_sent_ms
     }
 
     /// 캐시를 열 수 없거나 쓰기·간격 예약에 실패했다. 명령은 캐시 없이 계속한다.
