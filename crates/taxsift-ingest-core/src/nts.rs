@@ -8,10 +8,12 @@ use crate::model::{CodeName, DateValue, MAX_PAGE, Pagination, Source};
 use crate::{Error, FormatReason};
 
 mod detail;
+mod lookup;
 
 pub use detail::{
     Conclusion, ConclusionStatus, Document, RelatedDocument, RelatedDocuments, RelatedLaw,
 };
+pub use lookup::{Candidate, CheckedCollection};
 
 /// 실제 서비스 주소.
 pub const BASE_URL: &str = "https://taxlaw.nts.go.kr";

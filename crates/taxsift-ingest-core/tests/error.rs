@@ -4,7 +4,19 @@ use std::path::PathBuf;
 
 use taxsift_ingest_core::http::TransportError;
 use taxsift_ingest_core::model::Source;
+use taxsift_ingest_core::nts::{Candidate, CheckedCollection, Group};
 use taxsift_ingest_core::{Error, FormatReason, NotFoundTarget};
+
+fn candidate() -> Candidate {
+    Candidate {
+        id: "1".into(),
+        document_number: "n".into(),
+        group: Group::Ruling,
+        nts_type: None,
+        type_code: "04".into(),
+        title: "t".into(),
+    }
+}
 
 /// 출력 계약 8절의 원인 코드표. 기대값은 문서에서 옮겼다.
 fn cases() -> Vec<(Error, &'static str)> {
@@ -35,6 +47,42 @@ fn cases() -> Vec<(Error, &'static str)> {
                 target: NotFoundTarget::Document { id: "1".into() },
             },
             "not_found",
+        ),
+        (
+            Error::NotFound {
+                target: NotFoundTarget::DocumentNumber {
+                    number: "서면-2025-법규재산-4289".into(),
+                },
+            },
+            "not_found",
+        ),
+        (
+            Error::Ambiguous {
+                number: "n".into(),
+                complete: true,
+                candidates: vec![candidate(), candidate()],
+            },
+            "ambiguous",
+        ),
+        (
+            Error::TypeMismatch {
+                expected_group: Group::Ruling,
+                actual_group: Group::Precedent,
+                candidates: vec![candidate()],
+            },
+            "type_mismatch",
+        ),
+        (
+            Error::LookupIncomplete {
+                number: "n".into(),
+                checked: vec![CheckedCollection {
+                    collection: Group::Ruling,
+                    rows: 100,
+                    complete: false,
+                }],
+                candidates: vec![],
+            },
+            "lookup_incomplete",
         ),
         (
             Error::SourceAuth {
