@@ -2,28 +2,45 @@
 
 use serde_json::Value;
 
-fn field<'a>(value: &'a Value, pointer: &str) -> &'a str {
+fn raw<'a>(value: &'a Value, pointer: &str) -> &'a str {
     value.pointer(pointer).and_then(Value::as_str).unwrap_or("")
+}
+
+/// 한 줄짜리 필드(번호·제목·날짜 등). 줄바꿈과 탭도 글자로 바꿔 다른 줄을 끼워 넣지 못하게 한다.
+fn field(value: &Value, pointer: &str) -> String {
+    escape_inline(raw(value, pointer))
 }
 
 /// `{value, raw}` 날짜는 해석한 값을 쓰고, 해석하지 못했으면 원천 값을 쓴다.
 fn date(value: &Value, pointer: &str) -> String {
-    let value_at = format!("{pointer}/value");
-    let raw_at = format!("{pointer}/raw");
-    match field(value, &value_at) {
-        "" => field(value, &raw_at).to_string(),
-        parsed => parsed.to_string(),
+    match raw(value, &format!("{pointer}/value")) {
+        "" => field(value, &format!("{pointer}/raw")),
+        parsed => escape_inline(parsed),
     }
 }
 
 /// 성공 JSON 문서를 사람이 읽는 텍스트로 바꾼다.
 pub fn render(document: &Value) -> String {
-    let text = match field(document, "/kind") {
+    let text = match raw(document, "/kind") {
         "search_result" => search(document),
         "document" => detail(document),
         _ => format!("{document}\n"),
     };
     escape_controls(&text)
+}
+
+/// 한 줄로 보여야 하는 값의 제어 문자를 모두 글자로 바꾼다. 줄바꿈은 `\n`, 탭은 `\t`로 쓴다.
+pub fn escape_inline(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push_str(&format!("\\u{{{:x}}}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// 터미널이 해석할 수 있는 제어 문자를 `\u{1b}` 같은 글자로 바꾼다. 원천 문자열과 인자는 믿지 않는다.

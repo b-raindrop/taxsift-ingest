@@ -53,17 +53,11 @@ fn planned_command_exits_two_as_unsupported_without_network() {
 #[test]
 fn text_format_error_exits_with_same_code_and_text_on_stderr() {
     let assert = cli()
-        .args([
-            "--format",
-            "text",
-            "ruling",
-            "get",
-            "--number",
-            "서면-2025-법규재산-4289",
-        ])
+        // 요청 전에 거절되는 인자 오류라 네트워크를 쓰지 않는다.
+        .args(["--format", "text", "ruling", "get", "--id", "12a34"])
         .assert()
         .code(2)
         .stdout("");
     let stderr = String::from_utf8(assert.get_output().stderr.clone()).unwrap();
-    assert!(stderr.starts_with("오류(unsupported): "), "{stderr}");
+    assert!(stderr.starts_with("오류(invalid_argument): "), "{stderr}");
 }

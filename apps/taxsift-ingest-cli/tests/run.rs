@@ -428,22 +428,6 @@ fn planned_search_options_are_unsupported_with_issue_nine() {
     }
 }
 
-#[test]
-fn ruling_get_by_number_is_unsupported_with_issue_seven_and_id_alternative() {
-    let run = run_offline(&["ruling", "get", "--number", "서면-2025-법규재산-4289"]);
-    let error = failure(&run);
-    assert_eq!(run.outcome.exit_code, 2);
-    assert_eq!(error["code"], "unsupported");
-    assert_eq!(error["details"]["command"], "ruling get");
-    assert_eq!(error["details"]["argument"], "--number");
-    assert_eq!(error["details"]["value"], "서면-2025-법규재산-4289");
-    assert_eq!(error["details"]["issue"], 7);
-    assert_eq!(
-        error["details"]["supported_values"],
-        serde_json::json!(["--id"])
-    );
-}
-
 fn param_data(request: &taxsift_ingest_core::http::Request) -> serde_json::Value {
     let raw = &request
         .form
@@ -871,26 +855,11 @@ fn unknown_format_value_is_invalid_argument() {
 }
 
 #[test]
-fn capabilities_matches_the_contract_example_with_this_prs_planned_number() {
+fn capabilities_matches_the_contract_example() {
     let run = run_offline(&["capabilities"]);
     let value = success(&run);
     let mut expected = example("capabilities.json");
     expected["cli_version"] = serde_json::json!(env!("CARGO_PKG_VERSION"));
-    // 예시는 --number를 지원으로 적었지만 이 PR에서는 예정(#7)이다(묶음 B에서 연결).
-    let ruling_get = expected["commands"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|c| c["name"] == "ruling get")
-        .unwrap();
-    let number = ruling_get["arguments"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|a| a["name"] == "--number")
-        .unwrap();
-    number["status"] = serde_json::json!("planned");
-    number["issue"] = serde_json::json!(7);
     assert_eq!(value, expected);
 }
 
