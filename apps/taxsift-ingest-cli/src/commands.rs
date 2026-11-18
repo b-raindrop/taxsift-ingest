@@ -80,7 +80,7 @@ pub fn execute(cli: &Cli, ctx: &Context, session: &Session) -> Result<Value, Cli
         session,
         bypass: cli.no_cache,
     };
-    if cli.no_cache && cli.command.is_json_only() {
+    if cli.no_cache && !cli.command.reads_cache() {
         return Err(errors::no_cache_unused(command_name(&cli.command)));
     }
     match &cli.command {
@@ -409,8 +409,7 @@ fn law_client<'a>(env: &'a Env) -> Result<LawClient<impl Transport + 'a>, CliErr
         Source::Law,
         law::MIN_REQUEST_INTERVAL,
     );
-    Ok(LawClient::new(transport, law::BASE_URL, oc)
-        .with_cache(env.session.client_cache(env.bypass)))
+    Ok(LawClient::new(transport, law::BASE_URL, oc).with_diagnostics(env.session.diagnostics()))
 }
 
 fn law_envelope(kind: &str, request: Value, env: &Env) -> Value {

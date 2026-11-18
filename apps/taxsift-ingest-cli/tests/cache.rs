@@ -173,30 +173,41 @@ fn no_cache_is_accepted_after_the_subcommand_too() {
     assert_eq!(value["diagnostics"]["cache"], "bypass");
 }
 
+/// 문서번호 조회의 검색 응답: `number`와 정확히 같은 행 하나.
+fn number_search_body(id: &str, number: &str) -> String {
+    json!({"status": "SUCCESS", "message": null, "data": {"ASIPDI002PR01": {
+        "top": [],
+        "body": [{"dcm": {
+            "DOC_ID": id,
+            "NTST_DCM_CL_CD": "02",
+            "NTST_DCM_DSCM_CNTN": number,
+            "TTL": "제목",
+            "LBL1_TTL": "질의회신",
+        }}]
+    }}})
+    .to_string()
+}
+
+const DETAIL_NUMBER: &str = "사전-2026-법규재산-1381";
+
 #[test]
 fn some_reads_cached_and_some_not_is_partial() {
     let rig = Rig::new();
-    // 현행 전문(캐시됨)과 `nw=3` 시행본 목록을 받아 둔다.
-    success(&rig.law(
-        &["law", "get", "--law-id", "001561"],
-        vec![
-            json_response(&sample("law-samples/get-eflaw-id.response.json")),
-            json_response(&law_fixture("eflaw-list-001561.json")),
-        ],
+    // 상세(7일 캐시)를 받아 둔다.
+    success(&rig.nts(
+        &["ruling", "get", "--id", DETAIL_ID],
+        vec![json_response(&detail_body("02"))],
     ));
 
-    // `--as-of`는 현행 전문(적중)을 읽고 `nw=1,2,3` 목록과 선택한 시행본(둘 다 새로)을 10분 뒤에 받는다.
+    // 10분 뒤 문서번호 조회는 검색(새로)과 상세(적중)를 읽는다.
     rig.setup.set_unix(NOW + 600);
-    let run = rig.law(
-        &["law", "get", "--law-id", "001561", "--as-of", "2023-06-01"],
-        vec![
-            json_response(&law_fixture("eflaw-list-001561.json")),
-            json_response(&sample("law-samples/get-eflaw-mst-efyd.response.json")),
-        ],
+    let run = rig.nts(
+        &["ruling", "get", "--number", DETAIL_NUMBER],
+        vec![json_response(&number_search_body(DETAIL_ID, DETAIL_NUMBER))],
     );
     let value = success(&run);
-    assert_eq!(diagnostics(&value), (2, 0, "partial"));
-    // 읽은 자료 가운데 가장 이른 시각(적중한 전문을 처음 받은 때)이다.
+    assert_eq!(diagnostics(&value), (1, 0, "partial"));
+    // 읽은 자료 가운데 가장 이른 시각(적중한 상세를 처음 받은 때)이다.
     assert_eq!(value["retrieved_at"], "2026-11-18T05:21:00Z");
 }
 
@@ -376,38 +387,31 @@ fn timeouts_are_retried_and_then_reported_as_network() {
 fn exhausting_the_run_time_budget_is_network_budget_exceeded_and_a_rerun_resumes_from_cache() {
     let dir = tempfile::tempdir().unwrap();
     let mut setup = Setup::new(Some(dir.path().to_path_buf()), NOW);
-    // 요청 하나가 35초 걸린다고 하면 둘째 요청이 끝난 70초에 셋째 요청은 60초 예산을 넘어 보내지 못한다.
-    setup.request_latency_ms = 35_000;
-    let args = ["law", "get", "--law-id", "001561", "--as-of", "2023-06-01"];
-    let current = || json_response(&sample("law-samples/get-eflaw-id.response.json"));
-    let list = || json_response(&law_fixture("eflaw-list-001561.json"));
-    let selected = || json_response(&sample("law-samples/get-eflaw-mst-efyd.response.json"));
+    // 요청 하나가 61초 걸린다고 하면 검색이 끝난 뒤 상세 요청은 60초 예산을 넘어 보내지 못한다.
+    setup.request_latency_ms = 61_000;
+    let args = ["ruling", "get", "--number", DETAIL_NUMBER];
+    let search = || json_response(&number_search_body(DETAIL_ID, DETAIL_NUMBER));
+    let detail = || json_response(&detail_body("02"));
 
-    let first = run_setup(
-        &args,
-        vec![],
-        vec![current(), list(), selected()],
-        sentinel_oc,
-        &setup,
-    );
+    let first = run_setup(&args, vec![search(), detail()], vec![], sentinel_oc, &setup);
 
     let error = failure(&first);
     assert_eq!(first.outcome.exit_code, 8);
     assert_eq!(error["code"], "network");
     assert_eq!(error["retryable"], true);
     assert_eq!(error["details"]["reason"], "budget_exceeded");
-    assert_eq!(error["details"]["source"], "law.go.kr");
+    assert_eq!(error["details"]["source"], "taxlaw.nts.go.kr");
     assert_eq!(
-        first.law_requests.borrow().len(),
-        2,
-        "셋째 요청은 보내지 않았다"
+        first.requests.borrow().len(),
+        1,
+        "상세 요청은 보내지 않았다"
     );
-    assert_eq!(error_diagnostics(&first)["requests"], 2);
+    assert_eq!(error_diagnostics(&first)["requests"], 1);
 
-    // 같은 명령을 다시 실행하면 받아 둔 둘은 캐시에서 읽고 나머지만 요청한다.
+    // 같은 명령을 다시 실행하면 받아 둔 검색은 캐시에서 읽고 상세만 요청한다.
     setup.set_unix(NOW + 120);
     setup.request_latency_ms = 0;
-    let second = run_setup(&args, vec![], vec![selected()], sentinel_oc, &setup);
+    let second = run_setup(&args, vec![detail()], vec![], sentinel_oc, &setup);
     let value = success(&second);
     assert_eq!(diagnostics(&value), (1, 0, "partial"));
 }
@@ -451,20 +455,27 @@ fn cache_hits_do_not_wait() {
 // ---------- 인증키 ----------
 
 #[test]
-fn the_law_key_is_never_written_to_the_cache_files() {
+fn law_reads_are_never_cached_so_the_key_never_reaches_the_cache_files() {
     let rig = Rig::new();
     let body = sample("law-samples/search-law.response.json")
         .replace("OC=***", &format!("OC={SENTINEL_OC}"));
     assert!(body.contains(SENTINEL_OC), "표본에 OC 링크가 있어야 한다");
 
-    let run = rig.law(&["law", "search", "상속세"], vec![json_response(&body)]);
-    success(&run);
+    let first = success(&rig.law(&["law", "search", "상속세"], vec![json_response(&body)]));
+    // 인증키를 쓰는 원천이라 캐시하지 않는다. 캐시를 읽지도 쓰지도 않았으므로 `none`이다.
+    assert_eq!(diagnostics(&first), (1, 0, "none"));
 
-    let mut checked = 0;
+    rig.setup.set_unix(NOW + 60);
+    let second = success(&rig.law(&["law", "search", "상속세"], vec![json_response(&body)]));
+    assert_eq!(
+        diagnostics(&second),
+        (1, 0, "none"),
+        "같은 검색도 다시 요청한다"
+    );
+
     for entry in std::fs::read_dir(rig.setup.cache_dir.as_ref().unwrap()).unwrap() {
         let path = entry.unwrap().path();
         let bytes = std::fs::read(&path).unwrap();
-        checked += 1;
         assert!(
             !bytes
                 .windows(SENTINEL_OC.len())
@@ -473,12 +484,6 @@ fn the_law_key_is_never_written_to_the_cache_files() {
             path.display()
         );
     }
-    assert!(checked >= 1);
-    rig.setup.set_unix(NOW + 60);
-    assert_eq!(
-        success(&rig.law(&["law", "search", "상속세"], vec![]))["diagnostics"]["cache"],
-        "hit"
-    );
 }
 
 // ---------- cache clear ----------
@@ -572,6 +577,9 @@ fn no_cache_is_rejected_where_nothing_is_read() {
         &["cache", "clear", "--no-cache"][..],
         &["--no-cache", "cache", "clear"][..],
         &["capabilities", "--no-cache"][..],
+        // 법령은 캐시하지 않으므로 `--no-cache`가 할 일이 없다.
+        &["--no-cache", "law", "search", "상속세"][..],
+        &["law", "get", "--law-id", "001561", "--no-cache"][..],
     ] {
         let run = run_offline(args);
         let error = failure(&run);

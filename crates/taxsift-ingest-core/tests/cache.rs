@@ -8,16 +8,14 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use rusqlite::Connection;
-use serde_json::{Value, json};
+use serde_json::json;
 use support::{FakeClock, FakeTransport, RecordingSleeper, response, sample};
 use taxsift_ingest_core::cache::{
     CACHE_FILE_NAME, CacheOptions, CacheStore, ClientCache, StoreHandle, ThrottleTransport,
-    cache_key, canonical_json, canonical_query, clear, recover,
+    cache_key, canonical_json, clear, recover,
 };
-use taxsift_ingest_core::config::{LawOc, resolve_law_oc};
 use taxsift_ingest_core::diagnostics::{CacheState, Diagnostics};
 use taxsift_ingest_core::http::{Request, RunBudget, Transport, TransportError};
-use taxsift_ingest_core::law::LawClient;
 use taxsift_ingest_core::model::Source;
 use taxsift_ingest_core::nts::{BASE_URL, Group, NtsClient, NtsType, SearchRequest, Sort};
 use taxsift_ingest_core::runtime::Sleeper;
@@ -27,12 +25,6 @@ const T0: i64 = 1_800_000_000_000;
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
-const OC: &str = "TEST-OC-9f3a71";
-const LAW_BASE: &str = "https://law.test";
-
-fn oc() -> LawOc {
-    resolve_law_oc(|k| (k == "LAW_OC").then(|| OC.to_string()), None).unwrap()
-}
 
 fn options() -> CacheOptions {
     CacheOptions {
@@ -244,46 +236,28 @@ fn write_lock_held_elsewhere_makes_put_fail_fast_but_reads_still_work() {
     blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
 
     assert!(store.put("k2", b"v", None, T0, HOUR).is_err());
-    assert!(store.reserve_slot("law.go.kr", T0, 2000).is_err());
     assert_eq!(store.get("k", T0 + 1).unwrap().unwrap().body, b"v");
 }
 
-// ---------- 간격 예약 ----------
+// ---------- 간격 ----------
 
-#[test]
-fn two_stores_on_one_file_get_spaced_slots_per_source() {
-    let env = Env::new();
-    let process_a = store(&env);
-    let process_b = store(&env);
-
-    assert_eq!(process_a.reserve_slot("law.go.kr", T0, 2000).unwrap(), T0);
-    assert_eq!(
-        process_b.reserve_slot("law.go.kr", T0, 2000).unwrap(),
-        T0 + 2000
-    );
-    assert_eq!(
-        process_a.reserve_slot("law.go.kr", T0, 2000).unwrap(),
-        T0 + 4000
-    );
-    // 다른 원천은 따로 센다.
-    assert_eq!(
-        process_b
-            .reserve_slot("taxlaw.nts.go.kr", T0, 3000)
-            .unwrap(),
-        T0
-    );
+/// 원천별 간격 파일(캐시 폴더 안). 다른 프로세스가 적어 둔 다음 허용 시각을 흉내 낼 때 쓴다.
+fn throttle_file(env: &Env, source: Source) -> PathBuf {
+    env.dir
+        .path()
+        .join(format!("throttle-{}.lock", source.as_str()))
 }
 
-#[test]
-fn a_slot_is_never_earlier_than_now() {
-    let env = Env::new();
-    let store = store(&env);
-    store.reserve_slot("law.go.kr", T0, 2000).unwrap();
+fn set_next_allowed(env: &Env, source: Source, ms: i64) {
+    std::fs::write(throttle_file(env, source), ms.to_string()).unwrap();
+}
 
-    assert_eq!(
-        store.reserve_slot("law.go.kr", T0 + 10_000, 2000).unwrap(),
-        T0 + 10_000
-    );
+fn next_allowed(env: &Env, source: Source) -> i64 {
+    std::fs::read_to_string(throttle_file(env, source))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap()
 }
 
 fn throttled(
@@ -400,11 +374,10 @@ fn unavailable_store_falls_back_to_in_process_spacing() {
 }
 
 #[test]
-fn a_locked_store_falls_back_to_in_process_spacing_and_is_reported_unavailable() {
+fn an_unusable_throttle_file_falls_back_to_in_process_spacing_and_is_reported_unavailable() {
     let env = Env::new();
-    let _ = store(&env); // 파일과 표를 만들어 둔다.
-    let blocker = Connection::open(env.path()).unwrap();
-    blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
+    // 간격 파일 자리에 폴더가 있어 파일로 열 수 없다.
+    std::fs::create_dir_all(throttle_file(&env, Source::Law)).unwrap();
     let sleeper = RecordingSleeper::new(&env.clock);
     let t = throttled(
         &env,
@@ -419,6 +392,33 @@ fn a_locked_store_falls_back_to_in_process_spacing_and_is_reported_unavailable()
 
     assert_eq!(sleeper.millis(), vec![2000]);
     assert_eq!(env.state(), CacheState::Unavailable);
+}
+
+#[test]
+fn a_throttle_lock_held_past_the_deadline_ends_as_budget_exceeded_without_sending() {
+    let env = Env::new();
+    std::fs::create_dir_all(env.dir.path()).unwrap();
+    // 다른 프로세스가 간격 파일을 잡은 채 놓지 않는다.
+    let held = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(throttle_file(&env, Source::Law))
+        .unwrap();
+    held.lock().unwrap();
+    let sleeper = RecordingSleeper::new(&env.clock);
+    let t = throttled(
+        &env,
+        FakeTransport::new(vec![]),
+        Source::Law,
+        Duration::from_secs(2),
+        &sleeper,
+    );
+
+    assert_eq!(t.send(&get_request()), Err(TransportError::BudgetExceeded));
+    // 잠금은 실행 마감(60초)까지만 기다린다.
+    let waited: u128 = sleeper.millis().iter().sum();
+    assert!((60_000..=60_050).contains(&waited), "{waited}");
 }
 
 // ---------- 지우기 ----------
@@ -472,23 +472,6 @@ fn canonical_json_sorts_keys_at_every_depth() {
     assert_eq!(
         canonical_json(&a),
         r#"{"a":{"x":null,"y":[{"p":2,"q":1}]},"b":1}"#
-    );
-}
-
-#[test]
-fn canonical_query_sorts_pairs_and_escapes_separators() {
-    assert_eq!(
-        canonical_query(&[("z", "1"), ("a", "2")]),
-        canonical_query(&[("a", "2"), ("z", "1")])
-    );
-    // 값 안의 `&`나 `=`가 다른 쌍처럼 읽히지 않는다.
-    assert_ne!(
-        canonical_query(&[("a", "1&b=2")]),
-        canonical_query(&[("a", "1"), ("b", "2")])
-    );
-    assert_eq!(
-        canonical_query(&[("q", "상속세 및")]),
-        "q=%EC%83%81%EC%86%8D%EC%84%B8%20%EB%B0%8F"
     );
 }
 
@@ -906,342 +889,6 @@ fn no_cache_directory_at_all_runs_without_cache_and_reports_unavailable() {
     assert_eq!(diagnostics.snapshot().cache, CacheState::Unavailable);
 }
 
-// ---------- 법령 클라이언트 ----------
-
-fn ok_json(body: &str) -> Result<taxsift_ingest_core::http::Response, TransportError> {
-    Ok(response(200, Some("application/json;charset=UTF-8"), body))
-}
-
-fn law_client(env: &Env, bypass: bool, bodies: &[String]) -> LawClient<FakeTransport> {
-    LawClient::new(
-        FakeTransport::new(bodies.iter().map(|b| ok_json(b)).collect()),
-        LAW_BASE,
-        oc(),
-    )
-    .with_cache(env.cache(bypass))
-}
-
-fn law_sent(client: &LawClient<FakeTransport>) -> usize {
-    client.transport().requests.borrow().len()
-}
-
-fn law_search_body() -> String {
-    sample("law-samples/search-law.response.json")
-}
-
-/// 원천이 `법령상세링크`에 요청한 인증키를 되돌려 보낸 응답(law-interface.md 3절, 실측).
-fn with_echoed_oc(body: &str) -> String {
-    let echoed = body.replace("OC=***", &format!("OC={OC}"));
-    assert!(echoed.contains(OC), "표본에 OC 링크가 있어야 한다");
-    echoed
-}
-
-#[test]
-fn law_search_second_call_is_a_cache_hit_and_lives_one_hour() {
-    let mut env = Env::new();
-    let body = law_search_body();
-    let first = law_client(&env, false, std::slice::from_ref(&body))
-        .search("상속세 및 증여세법", 1, 10)
-        .unwrap();
-
-    env.next_run();
-    env.clock.advance(HOUR - 1);
-    let hit = law_client(&env, false, &[]);
-    assert_eq!(hit.search("상속세 및 증여세법", 1, 10).unwrap(), first);
-    assert_eq!(law_sent(&hit), 0);
-    assert_eq!(env.state(), CacheState::Hit);
-
-    env.next_run();
-    env.clock.advance(1);
-    let expired = law_client(&env, false, &[body]);
-    expired.search("상속세 및 증여세법", 1, 10).unwrap();
-    assert_eq!(law_sent(&expired), 1);
-}
-
-#[test]
-fn law_current_text_and_version_list_live_one_day_each() {
-    let mut env = Env::new();
-    let doc = sample("law-samples/get-eflaw-id.response.json");
-    let list = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/law/eflaw-list-001561.json"),
-    )
-    .unwrap();
-    law_client(&env, false, &[doc.clone(), list.clone()])
-        .get("001561", None)
-        .unwrap();
-
-    env.next_run();
-    env.clock.advance(DAY - 1);
-    let hit = law_client(&env, false, &[]);
-    hit.get("001561", None).unwrap();
-    assert_eq!(law_sent(&hit), 0);
-    assert_eq!(env.state(), CacheState::Hit);
-
-    env.next_run();
-    env.clock.advance(1);
-    let expired = law_client(&env, false, &[doc, list]);
-    expired.get("001561", None).unwrap();
-    assert_eq!(
-        law_sent(&expired),
-        2,
-        "본문과 시행본 목록 모두 하루 뒤 만료"
-    );
-}
-
-#[test]
-fn law_version_list_alone_expiring_makes_the_run_partial() {
-    // 검색(1시간)과 전문(1일)의 TTL이 다르다는 것을 한 실행의 `partial`로 확인한다.
-    let mut env = Env::new();
-    let doc = sample("law-samples/get-eflaw-id.response.json");
-    let list = std::fs::read_to_string(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/law/eflaw-list-001561.json"),
-    )
-    .unwrap();
-    law_client(&env, false, &[doc, list])
-        .get("001561", None)
-        .unwrap();
-    law_client(&env, false, &[law_search_body()])
-        .search("상속세 및 증여세법", 1, 10)
-        .unwrap();
-
-    env.next_run();
-    env.clock.advance(2 * HOUR);
-    let client = law_client(&env, false, &[law_search_body()]);
-    client.get("001561", None).unwrap();
-    assert_eq!(env.state(), CacheState::Hit, "전문은 하루");
-    client.search("상속세 및 증여세법", 1, 10).unwrap();
-    assert_eq!(env.state(), CacheState::Partial, "검색은 한 시간이라 만료");
-}
-
-#[test]
-fn law_keys_differ_by_endpoint_and_every_query_parameter() {
-    let env = Env::new();
-    let body = law_search_body();
-    let client = law_client(&env, false, &vec![body.clone(); 4]);
-    client.search("상속세", 1, 10).unwrap();
-    client.search("상속세", 2, 10).unwrap();
-    client.search("상속세", 1, 20).unwrap();
-    client.search("증여세", 1, 10).unwrap();
-    assert_eq!(law_sent(&client), 4);
-    client.search("상속세", 1, 10).unwrap();
-    client.search("증여세", 1, 10).unwrap();
-    assert_eq!(law_sent(&client), 4);
-}
-
-#[test]
-fn law_key_ignores_the_oc_so_different_keys_share_the_cache() {
-    let mut env = Env::new();
-    let body = law_search_body();
-    law_client(&env, false, &[body])
-        .search("상속세", 1, 10)
-        .unwrap();
-
-    env.next_run();
-    let other_oc = resolve_law_oc(
-        |k| (k == "LAW_OC").then(|| "ANOTHER-OC-1".to_string()),
-        None,
-    )
-    .unwrap();
-    let other =
-        LawClient::new(FakeTransport::new(vec![]), LAW_BASE, other_oc).with_cache(env.cache(false));
-    other.search("상속세", 1, 10).unwrap();
-    assert_eq!(env.state(), CacheState::Hit);
-}
-
-#[test]
-fn law_failures_are_not_cached() {
-    let env = Env::new();
-    let cases: Vec<(u16, &str, String)> = vec![
-        (
-            200,
-            "application/json",
-            sample("law-samples/error-auth-failed.response.json"),
-        ),
-        (
-            200,
-            "application/json",
-            sample("law-samples/error-oc-unknown.response.json"),
-        ),
-        (
-            200,
-            "text/html",
-            sample("law-samples/error-html-page.response.html"),
-        ),
-        (503, "text/html", "busy".to_string()),
-        (200, "application/json", "not json".to_string()),
-    ];
-    for (status, content_type, body) in cases {
-        let client = LawClient::new(
-            FakeTransport::new(vec![Ok(response(status, Some(content_type), &body))]),
-            LAW_BASE,
-            oc(),
-        )
-        .with_cache(env.cache(false));
-        assert!(
-            client.search("상속세", 1, 10).is_err(),
-            "{status} {content_type}"
-        );
-    }
-    assert_eq!(entry_count(&env.path()), 0);
-}
-
-#[test]
-fn law_transport_errors_are_not_cached() {
-    let env = Env::new();
-    let client = LawClient::new(
-        FakeTransport::new(vec![Err(TransportError::Connect)]),
-        LAW_BASE,
-        oc(),
-    )
-    .with_cache(env.cache(false));
-    assert!(client.search("상속세", 1, 10).is_err());
-    assert_eq!(entry_count(&env.path()), 0);
-}
-
-#[test]
-fn law_oc_never_appears_in_any_stored_key_body_or_content_type() {
-    let env = Env::new();
-    let body = with_echoed_oc(&law_search_body());
-    let list = echoed_version_list();
-    let doc = sample("law-samples/get-eflaw-id.response.json");
-    let client = LawClient::new(FakeTransport::new(vec![ok_json(&body)]), LAW_BASE, oc())
-        .with_cache(env.cache(false));
-    client.search("상속세 및 증여세법", 1, 10).unwrap();
-    // 전문 조회가 시행본 목록까지 저장하게 한다.
-    let get_client = LawClient::new(
-        FakeTransport::new(vec![ok_json(&doc), ok_json(&list)]),
-        LAW_BASE,
-        oc(),
-    )
-    .with_cache(env.cache(false));
-    get_client.get("001561", None).unwrap();
-
-    assert_eq!(entry_count(&env.path()), 3);
-    assert_oc_absent_from_storage(&env.path());
-}
-
-/// 시행본 목록 fixture의 모든 행 `법령상세링크`에 요청한 인증키가 되돌아온 응답.
-fn echoed_version_list() -> String {
-    let path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/law/eflaw-list-001561.json");
-    let mut list: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    for row in list["LawSearch"]["law"].as_array_mut().unwrap() {
-        row["법령상세링크"] = json!(format!("/DRF/lawService.do?OC={OC}&target=eflaw"));
-    }
-    let text = list.to_string();
-    assert!(text.contains(OC));
-    text
-}
-
-fn assert_oc_absent_from_storage(path: &Path) {
-    let conn = Connection::open(path).unwrap();
-    let mut stmt = conn
-        .prepare("SELECT key, body, content_type FROM entries")
-        .unwrap();
-    let rows: Vec<(String, Vec<u8>, Option<String>)> = stmt
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
-    assert!(!rows.is_empty());
-    for (key, body, content_type) in &rows {
-        assert!(!key.contains(OC), "키에 OC: {key}");
-        assert!(!contains(body, OC.as_bytes()), "본문에 OC: {key}");
-        assert!(
-            !content_type.as_deref().unwrap_or_default().contains(OC),
-            "Content-Type에 OC"
-        );
-    }
-    // 표의 열만이 아니라 디스크의 파일 바이트에도 없어야 한다(WAL 포함).
-    for suffix in ["", "-wal", "-shm"] {
-        let file = PathBuf::from(format!("{}{suffix}", path.display()));
-        if let Ok(bytes) = std::fs::read(&file) {
-            assert!(!contains(&bytes, OC.as_bytes()), "{}에 OC", file.display());
-        }
-    }
-    // 간격 표에도 원천 이름만 있다.
-    let sources: Vec<String> = conn
-        .prepare("SELECT source FROM throttle")
-        .map(|mut s| {
-            s.query_map([], |r| r.get(0))
-                .unwrap()
-                .map(Result::unwrap)
-                .collect()
-        })
-        .unwrap_or_default();
-    assert!(sources.iter().all(|s| !s.contains(OC)));
-}
-
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|w| w == needle)
-}
-
-#[test]
-fn echoed_oc_links_are_redacted_in_the_stored_body_and_the_hit_still_works() {
-    let mut env = Env::new();
-    let body = with_echoed_oc(&law_search_body());
-    let first = law_client(&env, false, &[body])
-        .search("상속세 및 증여세법", 1, 10)
-        .unwrap();
-
-    let conn = Connection::open(env.path()).unwrap();
-    let stored: Vec<u8> = conn
-        .query_row("SELECT body FROM entries", [], |r| r.get(0))
-        .unwrap();
-    let stored = String::from_utf8(stored).unwrap();
-    assert!(stored.contains("OC=***"), "링크의 키는 가린다");
-    assert!(!stored.contains(OC));
-
-    env.next_run();
-    let hit = law_client(&env, false, &[]);
-    assert_eq!(hit.search("상속세 및 증여세법", 1, 10).unwrap(), first);
-    assert_eq!(env.state(), CacheState::Hit);
-}
-
-#[test]
-fn a_body_that_carries_the_oc_outside_a_link_is_not_stored_and_stays_rejected() {
-    let mut env = Env::new();
-    let mut value: Value = serde_json::from_str(&law_search_body()).unwrap();
-    value["LawSearch"]["law"][0]["법령명한글"] = json!(format!("상속세 {OC}"));
-    let tainted = value.to_string();
-    let first = law_client(&env, false, std::slice::from_ref(&tainted)).search("상속세", 1, 10);
-    assert!(
-        matches!(
-            first,
-            Err(Error::SourceFormat {
-                reason: FormatReason::UnexpectedStructure,
-                ..
-            })
-        ),
-        "{first:?}"
-    );
-
-    env.next_run();
-    let again = law_client(&env, false, &[tainted]);
-    assert!(again.search("상속세", 1, 10).is_err());
-    assert_eq!(
-        law_sent(&again),
-        1,
-        "OC가 든 본문은 저장하지 않으므로 다시 받아 같은 판정을 한다"
-    );
-    assert_eq!(entry_count(&env.path()), 0);
-}
-
-#[test]
-fn law_bypass_still_writes() {
-    let mut env = Env::new();
-    let body = law_search_body();
-    law_client(&env, true, std::slice::from_ref(&body))
-        .search("상속세", 1, 10)
-        .unwrap();
-    assert_eq!(env.state(), CacheState::Bypass);
-
-    env.next_run();
-    let hit = law_client(&env, false, &[]);
-    hit.search("상속세", 1, 10).unwrap();
-    assert_eq!(env.state(), CacheState::Hit);
-}
-
 fn entry_count(path: &Path) -> i64 {
     if !path.exists() {
         return 0;
@@ -1279,35 +926,6 @@ fn nts_response_with_an_unexpected_structure_is_not_cached() {
         1,
         "해석에 실패한 응답은 캐시에서 되풀이하지 않는다"
     );
-    assert_eq!(env.state(), CacheState::Miss);
-    assert_eq!(entry_count(&env.path()), 0);
-}
-
-#[test]
-fn law_response_with_an_unexpected_structure_is_not_cached() {
-    let mut env = Env::new();
-    let mut value: Value = serde_json::from_str(&law_search_body()).unwrap();
-    value["LawSearch"]["law"][0]
-        .as_object_mut()
-        .unwrap()
-        .remove("법령ID");
-    let bad = value.to_string();
-    let first = law_client(&env, false, std::slice::from_ref(&bad)).search("상속세", 1, 10);
-    assert!(
-        matches!(
-            first,
-            Err(Error::SourceFormat {
-                reason: FormatReason::UnexpectedStructure,
-                ..
-            })
-        ),
-        "{first:?}"
-    );
-
-    env.next_run();
-    let again = law_client(&env, false, std::slice::from_ref(&bad));
-    assert!(again.search("상속세", 1, 10).is_err());
-    assert_eq!(law_sent(&again), 1);
     assert_eq!(env.state(), CacheState::Miss);
     assert_eq!(entry_count(&env.path()), 0);
 }
@@ -1354,11 +972,11 @@ fn throttled_with(
 // ---------- A1: 슬롯이 마감보다 늦으면 기다리지 않는다 ----------
 
 #[test]
-fn a_slot_past_the_run_deadline_ends_as_budget_exceeded_without_waiting_or_reserving() {
+fn a_slot_past_the_run_deadline_ends_as_budget_exceeded_without_waiting_or_moving_it() {
     let env = Env::new();
-    // 다른 프로세스가 61초 뒤로 예약해 둔 상태. 이번 실행의 마감(60초) 뒤지만 있을 수 있는 예약이다.
-    let other = store(&env);
-    other.reserve_slot("law.go.kr", T0 + 59_000, 2000).unwrap();
+    std::fs::create_dir_all(env.dir.path()).unwrap();
+    // 다른 프로세스가 다음 허용 시각을 61초 뒤로 적어 두었다. 이번 실행의 마감(60초) 뒤지만 있을 수 있는 값이다.
+    set_next_allowed(&env, Source::Law, T0 + 61_000);
     let sleeper = RecordingSleeper::new(&env.clock);
     let t = throttled_with(
         &env,
@@ -1376,29 +994,9 @@ fn a_slot_past_the_run_deadline_ends_as_budget_exceeded_without_waiting_or_reser
         "마감 뒤의 슬롯을 기다리지 않는다"
     );
     assert_eq!(
-        other.reserve_slot("law.go.kr", T0, 2000).unwrap(),
+        next_allowed(&env, Source::Law),
         T0 + 61_000,
-        "쓰지 않을 슬롯으로 예약을 더 밀지 않는다"
-    );
-}
-
-#[test]
-fn reserve_slot_before_refuses_a_slot_past_the_deadline_and_leaves_the_row_alone() {
-    let env = Env::new();
-    let store = store(&env);
-    store.reserve_slot("law.go.kr", T0 + 59_000, 2000).unwrap();
-
-    assert_eq!(
-        store
-            .reserve_slot_before("law.go.kr", T0, 2000, T0 + 60_000)
-            .unwrap(),
-        None
-    );
-    assert_eq!(
-        store
-            .reserve_slot_before("law.go.kr", T0, 2000, T0 + 2 * MINUTE)
-            .unwrap(),
-        Some(T0 + 61_000)
+        "쓰지 않을 슬롯으로 다음 허용 시각을 더 밀지 않는다"
     );
 }
 
@@ -1442,9 +1040,8 @@ impl Sleeper for SlowSleeper {
 #[test]
 fn the_budget_is_checked_again_right_before_sending() {
     let env = Env::new();
-    store(&env)
-        .reserve_slot("law.go.kr", T0 + 2000, 2000)
-        .unwrap();
+    std::fs::create_dir_all(env.dir.path()).unwrap();
+    set_next_allowed(&env, Source::Law, T0 + 2000);
     let t = throttled_with(
         &env,
         FakeTransport::new(vec![]),
@@ -1484,169 +1081,6 @@ fn the_send_timeout_is_capped_by_the_remaining_run_time() {
     assert_eq!(sent[1].timeout, Some(Duration::from_secs(10)));
 }
 
-// ---------- C1·C2: 해석을 끝까지 통과한 응답만 저장한다 ----------
-
-fn eflaw_list(total: &str) -> String {
-    let path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/law/eflaw-list-001561.json");
-    let mut list: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    list["LawSearch"]["totalCnt"] = json!(total);
-    list.to_string()
-}
-
-#[test]
-fn a_repeated_version_list_page_is_not_cached() {
-    let env = Env::new();
-    let doc = sample("law-samples/get-eflaw-id.response.json");
-    // 전체 10건이라 둘째 쪽을 요청하는데, 둘째 쪽이 첫 쪽의 반복이다.
-    let list = eflaw_list("10");
-    let client = law_client(&env, false, &[doc, list.clone(), list]);
-
-    let result = client.get("001561", Some("2023-06-01"));
-
-    assert!(
-        matches!(
-            result,
-            Err(Error::SourceFormat {
-                reason: FormatReason::UnexpectedStructure,
-                ..
-            })
-        ),
-        "{result:?}"
-    );
-    // 현행 전문만 저장된다. 목록은 전체 판정을 통과한 뒤에 한꺼번에 저장하므로, 반복 판정에 걸린
-    // 목록은 앞쪽도 저장하지 않는다(다음 실행이 그 쪽을 캐시에서 읽고 같은 자리에서 다시 실패하지 않게).
-    assert_eq!(entry_count(&env.path()), 1);
-}
-
-#[test]
-fn a_current_document_for_another_law_is_not_cached_by_the_as_of_lookup() {
-    let env = Env::new();
-    let mut doc: Value =
-        serde_json::from_str(&sample("law-samples/get-eflaw-id.response.json")).unwrap();
-    doc["법령"]["기본정보"]["법령ID"] = json!("999999");
-    let client = law_client(
-        &env,
-        false,
-        &[
-            doc.to_string(),
-            eflaw_list("4"),
-            sample("law-samples/get-eflaw-mst-efyd.response.json"),
-        ],
-    );
-
-    let result = client.get("001561", Some("2023-06-01"));
-
-    assert!(
-        matches!(
-            result,
-            Err(Error::SourceFormat {
-                reason: FormatReason::UnexpectedStructure,
-                ..
-            })
-        ),
-        "요청한 법령ID와 다른 전문은 거절한다: {result:?}"
-    );
-    assert_eq!(entry_count(&env.path()), 0);
-}
-
-// ---------- D: 인증키 ----------
-
-/// 검색 표본에서 출력에 쓰이지 않는 칸(`비고`)에 값을 넣은 응답 본문 텍스트.
-fn search_with_unused_field(raw_json_string: &str) -> String {
-    let mut value: Value = serde_json::from_str(&law_search_body()).unwrap();
-    value["LawSearch"]["비고"] = json!("@@");
-    value
-        .to_string()
-        .replace("\"@@\"", &format!("\"{raw_json_string}\""))
-}
-
-#[test]
-fn a_key_hidden_in_an_unused_field_by_any_encoding_is_never_stored() {
-    let forms = [
-        ("raw", OC.to_string()),
-        ("json unicode escape", "\\u0054EST-OC-9f3a71".to_string()),
-        ("percent upper", "TEST%2DOC%2D9f3a71".to_string()),
-        ("percent lower", "TEST%2dOC%2d9f3a71".to_string()),
-        (
-            "percent in a link",
-            "/x?a=1&b=%54EST%2DOC-9f3a71".to_string(),
-        ),
-    ];
-    for (name, form) in forms {
-        let env = Env::new();
-        let body = search_with_unused_field(&form);
-        let client = law_client(&env, false, std::slice::from_ref(&body));
-
-        let result = client.search("상속세", 1, 10);
-
-        assert!(
-            result.is_ok(),
-            "{name}: 출력과 무관한 칸이라 조회는 성공한다: {result:?}"
-        );
-        assert_eq!(
-            entry_count(&env.path()),
-            0,
-            "{name}: 키가 든 본문은 저장하지 않는다"
-        );
-    }
-}
-
-#[test]
-fn a_key_used_as_an_object_key_is_never_stored() {
-    let env = Env::new();
-    let mut value: Value = serde_json::from_str(&law_search_body()).unwrap();
-    value["LawSearch"][format!("x{OC}")] = json!("y");
-    let body = value.to_string();
-
-    law_client(&env, false, &[body])
-        .search("상속세", 1, 10)
-        .unwrap();
-
-    assert_eq!(entry_count(&env.path()), 0);
-}
-
-#[test]
-fn an_encoded_key_in_an_output_field_is_rejected_like_a_raw_one() {
-    for form in ["TEST%2DOC%2D9f3a71", "TEST%2dOC%2d9f3a71", "TEST-OC-9f3a71"] {
-        let env = Env::new();
-        let mut value: Value = serde_json::from_str(&law_search_body()).unwrap();
-        value["LawSearch"]["law"][0]["법령명한글"] = json!(format!("상속세 {form}"));
-        let result = law_client(&env, false, &[value.to_string()]).search("상속세", 1, 10);
-        assert!(
-            matches!(result, Err(Error::SourceFormat { .. })),
-            "{form}: {result:?}"
-        );
-        assert_eq!(entry_count(&env.path()), 0, "{form}");
-    }
-}
-
-#[test]
-fn an_encoded_key_in_an_error_response_is_blanked_from_the_error() {
-    let env = Env::new();
-    let mut value: Value =
-        serde_json::from_str(&sample("law-samples/error-auth-failed.response.json")).unwrap();
-    value["result"] = json!("사용자 정보 검증에 실패 TEST%2DOC%2D9f3a71");
-    value["msg"] = json!("TEST%2dOC%2d9f3a71 확인");
-    let result = law_client(&env, false, &[value.to_string()]).search("상속세", 1, 10);
-
-    let Err(error) = result else {
-        panic!("인증 오류여야 한다")
-    };
-    let shown = format!("{error:?}");
-    assert!(!shown.contains("%2D") && !shown.contains("%2d"), "{shown}");
-    match error {
-        Error::SourceAuth {
-            source_result,
-            source_message,
-        } => {
-            assert_eq!(source_result, "");
-            assert_eq!(source_message, None);
-        }
-        other => panic!("{other:?}"),
-    }
-}
-
 fn stored_content_type(path: &Path) -> Option<String> {
     Connection::open(path)
         .unwrap()
@@ -1664,23 +1098,18 @@ fn only_known_content_types_are_stored() {
         ),
         ("application/json".into(), Some("application/json")),
         ("application/vnd.evil+json".into(), None),
-        ("application/json; secret=TEST-OC-9f3a71x".into(), None),
+        ("application/json; x=1".into(), None),
         (long_param, None),
         ("application/json; charset=UTF-8; foo=bar".into(), None),
     ];
     for (content_type, expected) in cases {
         let env = Env::new();
-        let client = LawClient::new(
-            FakeTransport::new(vec![Ok(response(
-                200,
-                Some(&content_type),
-                &law_search_body(),
-            ))]),
-            LAW_BASE,
-            oc(),
+        let client = NtsClient::new(
+            FakeTransport::new(vec![Ok(response(200, Some(&content_type), &nts_body()))]),
+            BASE_URL,
         )
         .with_cache(env.cache(false));
-        client.search("상속세", 1, 10).unwrap();
+        client.search(&nts_search_request("상속주택")).unwrap();
         assert_eq!(
             stored_content_type(&env.path()).as_deref(),
             expected,
@@ -1996,79 +1425,12 @@ fn recorded_start_times_of_two_processes_keep_the_minimum_interval() {
 
 // ========== 2회차 리뷰 ==========
 
-/// 같은 파일에 쓰기 잠금이 걸려 있는지(다른 연결이 `BEGIN IMMEDIATE` 중인지)로 읽은 때를 가리는 시계.
-/// 잠금 안에서 읽으면 `inside`, 밖에서 읽으면 `outside`를 돌려준다. 잠금을 기다리는 사이 시간이 흐른 것을 흉내 낸다.
-struct LockProbeClock {
-    path: PathBuf,
-    inside: i64,
-    outside: i64,
-}
-
-impl taxsift_ingest_core::runtime::Clock for LockProbeClock {
-    fn now_ms(&self) -> i64 {
-        if !self.path.exists() {
-            return self.outside;
-        }
-        let probe = Connection::open(&self.path).unwrap();
-        probe.busy_timeout(Duration::ZERO).unwrap();
-        match probe.execute_batch("BEGIN IMMEDIATE") {
-            Ok(()) => {
-                probe.execute_batch("ROLLBACK").unwrap();
-                self.outside
-            }
-            Err(_) => self.inside,
-        }
-    }
-}
-
-fn throttle_row(path: &Path, source: &str) -> i64 {
-    Connection::open(path)
-        .unwrap()
-        .query_row(
-            "SELECT next_allowed_ms FROM throttle WHERE source = ?1",
-            [source],
-            |r| r.get(0),
-        )
-        .unwrap()
-}
-
-#[test]
-fn the_slot_is_reserved_with_the_time_read_after_taking_the_write_lock() {
-    let env = Env::new();
-    let _create = store(&env);
-    // 잠금을 기다리는 동안 5초가 흘렀다: 잠금 밖에서 읽으면 T0, 잠금 안에서 읽으면 T0+5초.
-    let clock: Rc<dyn taxsift_ingest_core::runtime::Clock> = Rc::new(LockProbeClock {
-        path: env.path(),
-        inside: T0 + 5_000,
-        outside: T0,
-    });
-    let t = ThrottleTransport::new(
-        FakeTransport::new(vec![ok()]),
-        Source::Nts,
-        Duration::from_secs(3),
-        env.handle(),
-        Rc::clone(&clock),
-        Rc::new(RecordingSleeper::new(&env.clock)),
-        Rc::clone(&env.diagnostics),
-        Rc::new(RunBudget::standard(clock)),
-    );
-
-    t.send(&get_request()).unwrap();
-
-    // 과거 시각(T0)으로 예약하면 다음 허용 시각이 T0+3초가 되어 다른 프로세스가 곧바로 보낼 수 있다.
-    assert_eq!(
-        throttle_row(&env.path(), "taxlaw.nts.go.kr"),
-        T0 + 5_000 + 3_000
-    );
-}
-
 #[test]
 fn a_reservation_beyond_any_possible_run_is_treated_as_a_clock_rollback() {
     let env = Env::new();
+    std::fs::create_dir_all(env.dir.path()).unwrap();
     // 시계가 하루 뒤로 돌아갔다: 앞서 적은 다음 허용 시각이 지금보다 하루 뒤에 남았다.
-    store(&env)
-        .reserve_slot("law.go.kr", T0 + DAY, 2000)
-        .unwrap();
+    set_next_allowed(&env, Source::Law, T0 + DAY + 2000);
     let sleeper = RecordingSleeper::new(&env.clock);
     let t = throttled_with(
         &env,
@@ -2082,7 +1444,7 @@ fn a_reservation_beyond_any_possible_run_is_treated_as_a_clock_rollback() {
     // 어떤 실행도 60초 예산 + 간격보다 먼 슬롯을 예약하지 않으므로, 그런 값은 버리고 지금부터 다시 센다.
     assert!(t.send(&get_request()).is_ok());
     assert!(sleeper.millis().is_empty(), "{:?}", sleeper.millis());
-    assert_eq!(throttle_row(&env.path(), "law.go.kr"), T0 + 2000);
+    assert_eq!(next_allowed(&env, Source::Law), T0 + 2000);
 }
 
 #[test]
@@ -2114,65 +1476,6 @@ fn a_held_recovery_lock_makes_the_cache_unavailable_instead_of_waiting() {
         "남의 복구를 건드리지 않는다"
     );
 }
-
-#[test]
-fn a_numeric_key_in_a_number_field_is_never_stored() {
-    let numeric = "73519284";
-    let env = Env::new();
-    let mut body: Value = serde_json::from_str(&law_search_body()).unwrap();
-    body["LawSearch"]["비고"] = json!(73_519_284_u64);
-    let client = LawClient::new(
-        FakeTransport::new(vec![ok_json(&body.to_string())]),
-        LAW_BASE,
-        resolve_law_oc(|k| (k == "LAW_OC").then(|| numeric.to_string()), None).unwrap(),
-    )
-    .with_cache(env.cache(false));
-
-    let _ = client.search("상속세 및 증여세법", 1, 10);
-
-    assert_eq!(entry_count(&env.path()), 0);
-    let bytes = std::fs::read(env.path()).unwrap_or_default();
-    assert!(!String::from_utf8_lossy(&bytes).contains(numeric));
-}
-
-#[test]
-fn a_doubly_percent_encoded_key_is_never_stored() {
-    let env = Env::new();
-    let client = law_client(
-        &env,
-        false,
-        &[search_with_unused_field("TEST%252DOC%252D9f3a71")],
-    );
-
-    let _ = client.search("상속세 및 증여세법", 1, 10);
-
-    assert_eq!(entry_count(&env.path()), 0);
-}
-
-#[test]
-fn the_as_of_lookup_stores_the_current_document_only_if_a_plain_get_could_use_it() {
-    let env = Env::new();
-    let mut doc: Value =
-        serde_json::from_str(&sample("law-samples/get-eflaw-id.response.json")).unwrap();
-    // 이름은 있지만 조문이 없는 현행 전문: 기준일 조회는 이름만 쓰므로 계속되지만, 같은 키를 읽는
-    // 현행 `law get`은 이 본문으로 성공할 수 없다.
-    doc["법령"].as_object_mut().unwrap().remove("조문");
-    let client = law_client(
-        &env,
-        false,
-        &[
-            doc.to_string(),
-            eflaw_list("4"),
-            sample("law-samples/get-eflaw-mst-efyd.response.json"),
-        ],
-    );
-
-    assert!(client.get("001561", Some("2023-06-01")).is_ok());
-
-    // 시행본 목록과 기준일 전문만 저장한다.
-    assert_eq!(entry_count(&env.path()), 2);
-}
-
 #[test]
 fn writes_stop_while_the_file_stays_over_the_cap() {
     let env = Env::new();
@@ -2207,7 +1510,7 @@ fn writes_stop_while_the_file_stays_over_the_cap() {
 }
 
 #[test]
-fn an_existing_database_without_incremental_vacuum_is_migrated_on_open() {
+fn an_existing_database_without_incremental_vacuum_is_replaced_on_open() {
     let env = Env::new();
     {
         let old = Connection::open(env.path()).unwrap();
@@ -2223,9 +1526,138 @@ fn an_existing_database_without_incremental_vacuum_is_migrated_on_open() {
 
     let _store = store(&env);
 
-    let mode: i64 = Connection::open(env.path())
-        .unwrap()
+    // 버려도 되는 캐시라 파일 전체를 다시 쓰는(VACUUM, 크기에 비례해 오래 걸림) 대신 새로 만든다.
+    let conn = Connection::open(env.path()).unwrap();
+    let mode: i64 = conn
         .query_row("PRAGMA auto_vacuum", [], |r| r.get(0))
         .unwrap();
     assert_eq!(mode, 2, "INCREMENTAL");
+    let old_tables: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE name = 'placeholder'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(old_tables, 0);
+}
+
+#[test]
+fn a_file_far_over_the_cap_is_replaced_on_open_instead_of_checked() {
+    let env = Env::new();
+    {
+        let big = CacheStore::open(&env.path(), &options(), &env.clock).unwrap();
+        let body = vec![b'x'; 16 * 1024];
+        for i in 0..20 {
+            big.put(&format!("k{i}"), &body, None, T0, DAY).unwrap();
+        }
+    }
+    let small = CacheOptions {
+        cap_bytes: 64 * 1024,
+        ..options()
+    };
+
+    // 상한을 크게 넘은 파일은 점검(`quick_check`, 파일 크기에 비례)하지 않고 새로 만든다. 열기 시간이 파일 크기에 묶인다.
+    let store = CacheStore::open(&env.path(), &small, &env.clock).unwrap();
+
+    assert_eq!(store.get("k0", T0 + 1).unwrap(), None);
+    assert_eq!(entry_count(&env.path()), 0);
+}
+
+/// 처음 한 번만 요청보다 `extra_ms` 더 자는 대기(OS가 늦게 깨운 것과 같다).
+struct OversleepOnce {
+    clock: FakeClock,
+    extra_ms: std::cell::Cell<i64>,
+}
+
+impl Sleeper for OversleepOnce {
+    fn sleep(&self, duration: Duration) {
+        let extra = self.extra_ms.replace(0);
+        self.clock
+            .advance(i64::try_from(duration.as_millis()).unwrap() + extra);
+    }
+}
+
+#[test]
+fn the_next_slot_counts_from_the_actual_start_even_if_a_process_wakes_late() {
+    let env = Env::new();
+    let starts = Rc::new(RefCell::new(Vec::new()));
+    let sleeper: Rc<dyn Sleeper> = Rc::new(OversleepOnce {
+        clock: env.clock.clone(),
+        extra_ms: std::cell::Cell::new(700),
+    });
+    let process = || {
+        throttled_with(
+            &env,
+            StartRecorder {
+                clock: env.clock.clone(),
+                starts: Rc::clone(&starts),
+                latency_ms: 0,
+            },
+            Source::Nts,
+            Duration::from_secs(3),
+            Rc::clone(&sleeper),
+            budget(&env),
+        )
+    };
+    let (a, b, c) = (process(), process(), process());
+
+    a.send(&get_request()).unwrap(); // T0
+    b.send(&get_request()).unwrap(); // 3초 슬롯인데 0.7초 늦게 깼다: T0+3.7초
+    c.send(&get_request()).unwrap();
+
+    let starts = starts.borrow();
+    assert_eq!(starts[1] - starts[0], 3_700);
+    // 다음 허용 시각은 예약한 슬롯이 아니라 실제 시작 시각부터 센다.
+    assert!(starts[2] - starts[1] >= 3_000, "{starts:?}");
+}
+
+/// `-shm` 파일이 있는지(이 프로세스가 캐시 파일을 열었는지)로 읽은 때를 가리는 시계.
+/// 열기 전에 읽으면 `before`, 연 뒤에 읽으면 `after`. 열기(점검·잠금 대기)에 시간이 걸린 것을 흉내 낸다.
+struct OpenProbeClock {
+    shm: PathBuf,
+    before: i64,
+    after: i64,
+}
+
+impl taxsift_ingest_core::runtime::Clock for OpenProbeClock {
+    fn now_ms(&self) -> i64 {
+        if self.shm.exists() {
+            self.after
+        } else {
+            self.before
+        }
+    }
+}
+
+#[test]
+fn expiry_is_judged_with_the_time_read_after_opening_the_cache() {
+    let env = Env::new();
+    {
+        let first = store(&env);
+        first.put("k", b"{}", None, T0, HOUR).unwrap();
+    }
+    assert!(!PathBuf::from(format!("{}-shm", env.path().display())).exists());
+    let clock: Rc<dyn taxsift_ingest_core::runtime::Clock> = Rc::new(OpenProbeClock {
+        shm: PathBuf::from(format!("{}-shm", env.path().display())),
+        before: T0 + HOUR - 1,
+        after: T0 + HOUR,
+    });
+    let cache = ClientCache::new(
+        Rc::new(StoreHandle::new(
+            Some(env.path()),
+            options(),
+            Rc::clone(&clock),
+            Rc::clone(&env.diagnostics),
+        )),
+        clock,
+        Rc::clone(&env.diagnostics),
+        false,
+    );
+
+    // 여는 사이 만료 시각이 지났다. 열기 전의 시각으로 판정하면 만료된 항목을 내준다.
+    assert!(matches!(
+        cache.lookup("k"),
+        taxsift_ingest_core::cache::Lookup::Miss
+    ));
 }

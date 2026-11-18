@@ -1,10 +1,12 @@
-//! SQLite 캐시와 원천 간격 예약. 파일 하나에 응답 항목(`entries`)과 원천별 다음 허용 시각(`throttle`)을 둔다.
+//! SQLite 캐시와 원천 간격. 캐시 파일에는 국세법령정보시스템 응답 항목(`entries`)만 둔다.
+//! 법령(law.go.kr)은 인증키를 쓰는 원천이라 캐시하지 않는다(`law` 모듈). 원천별 요청 간격은 캐시 폴더의
+//! 간격 파일(`throttle-<원천>.lock`)을 배타 잠금으로 잡고 지킨다.
 //!
 //! 캐시 오류는 명령을 실패시키지 않는다. 호출하는 쪽은 캐시 없이 계속하고 진단에 `unavailable`을 남긴다.
-//! 인증키(OC)는 키에도 본문에도 저장하지 않는다(`ClientCache::store`의 `secret`).
 
-use std::borrow::Cow;
 use std::cell::{Cell, OnceCell};
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -31,8 +33,8 @@ const EVICT_TO_PERCENT: u64 = 90;
 const MAX_EVICT_ROUNDS: usize = 16;
 /// 복구를 프로세스 사이에서 직렬화하는 잠금 파일 이름(캐시 폴더 안).
 const LOCK_FILE_NAME: &str = "cache.lock";
-/// 저장한 응답에서 가린 인증키 자리.
-const REDACTED: &str = "***";
+/// 상한의 몇 %를 넘는 파일은 점검하지 않고 새로 만드는지. 점검(`quick_check`) 시간이 파일 크기에 비례한다.
+const REPLACE_ABOVE_PERCENT: u64 = 110;
 
 #[derive(Debug, Clone)]
 pub struct CacheOptions {
@@ -74,9 +76,11 @@ pub struct CacheStore {
     cap_bytes: u64,
 }
 
-/// 열기 실패의 종류. 손상은 파일을 옮기고 다시 만들고, 나머지는 캐시 없이 간다.
+/// 열기 실패의 종류. 손상은 파일을 옮기고 다시 만들고, 오래된 형식이나 너무 큰 파일은 지우고 다시 만들고,
+/// 나머지는 캐시 없이 간다.
 enum OpenFailure {
     Corrupt,
+    Outdated,
     Other(CacheError),
 }
 
@@ -152,19 +156,28 @@ impl CacheStore {
         match Self::try_open(path, options) {
             Ok(store) => Ok(store),
             Err(OpenFailure::Other(error)) => Err(error),
-            Err(OpenFailure::Corrupt) => recover(path, options, clock),
+            Err(OpenFailure::Corrupt | OpenFailure::Outdated) => recover(path, options, clock),
         }
     }
 
     fn try_open(path: &Path, options: &CacheOptions) -> Result<Self, OpenFailure> {
+        // 상한을 크게 넘은 파일은 열어 점검하지 않는다. 점검 시간을 파일 크기(상한)에 묶는다.
+        let on_disk = [path.to_path_buf(), sidecar(path, "-wal")]
+            .iter()
+            .map(|p| std::fs::metadata(p).map_or(0, |m| m.len()))
+            .sum::<u64>();
+        if on_disk > options.cap_bytes / 100 * REPLACE_ABOVE_PERCENT {
+            return Err(OpenFailure::Outdated);
+        }
         let conn = Connection::open(path)?;
         conn.busy_timeout(options.busy_timeout)?;
         // 새 파일일 때만 바로 적용된다. 정리한 뒤 `incremental_vacuum`으로 파일을 줄이려면 표를 만들기 전에 정해야 한다.
         conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")?;
-        // 이 설정 없이 만든 기존 파일은 한 번 `VACUUM`으로 바꾼다(파일 전체를 다시 쓴다).
+        // 이 설정 없이 만든 기존 파일은 바꾸는 데 `VACUUM`(파일 전체를 다시 씀)이 필요하다. 버려도 되는
+        // 캐시라 그 대신 지우고 새로 만든다.
         let auto_vacuum: i64 = conn.query_row("PRAGMA auto_vacuum", [], |row| row.get(0))?;
         if auto_vacuum != 2 {
-            conn.execute_batch("VACUUM")?;
+            return Err(OpenFailure::Outdated);
         }
         let _mode: String = conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))?;
         let check: String = conn.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
@@ -180,11 +193,7 @@ impl CacheStore {
                  expires_at_ms INTEGER NOT NULL,
                  size INTEGER NOT NULL
              );
-             CREATE INDEX IF NOT EXISTS entries_stored_at ON entries (stored_at_ms);
-             CREATE TABLE IF NOT EXISTS throttle (
-                 source TEXT PRIMARY KEY,
-                 next_allowed_ms INTEGER NOT NULL
-             );",
+             CREATE INDEX IF NOT EXISTS entries_stored_at ON entries (stored_at_ms);",
         )?;
         Ok(Self {
             conn,
@@ -310,85 +319,6 @@ impl CacheStore {
             .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
     }
 
-    /// 원천의 다음 요청 시작 시각을 예약한다. `earliest_ms`보다 빠르지 않고, 같은 파일을 쓰는 다른
-    /// 프로세스가 예약한 시각 뒤다. 예약한 시각(UNIX 밀리초)을 돌려주고, 그 `interval_ms` 뒤를 다음 허용 시각으로 적는다.
-    pub fn reserve_slot(
-        &self,
-        source: &str,
-        earliest_ms: i64,
-        interval_ms: i64,
-    ) -> Result<i64, CacheError> {
-        Ok(self
-            .reserve_slot_before(source, earliest_ms, interval_ms, i64::MAX)?
-            .unwrap_or(earliest_ms))
-    }
-
-    /// `reserve_slot`과 같지만 슬롯이 `deadline_ms`보다 늦으면 예약하지 않고 `None`을 돌려준다.
-    /// 쓰지 않을 슬롯으로 다른 프로세스의 허용 시각을 밀지 않는다. `earliest_ms`를 지금으로 본다.
-    pub fn reserve_slot_before(
-        &self,
-        source: &str,
-        earliest_ms: i64,
-        interval_ms: i64,
-        deadline_ms: i64,
-    ) -> Result<Option<i64>, CacheError> {
-        self.reserve(source, || earliest_ms, i64::MIN, interval_ms, deadline_ms)
-    }
-
-    /// 쓰기 잠금을 잡은 뒤에 `clock`을 읽어 슬롯을 예약한다. 잠금을 기다리는 사이 시간이 흘러도
-    /// 지난 시각으로 예약하지 않는다. 슬롯은 지금과 `floor_ms`(이 프로세스의 다음 허용 시각)보다 빠르지 않다.
-    pub fn reserve_slot_at(
-        &self,
-        source: &str,
-        clock: &dyn Clock,
-        floor_ms: i64,
-        interval_ms: i64,
-        deadline_ms: i64,
-    ) -> Result<Option<i64>, CacheError> {
-        self.reserve(
-            source,
-            || clock.now_ms(),
-            floor_ms,
-            interval_ms,
-            deadline_ms,
-        )
-    }
-
-    fn reserve(
-        &self,
-        source: &str,
-        now: impl FnOnce() -> i64,
-        floor_ms: i64,
-        interval_ms: i64,
-        deadline_ms: i64,
-    ) -> Result<Option<i64>, CacheError> {
-        self.immediate(|conn| {
-            let now = now();
-            let next: Option<i64> = conn
-                .query_row(
-                    "SELECT next_allowed_ms FROM throttle WHERE source = ?1",
-                    [source],
-                    |row| row.get(0),
-                )
-                .optional()?;
-            // 어떤 실행도 자기 마감(시작 + 실행 예산) 뒤의 슬롯은 예약하지 않는다. 지금 + 예산 + 간격보다
-            // 먼 값은 시계가 뒤로 돌아갔거나 손상된 기록이므로 버리고 지금부터 다시 센다.
-            let horizon = now
-                .saturating_add(i64::try_from(RUN_WALL_BUDGET_MS).unwrap_or(i64::MAX))
-                .saturating_add(interval_ms);
-            let next = next.filter(|next| *next <= horizon);
-            let slot = now.max(floor_ms).max(next.unwrap_or(i64::MIN));
-            if slot > deadline_ms {
-                return Ok(None);
-            }
-            conn.execute(
-                "INSERT OR REPLACE INTO throttle (source, next_allowed_ms) VALUES (?1, ?2)",
-                params![source, slot.saturating_add(interval_ms)],
-            )?;
-            Ok(Some(slot))
-        })
-    }
-
     /// 쓰기 잠금을 먼저 잡고 실행한다. 다른 프로세스가 잡고 있으면 busy timeout 뒤 오류다.
     fn immediate<T>(
         &self,
@@ -408,8 +338,9 @@ impl CacheStore {
     }
 }
 
-/// 손상된 캐시를 복구한다. 캐시 폴더의 `cache.lock`을 배타 잠금으로 잡고, 잠금 안에서 파일이
-/// 아직 손상인지 다시 확인한 뒤에만 옮긴다. 다른 프로세스가 먼저 복구했다면 그 새 파일을 그대로 쓴다.
+/// 손상됐거나 바꿔야 하는 캐시를 다시 만든다. 캐시 폴더의 `cache.lock`을 배타 잠금으로 잡고, 잠금 안에서
+/// 다시 확인한 뒤에만 손댄다. 다른 프로세스가 먼저 다시 만들었다면 그 새 파일을 그대로 쓴다.
+/// 손상된 파일은 조사할 수 있게 옆으로 옮기고, 오래된 형식이나 너무 큰 파일은 지운다.
 pub fn recover(
     path: &Path,
     options: &CacheOptions,
@@ -439,12 +370,18 @@ pub fn recover(
     let result = match CacheStore::try_open(path, options) {
         Ok(store) => Ok(store),
         Err(OpenFailure::Other(error)) => Err(error),
-        Err(OpenFailure::Corrupt) => move_aside(path, clock.now_ms()).and_then(|()| {
-            CacheStore::try_open(path, options).map_err(|failure| match failure {
-                OpenFailure::Other(error) => error,
-                OpenFailure::Corrupt => CacheError("새로 만든 캐시도 손상으로 보인다".to_string()),
+        Err(failure) => {
+            let cleared = match failure {
+                OpenFailure::Corrupt => move_aside(path, clock.now_ms()),
+                _ => remove_database(path),
+            };
+            cleared.and_then(|()| {
+                CacheStore::try_open(path, options).map_err(|failure| match failure {
+                    OpenFailure::Other(error) => error,
+                    _ => CacheError("새로 만든 캐시도 쓸 수 없다".to_string()),
+                })
             })
-        }),
+        }
     };
     let _ = lock.unlock();
     result
@@ -454,6 +391,22 @@ fn sidecar(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_os_string();
     name.push(suffix);
     PathBuf::from(name)
+}
+
+/// 캐시 파일과 WAL·SHM을 지운다(없으면 그만). 복구 잠금 안에서만 부른다.
+fn remove_database(path: &Path) -> Result<(), CacheError> {
+    for file in [
+        path.to_path_buf(),
+        sidecar(path, "-wal"),
+        sidecar(path, "-shm"),
+    ] {
+        match std::fs::remove_file(&file) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(io_error(e)),
+        }
+    }
+    Ok(())
 }
 
 /// 손상된 파일을 `<이름>.corrupt-<unix_ms>`로 옮기고 WAL·SHM은 지운다. 같은 이름이 이미 있으면
@@ -568,141 +521,11 @@ fn write_canonical(value: &Value, out: &mut String) {
     }
 }
 
-/// 질의 쌍을 정렬하고 퍼센트 인코딩해 `k=v&k=v`로 잇는다. 값 안의 `&`·`=`가 다른 쌍으로 읽히지 않는다.
-pub fn canonical_query(pairs: &[(&str, &str)]) -> String {
-    let mut sorted = pairs.to_vec();
-    sorted.sort_unstable();
-    sorted
-        .iter()
-        .map(|(k, v)| format!("{}={}", percent_encode(k), percent_encode(v)))
-        .collect::<Vec<_>>()
-        .join("&")
-}
-
-fn percent_encode(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
-}
-
-// ---------- 인증키 가리기 ----------
-
-/// 퍼센트 인코딩을 푼다(`%2D`, `%2d` 모두). 잘못된 시퀀스는 그대로 둔다.
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = |b: u8| char::from(b).to_digit(16);
-        if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && let (Some(hi), Some(lo)) = (hex(bytes[i + 1]), hex(bytes[i + 2]))
-        {
-            out.push(u8::try_from(hi * 16 + lo).unwrap_or(b'?'));
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// 퍼센트 인코딩을 여러 겹(`%252D`) 쓴 값을 풀 때 몇 번까지 푸는지.
-const MAX_DECODE_ROUNDS: usize = 4;
-
-/// 문자열에 인증키가 들어 있는지. 그대로 든 경우와 퍼센트 인코딩(대소문자 모두, `+`는 공백, 여러 겹)으로
-/// 든 경우를 본다. 더 풀리지 않을 때까지 최대 `MAX_DECODE_ROUNDS`번 푼다.
-/// JSON의 `\uXXXX` 이스케이프는 값을 해석할 때 이미 풀리므로 해석한 문자열에 이 함수를 쓴다.
-pub fn text_leaks(text: &str, secret: &str) -> bool {
-    if secret.is_empty() {
-        return false;
-    }
-    [text.to_string(), text.replace('+', " ")]
-        .into_iter()
-        .any(|mut form| {
-            for _ in 0..MAX_DECODE_ROUNDS {
-                if form.contains(secret) {
-                    return true;
-                }
-                let decoded = percent_decode(&form);
-                if decoded == form {
-                    return false;
-                }
-                form = decoded;
-            }
-            form.contains(secret)
-        })
-}
-
-/// 링크의 `OC=<키>`(키는 그대로나 퍼센트 인코딩)를 `OC=***`로 바꾼다.
-fn redact_links(text: &str, secret: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find("OC=") {
-        let (head, tail) = rest.split_at(at + 3);
-        out.push_str(head);
-        let end = tail
-            .find(|c: char| matches!(c, '&' | '#' | '"' | '\'') || c.is_whitespace())
-            .unwrap_or(tail.len());
-        let (token, after) = tail.split_at(end);
-        if token == secret || percent_decode(token) == secret {
-            out.push_str(REDACTED);
-        } else {
-            out.push_str(token);
-        }
-        rest = after;
-    }
-    out.push_str(rest);
-    out
-}
-
-/// JSON 값의 모든 문자열(객체 키 포함)에서 링크의 인증키를 가린다. 그 밖의 위치에 키가 남으면 `false`다.
-fn redact_value(value: &mut Value, secret: &str) -> bool {
-    match value {
-        Value::String(text) => {
-            *text = redact_links(text, secret);
-            !text_leaks(text, secret)
-        }
-        Value::Array(items) => items.iter_mut().all(|item| redact_value(item, secret)),
-        Value::Object(map) => {
-            map.keys().all(|key| !text_leaks(key, secret))
-                && map.values_mut().all(|item| redact_value(item, secret))
-        }
-        _ => true,
-    }
-}
-
-/// 저장할 본문에서 인증키를 지운다. 본문은 JSON으로 해석해 모든 문자열을 푼 상태로 검사한다
-/// (`\uXXXX`, 퍼센트 인코딩 포함). 링크의 `OC=<키>`는 `OC=***`로 바꿔 다시 직렬화하고,
-/// 그 밖의 위치에 키가 있거나 JSON이 아니면 저장하지 않는다(`None`). 숫자처럼 문자열이 아닌 값에 든
-/// 키까지 잡도록, 실제로 저장할 직렬화 결과를 마지막에 한 번 더 본다.
-fn redact_secret<'a>(bytes: &'a [u8], secret: Option<&str>) -> Option<Cow<'a, [u8]>> {
-    let Some(secret) = secret.filter(|s| !s.is_empty()) else {
-        return Some(Cow::Borrowed(bytes));
-    };
-    let mut value: Value = serde_json::from_slice(bytes).ok()?;
-    if !redact_value(&mut value, secret) {
-        return None;
-    }
-    let stored = serde_json::to_vec(&value).ok()?;
-    if text_leaks(&String::from_utf8_lossy(&stored), secret) {
-        return None;
-    }
-    Some(Cow::Owned(stored))
-}
-
 const STORED_MEDIA_TYPES: [&str; 4] = ["application/json", "text/json", "text/plain", "text/html"];
 const MAX_CONTENT_TYPE_LEN: usize = 100;
 
 /// 저장해도 되는 `Content-Type`만 남긴다: 알려진 미디어 타입과 `charset` 매개변수만, 100자 이하.
-/// 그 밖의 값은 저장하지 않는다(`None`). 서버가 임의 문자열을 되돌려 보내도 캐시에 들어가지 않는다.
+/// 그 밖의 값은 저장하지 않는다(`None`). 원천이 보낸 임의 문자열이 캐시에 쌓이지 않게 한다.
 fn storable_content_type(content_type: &str) -> Option<&str> {
     if content_type.len() > MAX_CONTENT_TYPE_LEN {
         return None;
@@ -768,6 +591,17 @@ impl StoreHandle {
             })
             .as_ref()
     }
+
+    /// 원천별 간격 파일 경로. 캐시 위치가 없거나 캐시 폴더가 심볼릭 링크이거나 만들 수 없으면 `None`.
+    /// 법령처럼 캐시하지 않는 원천도 간격은 이 파일로 지키므로 캐시 파일을 열지 않고 폴더만 만든다.
+    pub fn throttle_path(&self, source: Source) -> Option<PathBuf> {
+        let dir = dir_of(self.path.as_deref()?);
+        if is_symlink(dir) {
+            return None;
+        }
+        create_cache_dir(dir).ok()?;
+        Some(dir.join(format!("throttle-{}.lock", source.as_str())))
+    }
 }
 
 /// 읽기 한 번의 캐시 조회 결과.
@@ -801,7 +635,6 @@ impl ClientCache {
     }
 
     pub fn lookup(&self, key: &str) -> Lookup {
-        let now = self.clock.now_ms();
         let miss = |why| {
             self.diagnostics.record_network_read(why);
             Lookup::Miss
@@ -812,7 +645,8 @@ impl ClientCache {
         let Some(store) = self.handle.store() else {
             return miss(NetworkRead::Unavailable);
         };
-        match store.get(key, now) {
+        // 여는 데(점검, 잠금 대기) 시간이 걸릴 수 있다. 만료는 연 뒤의 지금으로 판정한다.
+        match store.get(key, self.clock.now_ms()) {
             Ok(Some(entry)) => {
                 self.diagnostics.record_hit(entry.stored_at_ms);
                 Lookup::Hit(entry)
@@ -823,8 +657,7 @@ impl ClientCache {
     }
 
     /// 판정을 통과한 응답을 `fetched_at_ms`(원천에 요청한 시각)부터 `ttl_ms` 동안 저장한다.
-    /// `secret`(인증키)이 본문에 남게 되는 응답은 저장하지 않고, `Content-Type`은 알려진 것만 남긴다.
-    /// 쓰기에 실패해도 명령은 계속하고 진단에만 남긴다.
+    /// `Content-Type`은 알려진 것만 남긴다. 쓰기에 실패해도 명령은 계속하고 진단에만 남긴다.
     fn store(
         &self,
         fetched_at_ms: i64,
@@ -832,19 +665,13 @@ impl ClientCache {
         body: &[u8],
         content_type: Option<&str>,
         ttl_ms: i64,
-        secret: Option<&str>,
     ) {
         let Some(store) = self.handle.store() else {
             return;
         };
-        let content_type = content_type
-            .and_then(storable_content_type)
-            .filter(|ct| !secret.is_some_and(|s| text_leaks(ct, s)));
-        let Some(body) = redact_secret(body, secret) else {
-            return;
-        };
+        let content_type = content_type.and_then(storable_content_type);
         if store
-            .put(key, &body, content_type, fetched_at_ms, ttl_ms)
+            .put(key, body, content_type, fetched_at_ms, ttl_ms)
             .is_err()
         {
             self.diagnostics.mark_unavailable();
@@ -864,7 +691,6 @@ struct PendingEntry {
     body: Vec<u8>,
     content_type: Option<String>,
     ttl_ms: i64,
-    secret: Option<String>,
 }
 
 impl Pending {
@@ -881,7 +707,6 @@ impl Pending {
                 &e.body,
                 e.content_type.as_deref(),
                 e.ttl_ms,
-                e.secret.as_deref(),
             );
         }
     }
@@ -890,13 +715,7 @@ impl Pending {
 impl ClientCache {
     /// 방금 받은 응답을 바로 저장하지 않고 미뤄 둔다. 저장 시각(TTL 시작)과 `retrieved_at`에는 성공한
     /// 시도를 실제로 내보낸 시각을 쓴다(간격·재시도 대기 뒤). 그 시각을 모르면 지금이다.
-    pub fn defer(
-        self: &Rc<Self>,
-        key: &str,
-        response: &Response,
-        ttl_ms: i64,
-        secret: Option<&str>,
-    ) -> Pending {
+    pub fn defer(self: &Rc<Self>, key: &str, response: &Response, ttl_ms: i64) -> Pending {
         let fetched_at_ms = self
             .diagnostics
             .last_sent_ms()
@@ -909,15 +728,16 @@ impl ClientCache {
             body: response.body.clone(),
             content_type: response.content_type.clone(),
             ttl_ms,
-            secret: secret.map(str::to_string),
         }))
     }
 }
 
 // ---------- 원천 간격 ----------
 
-/// 요청 시작 시각을 원천별로 띄운다. 간격은 캐시 파일에 예약해 같은 파일을 쓰는 다른 프로세스와도 지킨다.
-/// 파일을 쓸 수 없으면 이 프로세스 안에서만 지킨다.
+/// 요청 시작 시각을 원천별로 띄운다. 같은 캐시 폴더를 쓰는 프로세스는 원천별 간격 파일을 배타 잠금으로 잡고,
+/// 잡은 채로 다음 허용 시각을 읽고, 기다리고, 보내기 직전에 "실제 시작 + 간격"을 적은 뒤 놓는다.
+/// 그래서 늦게 깨어난 프로세스가 있어도 다음 요청은 실제 시작 시각부터 간격을 둔다.
+/// 간격 파일을 쓸 수 없으면 이 프로세스 안에서만 지키고 진단에 `unavailable`을 남긴다.
 pub struct ThrottleTransport<T> {
     inner: T,
     source: Source,
@@ -927,9 +747,12 @@ pub struct ThrottleTransport<T> {
     sleeper: Rc<dyn Sleeper>,
     diagnostics: Rc<Diagnostics>,
     budget: Rc<RunBudget>,
-    /// 이 프로세스가 마지막으로 예약한 슬롯 뒤의 허용 시각.
+    /// 이 프로세스가 마지막으로 보낸 요청의 시작 + 간격.
     local_next_ms: Cell<i64>,
 }
+
+/// 간격 파일 잠금을 다시 시도하기 전에 기다리는 시간.
+const THROTTLE_LOCK_POLL: Duration = Duration::from_millis(50);
 
 impl<T: Transport> ThrottleTransport<T> {
     #[allow(clippy::too_many_arguments)]
@@ -959,38 +782,42 @@ impl<T: Transport> ThrottleTransport<T> {
 
 impl<T: Transport> Transport for ThrottleTransport<T> {
     fn send(&self, request: &Request) -> Result<Response, TransportError> {
-        let deadline = self.budget.deadline_ms();
-        let floor = self.local_next_ms.get();
-        let in_process = || {
-            let earliest = self.clock.now_ms().max(floor);
-            (earliest <= deadline).then_some(earliest)
-        };
-        // 슬롯이 실행 마감보다 늦으면 기다리지 않고 예산 초과로 끝낸다(예약도 하지 않는다).
-        let slot = match self.handle.store() {
-            Some(store) => {
-                match store.reserve_slot_at(
-                    self.source.as_str(),
-                    &*self.clock,
-                    floor,
-                    self.interval_ms,
-                    deadline,
-                ) {
-                    Ok(slot) => slot,
-                    Err(_) => {
-                        self.diagnostics.mark_unavailable();
-                        in_process()
-                    }
+        // 실행 시간 예산(단조 시계)의 남은 시간을 지금의 벽시계 시각에 더해 마감으로 쓴다.
+        let remaining = i64::try_from(self.budget.remaining_ms()).unwrap_or(i64::MAX);
+        let deadline = self.clock.now_ms().saturating_add(remaining);
+        let lock = match self.handle.throttle_path(self.source) {
+            Some(path) => match self.lock_before(&path, deadline) {
+                Ok(Some(file)) => Some(file),
+                // 마감까지 다른 프로세스가 잠금을 놓지 않았다.
+                Ok(None) => return Err(TransportError::BudgetExceeded),
+                Err(_) => {
+                    self.diagnostics.mark_unavailable();
+                    None
                 }
+            },
+            None => {
+                self.diagnostics.mark_unavailable();
+                None
             }
-            None => in_process(),
         };
-        let Some(slot) = slot else {
+        let now = self.clock.now_ms();
+        // 어떤 실행도 자기 마감(시작 + 실행 예산) 뒤로 다음 허용 시각을 미루지 않는다. 지금 + 예산 + 간격보다
+        // 먼 값은 시계가 뒤로 돌아갔거나 손상된 기록이므로 버리고 지금부터 다시 센다.
+        let horizon = now
+            .saturating_add(i64::try_from(RUN_WALL_BUDGET_MS).unwrap_or(i64::MAX))
+            .saturating_add(self.interval_ms);
+        let shared = lock
+            .as_ref()
+            .and_then(read_next_allowed)
+            .filter(|next| *next <= horizon);
+        let slot = now
+            .max(self.local_next_ms.get())
+            .max(shared.unwrap_or(i64::MIN));
+        // 슬롯이 실행 마감보다 늦으면 기다리지 않고 예산 초과로 끝낸다(잠금은 여기서 놓인다).
+        if slot > deadline {
             return Err(TransportError::BudgetExceeded);
-        };
-        self.local_next_ms
-            .set(slot.saturating_add(self.interval_ms));
-        // 예약한 뒤의 지금으로 기다릴 시간을 센다.
-        if let Ok(wait) = u64::try_from(slot - self.clock.now_ms())
+        }
+        if let Ok(wait) = u64::try_from(slot - now)
             && wait > 0
         {
             self.sleeper.sleep(Duration::from_millis(wait));
@@ -999,13 +826,66 @@ impl<T: Transport> Transport for ThrottleTransport<T> {
         if self.budget.expired() {
             return Err(TransportError::BudgetExceeded);
         }
+        let started = self.clock.now_ms();
+        let next = started.saturating_add(self.interval_ms);
+        self.local_next_ms.set(next);
+        if let Some(file) = &lock
+            && write_next_allowed(file, next).is_err()
+        {
+            self.diagnostics.mark_unavailable();
+        }
+        // 다음 허용 시각을 적었으니 놓는다. 다른 프로세스는 이 시각부터 센다.
+        drop(lock);
         // 남은 실행 시간이 전송 기본 제한 시간보다 짧으면 그만큼만 기다리게 한다.
         let remaining = Duration::from_millis(self.budget.remaining_ms().max(1));
         let mut timed = request.clone();
         if remaining < DEFAULT_TIMEOUT {
             timed.timeout = Some(timed.timeout.map_or(remaining, |t| t.min(remaining)));
         }
-        self.diagnostics.record_sent(self.clock.now_ms());
+        self.diagnostics.record_sent(started);
         self.inner.send(&timed)
     }
+}
+
+impl<T> ThrottleTransport<T> {
+    /// 간격 파일을 열어 배타 잠금을 잡는다. 다른 프로세스가 잡고 있으면 마감까지만 기다리고, 그때까지 못 잡으면
+    /// `Ok(None)`. 파일이 심볼릭 링크이거나 열 수 없으면 오류(이 프로세스 안의 간격으로 대신한다).
+    fn lock_before(&self, path: &Path, deadline: i64) -> std::io::Result<Option<File>> {
+        if is_symlink(path) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "간격 파일이 심볼릭 링크다",
+            ));
+        }
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(path)?;
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(Some(file)),
+                Err(std::fs::TryLockError::WouldBlock) if self.clock.now_ms() < deadline => {
+                    self.sleeper.sleep(THROTTLE_LOCK_POLL);
+                }
+                Err(std::fs::TryLockError::WouldBlock) => return Ok(None),
+                Err(std::fs::TryLockError::Error(error)) => return Err(error),
+            }
+        }
+    }
+}
+
+/// 간격 파일에 적힌 다음 허용 시각(UNIX 밀리초). 비었거나 숫자가 아니면 `None`.
+fn read_next_allowed(mut file: &File) -> Option<i64> {
+    let mut text = String::new();
+    file.seek(SeekFrom::Start(0)).ok()?;
+    file.take(32).read_to_string(&mut text).ok()?;
+    text.trim().parse().ok()
+}
+
+fn write_next_allowed(mut file: &File, next_ms: i64) -> std::io::Result<()> {
+    file.set_len(0)?;
+    file.seek(SeekFrom::Start(0))?;
+    file.write_all(next_ms.to_string().as_bytes())
 }

@@ -31,7 +31,10 @@ pub struct Context {
     pub law: Box<dyn Transport>,
     /// 국가법령정보 인증키를 읽는다. `law` 명령만, 인자 검증을 마친 뒤에 부른다.
     pub law_oc: Box<dyn Fn() -> Result<LawOc, Error>>,
+    /// 벽시계(UNIX 시각). 캐시 시각, 요청 간격, `retrieved_at`에 쓴다.
     pub clock: Rc<dyn Clock>,
+    /// 단조 시계. 실행 시간 예산과 `diagnostics.elapsed_ms`에 쓴다(벽시계가 뒤로 가도 늘지 않게).
+    pub monotonic: Rc<dyn Clock>,
     pub sleeper: Rc<dyn Sleeper>,
     pub jitter: Rc<dyn Jitter>,
     /// 캐시 폴더(`taxsift-ingest-core::config::resolve_cache_dir`). `None`이면 캐시 없이 동작한다.
@@ -49,6 +52,7 @@ pub struct Outcome {
 pub fn run(args: Vec<String>, ctx: &Context) -> Outcome {
     let session = Session::new(
         Rc::clone(&ctx.clock),
+        Rc::clone(&ctx.monotonic),
         Rc::clone(&ctx.sleeper),
         Rc::clone(&ctx.jitter),
         ctx.cache_dir.as_ref().map(|dir| dir.join(CACHE_FILE_NAME)),

@@ -25,6 +25,7 @@ fn status(code: u16) -> Result<Response, TransportError> {
 fn session(dir: &tempfile::TempDir, clock: &FakeClock, sleeper: &RecordingSleeper) -> Session {
     Session::new(
         Rc::new(clock.clone()),
+        Rc::new(clock.clone()),
         Rc::new(sleeper.clone()),
         Rc::new(FixedJitter::new(1.0)),
         Some(dir.path().join(CACHE_FILE_NAME)),
@@ -102,6 +103,7 @@ fn no_cache_path_reports_unavailable_through_the_client_cache() {
     let clock = FakeClock::at(T0);
     let sleeper = RecordingSleeper::new(&clock);
     let session = Session::new(
+        Rc::new(clock.clone()),
         Rc::new(clock.clone()),
         Rc::new(sleeper.clone()),
         Rc::new(FixedJitter::new(1.0)),
@@ -181,4 +183,28 @@ fn a_cache_miss_is_stored_with_the_time_the_successful_attempt_was_sent() {
     assert_eq!(stored, sent_at, "조회한 시각(T0)이 아니라 보낸 시각이다");
     assert_eq!(session.snapshot().earliest_fetch_ms, Some(sent_at));
     assert_eq!(session.retrieved_at_ms(), sent_at);
+}
+
+#[test]
+fn the_run_budget_uses_the_monotonic_clock_so_a_wall_clock_jump_back_does_not_extend_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let wall = FakeClock::at(T0);
+    let monotonic = FakeClock::at(0);
+    let sleeper = RecordingSleeper::new(&wall);
+    let session = Session::new(
+        Rc::new(wall.clone()),
+        Rc::new(monotonic.clone()),
+        Rc::new(sleeper),
+        Rc::new(FixedJitter::new(1.0)),
+        Some(dir.path().join(CACHE_FILE_NAME)),
+        CacheOptions::default(),
+    );
+    let transport = session.transport(FakeTransport::new(vec![ok()]), Source::Nts, Duration::ZERO);
+
+    // 실제로는 61초가 흘렀는데, 그사이 벽시계는 한 시간 뒤로 맞춰졌다.
+    monotonic.advance(61_000);
+    wall.advance(-3_600_000);
+
+    assert_eq!(transport.send(&req()), Err(TransportError::BudgetExceeded));
+    assert_eq!(session.elapsed_ms(), 61_000);
 }

@@ -62,6 +62,11 @@ impl Command {
     pub fn is_json_only(&self) -> bool {
         matches!(self, Command::Capabilities | Command::Cache { .. })
     }
+
+    /// 캐시를 읽는 명령. `--no-cache`는 이 명령에만 뜻이 있다(법령은 인증키를 쓰는 원천이라 캐시하지 않는다).
+    pub fn reads_cache(&self) -> bool {
+        matches!(self, Command::Ruling { .. } | Command::Precedent { .. })
+    }
 }
 
 #[derive(Subcommand, Debug)]

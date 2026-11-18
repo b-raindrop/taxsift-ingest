@@ -68,7 +68,7 @@
 
 네 키는 모두 필수이고, 다른 키는 넣지 않는다.
 
-"원천 읽기"는 국세법령정보시스템 `action.do` 요청 하나 또는 법령 `lawSearch.do`·`lawService.do` 호출 하나다. 법령 `--as-of`는 읽기 여러 개가 필요하다.
+"원천 읽기"는 국세법령정보시스템 `action.do` 요청 하나 또는 법령 `lawSearch.do`·`lawService.do` 호출 하나다. 법령 `--as-of`는 읽기 여러 개가 필요하다. 캐시는 국세법령정보시스템 읽기에만 쓴다. 법령은 인증키를 쓰는 원천이라 캐시하지 않는다(cli-spec.md 12절).
 
 | `cache` | 뜻 |
 |---|---|
@@ -77,7 +77,7 @@
 | `partial` | 일부는 캐시에서, 일부는 네트워크로 읽었다 |
 | `bypass` | `--no-cache`를 줬다. 캐시 읽기를 건너뛰고 새로 받은 결과는 캐시에 쓴다 |
 | `unavailable` | 캐시 파일을 열거나 쓸 수 없었다(잠금 대기 시간 초과 같은 캐시 오류 포함). 명령은 캐시 없이, 또는 일부만 캐시를 쓰며 실행됐다 |
-| `none` | 원천 읽기가 없었다(`capabilities`, `cache clear`, 인자 오류, 첫 읽기 전의 설정 오류) |
+| `none` | 캐시를 거치는 읽기가 없었다. 원천 읽기가 아예 없었거나(`capabilities`, `cache clear`, 인자 오류, 첫 읽기 전의 설정 오류), 캐시하지 않는 법령만 읽었다(`requests`는 1 이상일 수 있다) |
 
 - 여러 값이 겹치면 `bypass` > `unavailable` > `partial`·`hit`·`miss` > `none` 순으로 정한다.
 - 읽기가 없는 출력에서도 `diagnostics`를 생략하지 않고 `requests` 0, `retries` 0, `cache` `none`으로 쓴다. 필드가 있느냐 없느냐로 경우를 가를 필요가 없고, 에이전트가 모든 출력에서 같은 위치를 읽을 수 있기 때문이다.
@@ -367,7 +367,7 @@
 |---|---|
 | 1.0 | 첫 계약 |
 | 1.1 | 국세 검색 필터와 정렬(#9). `request`에 `exclude`(문자열 배열), `tax`(세목 이름 배열), `date_field`(`produced`, `registered`)를 더하고, `request.sort`에 `produced-asc`, `registered-desc`, `registered-asc`를 더했다. `capabilities`에서 `ruling search`의 `--exclude`, `--tax`, `--date-field`가 `supported`가 되고 `--tax`의 `values`(세목 이름 15개), `--exclude`의 `min`·`max`(글자 수), `--date-field`의 `default`(`produced`), `--sort`의 `values`가 채워졌다. 새 `request` 필드 셋은 1.1 출력에 항상 들어 있어(`[]`, `[]`, `produced`) 스키마가 1.1 이상에서만 셋을 필수로 요구하고, 1.0 출력은 그대로 통과한다. 모르는 필드를 무시하는 1.0 소비자는 그대로 읽는다. 예시 파일은 모두 `"1.1"`이다 |
-| 1.2 | 요청 한도·재시도·캐시(#10). 모든 문서에 선택 필드 `diagnostics`(`requests`, `retries`, `cache`, `elapsed_ms`)를 더했다. 스키마는 선택으로 두어 1.0·1.1 출력도 통과하고, 1.2 CLI는 읽기가 없는 문서에도 0과 `none`으로 항상 쓴다. 새 `kind` `cache_result`(`cache clear`의 출력: `action`, `path`, `removed`)를 더했다. `network` 오류의 `details.reason`에 `budget_exceeded`를 더했다. `capabilities`에 전역 인자 `--no-cache`, 명령 `cache clear`, `config.cache_dir`를 더했다. `config.cache_dir`는 같은 조건부 패턴(`kind`가 `capabilities`이고 `schema_version`이 1.0·1.1이 아니면 필수)으로 1.2부터 필수로 요구한다. `retrieved_at`의 의미를 "원천 응답을 받은 시각"에서 "출력에 쓴 원천 자료를 원천에서 실제로 받은 가장 이른 시각"으로 분명히 했다. 캐시가 없던 1.1까지는 항상 요청 시각이었으므로 이미 나온 값의 의미는 바뀌지 않는다. 캐시 적중에서만 처음 받은 시각이 나온다. 예시 파일은 모두 `"1.2"`다 |
+| 1.2 | 요청 한도·재시도·캐시(#10). 모든 문서에 선택 필드 `diagnostics`(`requests`, `retries`, `cache`, `elapsed_ms`)를 더했다. 스키마는 선택으로 두어 1.0·1.1 출력도 통과하고, 1.2 CLI는 읽기가 없는 문서에도 0과 `none`으로 항상 쓴다. 캐시는 국세법령정보시스템 읽기에만 쓰고 법령은 캐시하지 않으므로, 법령 출력의 `diagnostics.cache`는 `none`이다. 새 `kind` `cache_result`(`cache clear`의 출력: `action`, `path`, `removed`)를 더했다. `network` 오류의 `details.reason`에 `budget_exceeded`를 더했다. `capabilities`에 전역 인자 `--no-cache`, 명령 `cache clear`, `config.cache_dir`를 더하고, 법령 명령의 `constraints`에 `not cached; --no-cache is not accepted`를 더했다. `config.cache_dir`는 같은 조건부 패턴(`kind`가 `capabilities`이고 `schema_version`이 1.0·1.1이 아니면 필수)으로 1.2부터 필수로 요구한다. `retrieved_at`의 의미를 "원천 응답을 받은 시각"에서 "출력에 쓴 원천 자료를 원천에서 실제로 받은 가장 이른 시각"으로 분명히 했다. 캐시가 없던 1.1까지는 항상 요청 시각이었으므로 이미 나온 값의 의미는 바뀌지 않는다. 캐시 적중에서만 처음 받은 시각이 나온다. 예시 파일은 모두 `"1.2"`다 |
 
 ## 12. 예시
 

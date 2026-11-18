@@ -202,12 +202,12 @@ pub fn json_only(command: &str) -> CliError {
     }
 }
 
-/// 원천을 읽지 않는 명령에 `--no-cache`를 줬다. 아무 일도 하지 않는 옵션은 무시하지 않고 거절한다.
+/// 캐시를 읽지 않는 명령에 `--no-cache`를 줬다. 아무 일도 하지 않는 옵션은 무시하지 않고 거절한다.
 pub fn no_cache_unused(command: &str) -> CliError {
     CliError {
         code: "invalid_argument",
         message: format!("{command}에는 --no-cache를 쓸 수 없다."),
-        hint: "--no-cache는 원천을 읽는 명령(ruling, law)에서 캐시를 읽지 않게 한다. 이 명령에서는 빼고 다시 실행한다."
+        hint: "--no-cache는 캐시를 읽는 국세 명령(ruling, precedent)에서만 캐시를 건너뛴다. 법령(law)은 캐시하지 않아 늘 원천에서 읽는다. 이 명령에서는 빼고 다시 실행한다."
             .to_string(),
         suggested_commands: vec![format!("taxsift-ingest {command}")],
         details: json!({"argument": "--no-cache", "value": null}),

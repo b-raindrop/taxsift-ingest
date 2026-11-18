@@ -124,11 +124,16 @@ pub fn constraints(command: &str) -> &'static [&'static str] {
             "--date-field requires --from or --to",
         ],
         "ruling get" | "precedent get" => &["exactly one of --id or --number"],
-        "law search" => &["requires LAW_OC"],
-        "law get" => &["requires LAW_OC", "--law-id is 6 digits with leading zeros"],
+        "law search" => &["requires LAW_OC", "not cached; --no-cache is not accepted"],
+        "law get" => &[
+            "requires LAW_OC",
+            "--law-id is 6 digits with leading zeros",
+            "not cached; --no-cache is not accepted",
+        ],
         "law article" => &[
             "requires LAW_OC",
             "--article accepts 18, 18의2, 제18조, 제18조의2",
+            "not cached; --no-cache is not accepted",
         ],
         "cache clear" | "capabilities" => &["json output only", "--no-cache is not accepted"],
         _ => &[],

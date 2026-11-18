@@ -1178,8 +1178,9 @@ fn law_search_success_matches_the_contract_example() {
     let mut expected = example("law-search.json");
     expected["retrieved_at"] = serde_json::json!(T0);
     // 예시는 diagnostics를 줄여 둔다. 요청 수는 이 명령이 보내는 수이고 시계가 서 있어 소요 시간은 0이다.
+    // 법령은 캐시하지 않으므로 `cache`는 `none`이다.
     expected["diagnostics"] =
-        serde_json::json!({"requests": 1, "retries": 0, "cache": "miss", "elapsed_ms": 0});
+        serde_json::json!({"requests": 1, "retries": 0, "cache": "none", "elapsed_ms": 0});
     assert_eq!(value, expected);
     assert_eq!(run.oc_calls.get(), 1);
 }
@@ -1328,7 +1329,7 @@ fn law_get_success_matches_the_contract_example() {
     expected["retrieved_at"] = serde_json::json!(T0);
     // 예시는 diagnostics를 줄여 둔다. 요청 수는 이 명령이 보내는 수이고, 둘째 요청 앞의 간격 대기(2초)가 소요 시간이다.
     expected["diagnostics"] =
-        serde_json::json!({"requests": 2, "retries": 0, "cache": "miss", "elapsed_ms": 2000});
+        serde_json::json!({"requests": 2, "retries": 0, "cache": "none", "elapsed_ms": 2000});
     // 예시의 본문 길이는 실제 법령 전체(18만 자) 기준이라 표본(조문 4건)과 다르다. 본문 칸은 따로 확인한다.
     let full_text = value["full_text"].take();
     let example_text = expected["full_text"].take();
@@ -1501,7 +1502,7 @@ fn law_article_success_matches_the_contract_example() {
     expected["retrieved_at"] = serde_json::json!(T0);
     // 예시는 diagnostics를 줄여 둔다. 요청 수는 이 명령이 보내는 수이고, 둘째 요청 앞의 간격 대기(2초)가 소요 시간이다.
     expected["diagnostics"] =
-        serde_json::json!({"requests": 2, "retries": 0, "cache": "miss", "elapsed_ms": 2000});
+        serde_json::json!({"requests": 2, "retries": 0, "cache": "none", "elapsed_ms": 2000});
     assert_eq!(value, expected);
 }
 

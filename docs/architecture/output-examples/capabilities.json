@@ -93,7 +93,7 @@
         { "name": "--page", "kind": "option", "value_type": "integer", "required": false, "default": 1, "min": 1, "max": 1000, "values": null, "status": "supported", "issue": null },
         { "name": "--limit", "kind": "option", "value_type": "integer", "required": false, "default": 10, "min": 1, "max": 100, "values": null, "status": "supported", "issue": null }
       ],
-      "constraints": ["requires LAW_OC"]
+      "constraints": ["requires LAW_OC", "not cached; --no-cache is not accepted"]
     },
     {
       "name": "law get",
@@ -106,7 +106,7 @@
         { "name": "--max-chars", "kind": "option", "value_type": "integer", "required": false, "default": 20000, "min": 1, "max": 200000, "values": null, "status": "supported", "issue": null },
         { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null }
       ],
-      "constraints": ["requires LAW_OC", "--law-id is 6 digits with leading zeros"]
+      "constraints": ["requires LAW_OC", "--law-id is 6 digits with leading zeros", "not cached; --no-cache is not accepted"]
     },
     {
       "name": "law article",
@@ -118,7 +118,7 @@
         { "name": "--article", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
         { "name": "--as-of", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null }
       ],
-      "constraints": ["requires LAW_OC", "--article accepts 18, 18의2, 제18조, 제18조의2"]
+      "constraints": ["requires LAW_OC", "--article accepts 18, 18의2, 제18조, 제18조의2", "not cached; --no-cache is not accepted"]
     },
     {
       "name": "cache clear",

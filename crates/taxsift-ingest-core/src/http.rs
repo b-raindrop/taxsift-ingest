@@ -209,12 +209,6 @@ impl RunBudget {
         u64::try_from(self.clock.now_ms().saturating_sub(self.started_ms)).unwrap_or(0)
     }
 
-    /// 실행 마감 시각(UNIX 밀리초). 이 시각보다 늦게 시작하는 시도는 없다.
-    pub fn deadline_ms(&self) -> i64 {
-        self.started_ms
-            .saturating_add(i64::try_from(self.max_wall_ms).unwrap_or(i64::MAX))
-    }
-
     /// 시도를 하나 더 할 횟수가 남았는지. 세지는 않는다.
     pub fn has_attempts_left(&self) -> bool {
         self.attempts.get() < self.max_attempts

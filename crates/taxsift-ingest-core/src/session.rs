@@ -13,6 +13,7 @@ use crate::runtime::{Clock, Jitter, Sleeper};
 
 pub struct Session {
     clock: Rc<dyn Clock>,
+    monotonic: Rc<dyn Clock>,
     sleeper: Rc<dyn Sleeper>,
     jitter: Rc<dyn Jitter>,
     diagnostics: Rc<Diagnostics>,
@@ -22,25 +23,29 @@ pub struct Session {
 }
 
 impl Session {
-    /// `cache_path`가 `None`이면 캐시 없이 동작한다.
+    /// `cache_path`가 `None`이면 캐시 없이 동작한다. `clock`은 벽시계(캐시 시각, 요청 간격, `retrieved_at`),
+    /// `monotonic`은 실행 시간 예산과 경과 시간에 쓰는 단조 시계다.
     pub fn new(
         clock: Rc<dyn Clock>,
+        monotonic: Rc<dyn Clock>,
         sleeper: Rc<dyn Sleeper>,
         jitter: Rc<dyn Jitter>,
         cache_path: Option<PathBuf>,
         options: CacheOptions,
     ) -> Self {
         let diagnostics = Rc::new(Diagnostics::new());
-        let budget = Rc::new(RunBudget::standard(Rc::clone(&clock)));
+        // 실행 시간 예산은 경과 시간만 보므로 단조 시계로 센다. 벽시계가 뒤로 가도 예산이 늘지 않는다.
+        let budget = Rc::new(RunBudget::standard(Rc::clone(&monotonic)));
         let store = Rc::new(StoreHandle::new(
             cache_path,
             options,
             Rc::clone(&clock),
             Rc::clone(&diagnostics),
         ));
-        let started_ms = clock.now_ms();
+        let started_ms = monotonic.now_ms();
         Self {
             clock,
+            monotonic,
             sleeper,
             jitter,
             diagnostics,
@@ -92,13 +97,18 @@ impl Session {
         ))
     }
 
+    /// 이번 실행의 진단 기록. 캐시를 거치지 않는 클라이언트(법령)가 받은 시각을 남기는 데 쓴다.
+    pub fn diagnostics(&self) -> Rc<Diagnostics> {
+        Rc::clone(&self.diagnostics)
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         self.diagnostics.snapshot()
     }
 
-    /// 실행을 시작한 뒤 지난 시간(밀리초).
+    /// 실행을 시작한 뒤 지난 시간(밀리초). 단조 시계로 센다.
     pub fn elapsed_ms(&self) -> u64 {
-        u64::try_from(self.clock.now_ms().saturating_sub(self.started_ms)).unwrap_or(0)
+        u64::try_from(self.monotonic.now_ms().saturating_sub(self.started_ms)).unwrap_or(0)
     }
 
     /// 출력의 `retrieved_at`. 쓴 자료를 원천에서 받은 가장 이른 시각이고, 읽은 자료가 없으면 지금이다.

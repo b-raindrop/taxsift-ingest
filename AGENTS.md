@@ -27,7 +27,7 @@
 
 ## 구조
 
-- `crates/taxsift-ingest-core`: core library. 원천별 모듈 `nts`(국세법령정보시스템), `law`(국가법령정보)와 공통 모듈 `http`(`Transport` trait, `UreqTransport`, 재시도 `RetryTransport`와 실행 예산 `BudgetTransport`), `cache`(SQLite 캐시 `CacheStore`, 클라이언트 쪽 `ClientCache`, 원천 간격 예약 `ThrottleTransport`), `session`(실행 한 번의 전송 조립 순서: 재시도 → 예산 → 간격 → 실제 전송), `diagnostics`(출력의 `diagnostics` 기록), `runtime`(`Clock`·`Sleeper`·`Jitter`. 시험이 가짜를 넣어 실제로 자거나 기다리지 않는다), `model`(출력 계약과 같은 이름의 공통 모델), `config`, `Error`. 원천 모듈은 `Transport`와 선택적으로 `ClientCache`를 주입받는다. 프로세스 종료와 stdout 출력을 하지 않고, CLI·MCP SDK·외부 AI API에 의존하지 않는다.
+- `crates/taxsift-ingest-core`: core library. 원천별 모듈 `nts`(국세법령정보시스템), `law`(국가법령정보)와 공통 모듈 `http`(`Transport` trait, `UreqTransport`, 재시도 `RetryTransport`와 실행 예산 `BudgetTransport`), `cache`(SQLite 캐시 `CacheStore`, 클라이언트 쪽 `ClientCache`, 원천별 간격 파일을 잠그는 `ThrottleTransport`), `session`(실행 한 번의 전송 조립 순서: 재시도 → 예산 → 간격 → 실제 전송), `diagnostics`(출력의 `diagnostics` 기록), `runtime`(`Clock`·`Sleeper`·`Jitter`, 실행 예산용 단조 시계 `MonotonicClock`. 시험이 가짜를 넣어 실제로 자거나 기다리지 않는다), `model`(출력 계약과 같은 이름의 공통 모델), `config`, `Error`. `nts`는 `Transport`와 선택적으로 `ClientCache`를 주입받는다. `law`는 인증키를 쓰는 원천이라 캐시하지 않고 `Transport`와 진단 기록만 받는다. 프로세스 종료와 stdout 출력을 하지 않고, CLI·MCP SDK·외부 AI API에 의존하지 않는다.
 - `apps/taxsift-ingest-cli`: 실행 파일 `taxsift-ingest`와 lib. CLI → Core 단방향 의존(Core 의존성은 #8에서 추가했다). `lib.rs`의 `run(args, &Context)`가 인자 해석·실행·출력 조립을 하고(`Context`는 실제 전송, 시계, 대기, 난수, 캐시 폴더를 주입받는다), `main.rs`는 실제 값으로 `run`을 부르고 출력·종료만 한다. 캐시 폴더는 `main.rs`가 `TAXSIFT_INGEST_CACHE_DIR`이나 플랫폼 기본 위치에서 정한다(호스트가 아니므로 환경 변수로 바꿔도 인증키가 새지 않는다). 테스트용으로 base URL이나 전송을 바꾸는 환경 변수·옵션은 두지 않는다(인증키가 다른 호스트로 새는 통로가 된다). 명령 정의는 `cli.rs`(clap), clap에 없는 지원 상태·이슈 번호·최솟값·최댓값은 `spec.rs` 한 곳에 두고 `capabilities`와 실행 경로가 함께 읽는다.
 - `docs/`: 조사·명세 문서(#1~#4)
 - 의존성(새로 추가하거나 주 버전을 올리면 PR 본문에 이유를 쓴다, D-05):
@@ -54,7 +54,7 @@
 - 국가법령정보 인증키(`LAW_OC`):
   - 읽는 순서: 환경 변수 `TAXSIFT_INGEST_LAW_OC` → 환경 변수 `LAW_OC` → 사용자 설정 파일 `~/.config/taxsift-ingest/config.json`의 `law.oc`. 앞에서 값을 찾으면 뒤는 읽지 않는다.
   - 설정 파일은 사용자 홈에만 두고 저장소에 넣지 않는다. Windows에서는 `%APPDATA%\taxsift-ingest\config.json`이다.
-  - 키 값을 저장소, 로그, fixture, 오류 메시지, PR 본문에 남기지 않는다. 요청 URL을 기록할 때는 `OC` 값을 가린다. 캐시에도 저장하지 않는다(키에서 `OC` 제외, 저장 본문의 `OC=<값>`은 `OC=***`로 바꾸고, 값이 다른 곳에 남은 본문은 저장하지 않는다).
+  - 키 값을 저장소, 로그, fixture, 오류 메시지, PR 본문에 남기지 않는다. 요청 URL을 기록할 때는 `OC` 값을 가린다. 법령 응답은 캐시하지 않는다(키를 쓰는 원천의 응답을 디스크에 남기지 않는다).
 - 두 원천 모두 공개 조회 기능만 사용한다. 인증이나 접근 제한을 우회하지 않고 대량 수집을 하지 않는다.
 - 라이선스는 아직 정하지 않았다. LICENSE 파일을 임의로 추가하지 않는다.
 

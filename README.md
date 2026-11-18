@@ -40,7 +40,7 @@ taxsift-ingest law article --law-id 001561 --article 제18조의2 --as-of 2023-0
 # 명령·인자·허용 값·지원 상태를 JSON으로 출력한다(네트워크를 쓰지 않는다)
 taxsift-ingest capabilities
 
-# 캐시를 읽지 않고 원천에서 새로 받는다(새 결과는 캐시에 쓴다)
+# 캐시를 읽지 않고 원천에서 새로 받는다(새 결과는 캐시에 쓴다). 국세 명령만 받는다
 taxsift-ingest ruling search 상속주택 --type inquiry --no-cache
 
 # 캐시 파일을 지운다
@@ -61,11 +61,11 @@ taxsift-ingest ruling search 상속주택 --type inquiry --format text
 | 7 | `source_error`, `source_format` |
 | 8 | `network` |
 
-국세법령정보시스템 요청은 3초, 법령 요청은 2초 간격을 둡니다. 같은 캐시 파일을 쓰는 별도 프로세스끼리도 이 간격이 지켜집니다(`TAXSIFT_INGEST_CACHE_DIR`을 다르게 주면 따로 계산합니다).
+국세법령정보시스템 요청은 3초, 법령 요청은 2초 간격을 둡니다. 같은 캐시 폴더를 쓰는 별도 프로세스끼리도 이 간격이 지켜집니다(`TAXSIFT_INGEST_CACHE_DIR`을 다르게 주면 따로 계산합니다).
 
 ## 캐시
 
-원천에서 받은 응답을 SQLite 파일 `cache.sqlite3` 하나에 저장해 같은 요청을 다시 보내지 않습니다. 검색은 1시간, 국세 상세는 7일, 법령 검색은 1시간, 그 밖의 법령 읽기는 1일 동안 씁니다. 만료된 항목은 쓰지 않습니다. 인증키(OC)는 저장하지 않습니다.
+국세법령정보시스템에서 받은 응답을 SQLite 파일 `cache.sqlite3` 하나에 저장해 같은 요청을 다시 보내지 않습니다. 검색은 1시간, 상세는 7일 동안 씁니다. 만료된 항목은 쓰지 않습니다. 법령(law.go.kr)은 인증키(OC)를 쓰는 원천이라 캐시하지 않고 매번 원천에서 읽습니다.
 
 | 운영체제 | 위치 |
 |---|---|
@@ -73,7 +73,7 @@ taxsift-ingest ruling search 상속주택 --type inquiry --format text
 | Linux | `$XDG_CACHE_HOME/taxsift-ingest`, 없으면 `~/.cache/taxsift-ingest` |
 | Windows | `%LOCALAPPDATA%\taxsift-ingest` |
 
-환경 변수 `TAXSIFT_INGEST_CACHE_DIR`을 주면 그 디렉터리를 씁니다. `--no-cache`는 캐시 읽기를 건너뛰고 새로 받으며, `taxsift-ingest cache clear`는 캐시 파일을 지웁니다. 캐시에 문제가 있어도 명령은 실패하지 않고 캐시 없이 실행됩니다.
+환경 변수 `TAXSIFT_INGEST_CACHE_DIR`을 주면 그 디렉터리를 씁니다. `--no-cache`는 국세 명령에서 캐시 읽기를 건너뛰고 새로 받으며(법령 명령은 이 옵션을 받지 않습니다), `taxsift-ingest cache clear`는 캐시 파일을 지웁니다. 캐시에 문제가 있어도 명령은 실패하지 않고 캐시 없이 실행됩니다.
 
 모든 JSON 출력의 마지막 필드 `diagnostics`에 이번 실행의 요청 수, 재시도 수, 캐시 사용(`hit`, `miss`, `partial`, `bypass`, `unavailable`, `none`), 경과 시간(ms)이 들어 있습니다. 캐시에서 읽은 결과의 `retrieved_at`은 지금이 아니라 원천에서 처음 받은 시각입니다. 일시적인 네트워크 오류와 HTTP 429·5xx는 최대 3회 시도하고, 한 번의 실행은 네트워크 시도 30회 또는 60초를 넘기면 `network`(`budget_exceeded`)로 끝납니다. 자세한 규칙은 [CLI 명세](docs/architecture/cli-spec.md) 12절에 있습니다.
 

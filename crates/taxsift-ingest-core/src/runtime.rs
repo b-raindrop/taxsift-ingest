@@ -2,9 +2,9 @@
 //! 시험은 가짜를 넣어 실제로 자거나 기다리지 않고 결정적으로 확인한다.
 
 use std::cell::Cell;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// UNIX 시각(밀리초).
+/// 밀리초 시각. 벽시계(`SystemClock`, UNIX 시각)와 단조 시계(`MonotonicClock`, 실행 시작부터)가 있다.
 pub trait Clock {
     fn now_ms(&self) -> i64;
 }
@@ -26,6 +26,28 @@ impl Clock for SystemClock {
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+    }
+}
+
+/// 뒤로 가지 않는 시계. 만든 때부터 흐른 밀리초다. 실행 시간 예산처럼 경과 시간만 볼 때 쓴다
+/// (벽시계는 사용자가 바꾸거나 동기화되며 뒤로 갈 수 있다).
+pub struct MonotonicClock(Instant);
+
+impl MonotonicClock {
+    pub fn new() -> Self {
+        Self(Instant::now())
+    }
+}
+
+impl Default for MonotonicClock {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Clock for MonotonicClock {
+    fn now_ms(&self) -> i64 {
+        i64::try_from(self.0.elapsed().as_millis()).unwrap_or(i64::MAX)
     }
 }
 

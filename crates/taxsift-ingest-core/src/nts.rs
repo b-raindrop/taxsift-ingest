@@ -415,9 +415,7 @@ impl<T: Transport> NtsClient<T> {
         // 문서가 없다는 응답(`dcmDVO: null`)은 나중에 생길 수 있으므로 저장하지 않는다.
         let absent = data.get("dcmDVO").is_some_and(Value::is_null);
         let pending = match (&self.cache, &key) {
-            (Some(cache), Some(key)) if missed && !absent => {
-                cache.defer(key, &response, ttl_ms, None)
-            }
+            (Some(cache), Some(key)) if missed && !absent => cache.defer(key, &response, ttl_ms),
             _ => Pending::none(),
         };
         Ok((data, Meta::of(&response), pending))

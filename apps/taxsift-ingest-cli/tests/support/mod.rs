@@ -207,6 +207,8 @@ pub fn run_setup(
             oc()
         }),
         clock: Rc::new(TestClock(Rc::clone(&setup.clock))),
+        // 시험에서는 벽시계와 같은 가짜 시계를 쓴다(벽시계가 뒤로 가는 경우는 core의 Session 시험이 본다).
+        monotonic: Rc::new(TestClock(Rc::clone(&setup.clock))),
         sleeper: Rc::new(TestSleeper {
             clock: Rc::clone(&setup.clock),
             slept: Rc::clone(&sleeps),

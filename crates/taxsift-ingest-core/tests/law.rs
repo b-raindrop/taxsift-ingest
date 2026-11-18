@@ -1493,3 +1493,62 @@ fn public_validators_apply_the_same_rules_as_the_client() {
     assert_eq!(validate_as_of("2024-02-29").unwrap(), "20240229");
     assert_invalid(validate_as_of("2023-02-29").unwrap_err(), "--as-of");
 }
+
+// ---------- 인증키: 다 풀지 못한 인코딩 ----------
+
+#[test]
+fn a_key_wrapped_in_more_percent_layers_than_are_unwrapped_is_treated_as_a_leak() {
+    // 첫 글자를 `%54`로 쓰고 `%`를 다섯 번 더 감싼다(`%252525252554…`). 정해진 횟수만 풀면 키가 드러나지 않는다.
+    let mut layered = format!("%{:02X}{}", OC.as_bytes()[0], &OC[1..]);
+    for _ in 0..5 {
+        layered = layered.replace('%', "%25");
+    }
+    let mut value: Value =
+        serde_json::from_str(&sample("law-samples/error-auth-failed.response.json")).unwrap();
+    value["msg"] = json!(format!("{layered} 확인"));
+
+    let error = search_error(vec![json_ok(&value.to_string())]);
+
+    // 끝까지 풀어 보지 못한 값은 키가 들어 있을 수 있는 값으로 보고 오류에 남기지 않는다.
+    match error {
+        Error::SourceAuth { source_message, .. } => assert_eq!(source_message, None),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn an_encoded_key_in_an_output_field_is_rejected_like_a_raw_one() {
+    for form in ["TEST%2DOC%2D9f3a71", "TEST%2dOC%2d9f3a71", "TEST-OC-9f3a71"] {
+        let mut value: Value =
+            serde_json::from_str(&sample("law-samples/search-law.response.json")).unwrap();
+        value["LawSearch"]["law"][0]["법령명한글"] = json!(format!("상속세 {form}"));
+        let error = search_error(vec![json_ok(&value.to_string())]);
+        assert!(
+            matches!(error, Error::SourceFormat { .. }),
+            "{form}: {error:?}"
+        );
+    }
+}
+
+#[test]
+fn an_encoded_key_in_an_error_response_is_blanked_from_the_error() {
+    let mut value: Value =
+        serde_json::from_str(&sample("law-samples/error-auth-failed.response.json")).unwrap();
+    value["result"] = json!("사용자 정보 검증에 실패 TEST%2DOC%2D9f3a71");
+    value["msg"] = json!("TEST%2dOC%2d9f3a71 확인");
+
+    let error = search_error(vec![json_ok(&value.to_string())]);
+
+    let shown = format!("{error:?}");
+    assert!(!shown.contains("%2D") && !shown.contains("%2d"), "{shown}");
+    match error {
+        Error::SourceAuth {
+            source_result,
+            source_message,
+        } => {
+            assert_eq!(source_result, "");
+            assert_eq!(source_message, None);
+        }
+        other => panic!("{other:?}"),
+    }
+}

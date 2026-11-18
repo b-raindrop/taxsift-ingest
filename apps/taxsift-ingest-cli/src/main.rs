@@ -4,7 +4,7 @@ use std::rc::Rc;
 use taxsift_ingest_cli::{Context, run};
 use taxsift_ingest_core::config::{self, Platform};
 use taxsift_ingest_core::http::{DEFAULT_TIMEOUT, UreqTransport};
-use taxsift_ingest_core::runtime::{SystemClock, SystemJitter, ThreadSleeper};
+use taxsift_ingest_core::runtime::{MonotonicClock, SystemClock, SystemJitter, ThreadSleeper};
 
 fn env_var(name: &str) -> Option<String> {
     std::env::var(name).ok()
@@ -29,6 +29,7 @@ fn main() {
             )
         }),
         clock: Rc::new(SystemClock),
+        monotonic: Rc::new(MonotonicClock::new()),
         sleeper: Rc::new(ThreadSleeper),
         jitter: Rc::new(SystemJitter::new()),
         cache_dir: config::resolve_cache_dir(platform, env_var),
