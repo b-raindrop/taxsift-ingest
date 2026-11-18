@@ -66,7 +66,6 @@ pub fn command_status(command: &str) -> Status {
 pub fn arg_status(command: &str, arg: &str) -> Status {
     match (command, arg) {
         ("ruling search", "--exclude" | "--tax" | "--date-field") => Status::Planned(9),
-        ("ruling get", "--number") => Status::Planned(7),
         _ => command_status(command),
     }
 }
