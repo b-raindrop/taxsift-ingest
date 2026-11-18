@@ -1715,7 +1715,8 @@ fn text_law_search_prints_one_line_per_law_and_page_info() {
         "001561  상속세 및 증여세법  법률  시행 2026-01-02\n\
          003814  상속세 및 증여세법 시행령  대통령령  시행 2026-10-01\n\
          007388  상속세 및 증여세법 시행규칙  재정경제부령  시행 2026-03-20\n\
-         페이지 1 (이번 3건, 전체 3건, 다음 페이지 없음)\n"
+         페이지 1 (이번 3건, 전체 3건, 다음 페이지 없음)\n\
+         출처: 법제처 국가법령정보센터\n"
     );
 }
 
@@ -1738,7 +1739,9 @@ fn text_law_get_prints_header_blank_line_body_and_continuation_hint() {
         법령ID: 001561\n\n";
     assert_eq!(
         run.outcome.stdout,
-        format!("{head}{body}\n(본문이 잘렸다. 이어 읽기: --offset 20)\n")
+        format!(
+            "{head}{body}\n(본문이 잘렸다. 이어 읽기: --offset 20)\n출처: 법제처 국가법령정보센터\n"
+        )
     );
 }
 
@@ -1770,7 +1773,8 @@ fn text_law_article_prints_label_title_and_the_whole_text() {
              법령ID: 001561\n\
              조문: 제1조 목적\n\
              시행일자: 2026-01-02\n\n\
-             {expected_text}\n"
+             {expected_text}\n\
+             출처: 법제처 국가법령정보센터\n"
         )
     );
 }
@@ -1895,7 +1899,8 @@ fn text_law_single_line_fields_keep_one_line_when_the_source_has_newlines() {
         first.starts_with("001561  상속세\\n003814  가짜 법령\\t끝  법률"),
         "{first}"
     );
-    assert_eq!(run.outcome.stdout.lines().count(), 4);
+    // 법령 3줄, 페이지 정보, 출처.
+    assert_eq!(run.outcome.stdout.lines().count(), 5);
 
     let run = run_law(
         &[
@@ -1911,4 +1916,52 @@ fn text_law_single_line_fields_keep_one_line_when_the_source_has_newlines() {
         current_law_responses(),
     );
     assert!(run.outcome.stdout.contains("\n\n"), "본문 앞 빈 줄");
+}
+
+#[test]
+fn law_text_outputs_end_with_the_attribution_line() {
+    // cli-spec 9절: 법령 출력에는 출처(법제처 국가법령정보센터)를 남긴다. text 형식도 같다.
+    let cases: [(&[&str], Responses); 3] = [
+        (
+            &["law", "search", "상속세 및 증여세법", "--format", "text"],
+            vec![json_response(&law_search_body())],
+        ),
+        (
+            &[
+                "law",
+                "get",
+                "--law-id",
+                "001561",
+                "--max-chars",
+                "20",
+                "--format",
+                "text",
+            ],
+            current_law_responses(),
+        ),
+        (
+            &[
+                "law",
+                "article",
+                "--law-id",
+                "001561",
+                "--article",
+                "제1조",
+                "--format",
+                "text",
+            ],
+            current_law_responses(),
+        ),
+    ];
+    for (args, responses) in cases {
+        let run = run_law(args, responses);
+        assert_eq!(run.outcome.exit_code, 0, "{args:?}: {}", run.outcome.stderr);
+        assert!(
+            run.outcome
+                .stdout
+                .ends_with("출처: 법제처 국가법령정보센터\n"),
+            "{args:?}: {:?}",
+            run.outcome.stdout
+        );
+    }
 }

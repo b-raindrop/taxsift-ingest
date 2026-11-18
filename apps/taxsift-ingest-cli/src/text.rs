@@ -22,7 +22,7 @@ fn date(value: &Value, pointer: &str) -> String {
 
 /// 성공 JSON 문서를 사람이 읽는 텍스트로 바꾼다.
 pub fn render(document: &Value) -> String {
-    let text = match raw(document, "/kind") {
+    let mut text = match raw(document, "/kind") {
         "search_result" => search(document),
         "document" => detail(document),
         "law_search_result" => law_search(document),
@@ -30,6 +30,10 @@ pub fn render(document: &Value) -> String {
         "law_article" => law_article(document),
         _ => format!("{document}\n"),
     };
+    // 법령 출력에는 출처를 남긴다(cli-spec 9절). JSON의 attribution을 그대로 쓴다.
+    if document.get("attribution").is_some() {
+        text.push_str(&format!("출처: {}\n", field(document, "/attribution")));
+    }
     escape_controls(&text)
 }
 
