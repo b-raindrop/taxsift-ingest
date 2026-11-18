@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use taxsift_ingest_core::http::TransportError;
 use taxsift_ingest_core::model::Source;
-use taxsift_ingest_core::nts::{Candidate, CheckedCollection, Document, Group, NtsType};
+use taxsift_ingest_core::nts::{Candidate, Document, Group, NtsType};
 use taxsift_ingest_core::{Error, FormatReason, NotFoundTarget};
 
 use crate::spec::{self, exit_info};
@@ -496,6 +496,8 @@ mod tests {
     use std::path::PathBuf;
 
     use serde_json::{Value, json};
+
+    use taxsift_ingest_core::nts::CheckedCollection;
 
     use super::*;
 
