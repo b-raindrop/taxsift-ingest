@@ -1,0 +1,20 @@
+{
+  "actionId": "ASIPDI002PR01",
+  "paramData": {
+    "startCount": 1,
+    "viewCount": 2,
+    "schDtBase": "DCM_RGT_DTM",
+    "bltnStrtDt": "",
+    "bltnEndDt": "",
+    "collectionName": "question,question_gr",
+    "dcmClCdCtl": [
+      "001_01"
+    ],
+    "icldVcbCtl": [
+      "상속주택"
+    ],
+    "exclVcbCtl": [],
+    "ntstTlawClCdList": [],
+    "sortField": "DCM_RGT_DTM/DESC"
+  }
+}

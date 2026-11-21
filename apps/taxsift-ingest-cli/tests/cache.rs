@@ -95,6 +95,37 @@ fn second_identical_search_is_a_hit_without_any_request() {
 }
 
 #[test]
+fn the_same_query_for_another_type_does_not_reuse_the_cached_inquiry_result() {
+    let rig = Rig::new();
+    success(&rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]));
+    let mut advance = SEARCH;
+    advance[4] = "advance-ruling";
+
+    let run = rig.nts(
+        &advance,
+        vec![json_response(&sample(
+            "source-samples/search-advance-ruling.response.json",
+        ))],
+    );
+    let value = success(&run);
+
+    assert_eq!(diagnostics(&value), (1, 0, "miss"));
+    assert!(
+        value["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["type"] == "advance-ruling"),
+        "{}",
+        value["items"]
+    );
+    // 다시 실행하면 각 유형이 자기 항목을 적중한다.
+    let again = success(&rig.nts(&advance, vec![]));
+    assert_eq!(diagnostics(&again), (0, 0, "hit"));
+    assert_eq!(again["items"], value["items"]);
+}
+
+#[test]
 fn retrieved_at_on_a_hit_is_the_time_the_data_was_first_fetched() {
     let rig = Rig::new();
     let first = success(&rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]));

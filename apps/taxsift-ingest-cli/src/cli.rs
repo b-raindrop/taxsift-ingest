@@ -97,15 +97,21 @@ pub enum LawCommand {
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RulingType {
+    /// 질의회신(서면-…)
     Inquiry,
+    /// 사전답변(사전-…)
     AdvanceRuling,
+    /// 과세기준자문(기준-…)
     StandardAdvice,
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PrecedentType {
+    /// 심사청구
     Review,
+    /// 심판청구(조세심판원)
     Tribunal,
+    /// 판례(법원)
     Court,
 }
 
@@ -220,7 +226,7 @@ pub struct GetArgs {
     /// 문서 ID(검색 결과의 id)
     #[arg(long)]
     pub id: Option<String>,
-    /// 문서번호(예정)
+    /// 문서번호(하이픈형 서면-2025-법규재산-4289, 압축형 서면2025법규재산4289 모두 받는다)
     #[arg(long)]
     pub number: Option<String>,
     /// 본문에 넣을 최대 글자 수

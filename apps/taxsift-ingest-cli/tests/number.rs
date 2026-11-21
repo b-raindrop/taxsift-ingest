@@ -112,22 +112,6 @@ fn number_missing_in_both_collections_is_not_found_with_the_number() {
 }
 
 #[test]
-fn number_resolving_to_a_planned_ruling_type_is_unsupported_after_the_detail() {
-    // 사전답변(03)은 ruling 그룹이지만 예정(#11)이다. --id와 같은 규칙을 적용한다.
-    let run = run_with(
-        &["ruling", "get", "--number", NUMBER],
-        vec![
-            json_response(&search_body(vec![row(DETAIL_ID, NUMBER, "03")])),
-            json_response(&detail_body("03")),
-        ],
-    );
-    let error = failure(&run);
-    assert_eq!(run.outcome.exit_code, 2);
-    assert_eq!(error["code"], "unsupported");
-    assert_eq!(error["details"]["issue"], 11);
-}
-
-#[test]
 fn text_error_keeps_a_newline_in_the_number_on_one_line() {
     // 번호에 든 줄바꿈으로 가짜 오류 줄을 끼워 넣지 못한다. 오류 문장은 오류·힌트 두 줄이다.
     let forged = "x\n오류(fake): 위조";

@@ -139,8 +139,8 @@
   ],
   "types": [
     { "group": "ruling", "value": "inquiry", "code": "02", "name": "질의회신", "status": "supported", "issue": null },
-    { "group": "ruling", "value": "advance-ruling", "code": "01", "name": "사전답변", "status": "planned", "issue": 11 },
-    { "group": "ruling", "value": "standard-advice", "code": "03", "name": "과세기준자문", "status": "planned", "issue": 11 },
+    { "group": "ruling", "value": "advance-ruling", "code": "01", "name": "사전답변", "status": "supported", "issue": null },
+    { "group": "ruling", "value": "standard-advice", "code": "03", "name": "과세기준자문", "status": "supported", "issue": null },
     { "group": "precedent", "value": "review", "code": "07", "name": "심사청구", "status": "planned", "issue": 12 },
     { "group": "precedent", "value": "tribunal", "code": "08", "name": "심판청구", "status": "planned", "issue": 12 },
     { "group": "precedent", "value": "court", "code": "09", "name": "판례", "status": "planned", "issue": 12 }

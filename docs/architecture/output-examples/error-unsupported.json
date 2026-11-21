@@ -5,16 +5,21 @@
     "code": "unsupported",
     "exit_code": 2,
     "retryable": false,
-    "message": "--type advance-ruling은 아직 지원하지 않는다.",
-    "hint": "지금 ruling search에 쓸 수 있는 --type 값은 inquiry다. 사전답변 지원은 이슈 #11에서 구현한다.",
-    "suggested_commands": [
-      "taxsift-ingest ruling search 상속주택 --type inquiry"
-    ],
+    "message": "precedent search 명령은 아직 지원하지 않는다.",
+    "hint": "이슈 #12에서 구현한다. 지금 쓸 수 있는 명령: ruling search, ruling get, law search, law get, law article, cache clear, capabilities.",
+    "suggested_commands": [],
     "details": {
-      "argument": "--type",
-      "value": "advance-ruling",
-      "issue": 11,
-      "supported_values": ["inquiry"]
+      "command": "precedent search",
+      "issue": 12,
+      "supported_values": [
+        "ruling search",
+        "ruling get",
+        "law search",
+        "law get",
+        "law article",
+        "cache clear",
+        "capabilities"
+      ]
     }
   }
 }
