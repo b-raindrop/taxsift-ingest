@@ -185,3 +185,22 @@ fn a_new_cache_directory_is_created_private() {
     let mode = std::fs::metadata(&cache).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o700, "{mode:o}");
 }
+
+#[test]
+fn a_cache_path_ending_in_dot_dot_is_judged_by_the_directory_it_lands_in() {
+    let tmp = tempfile::tempdir().unwrap();
+    let sticky = private_dir(tmp.path(), "sticky");
+    let mine = private_dir(&sticky, "mine");
+    chmod(&sticky, 0o1777);
+    // `sticky/mine/..`은 결국 다른 사용자가 이름을 만들 수 있는 `sticky`다.
+    let cache = mine.join("..");
+
+    assert!(!open(&cache));
+    assert!(handle(&cache).throttle_path(Source::Nts).is_none());
+    assert!(!sticky.join(CACHE_FILE_NAME).exists());
+}
+
+#[test]
+fn the_root_directory_is_not_a_cache_directory() {
+    assert!(handle(Path::new("/")).throttle_path(Source::Nts).is_none());
+}

@@ -225,7 +225,8 @@ fn current_uid() -> u32 {
 /// - 거치는 링크: 링크 자체가 root나 현재 사용자 소유여야 한다(sticky 폴더 안의 링크는 소유자가 바꿀 수 있다).
 ///   링크가 든 폴더는 앞에서 본 폴더다. 링크 대상도 같은 방식으로 따라가므로 이어진 링크의 중간도 검사된다.
 ///   macOS의 /var → /private/var 같은 링크는 그대로 따라간다.
-/// - 캐시 폴더(마지막 구성요소): 링크가 아닌 폴더이고, 현재 사용자 소유이며, 그룹·다른 사용자가 쓸 수 없어야 한다.
+/// - 캐시 폴더: 마지막 구성요소가 링크면 거부한다. 경로를 다 푼 뒤 실제로 도착한 폴더(`..`나 `/`로 끝나는 경로
+///   포함)는 현재 사용자 소유이고 그룹·다른 사용자가 쓸 수 없어야 한다.
 /// - `create`이면 없는 구성요소를 하나씩 0700으로 만든다. `mkdir`은 이미 있는 이름(링크 포함)을 따라가지 않으므로,
 ///   다른 사용자가 그 사이에 이름을 먼저 만들었으면 만든 뒤의 검사에서 거부된다.
 ///
@@ -304,17 +305,18 @@ fn walk_dir(dir: &Path, create: bool) -> std::io::Result<()> {
         if !meta.is_dir() {
             return refuse(&next, "폴더가 아니다");
         }
-        if last {
-            if meta.uid() != me {
-                return refuse(&next, "캐시 폴더의 소유자가 현재 사용자가 아니다");
-            }
-            if meta.mode() & 0o022 != 0 {
-                return refuse(&next, "그룹이나 다른 사용자가 쓸 수 있는 캐시 폴더다");
-            }
-        } else if !others_cannot_change(&meta) {
+        if !others_cannot_change(&meta) {
             return refuse(&next, "다른 사용자가 바꿀 수 있는 상위 폴더다");
         }
         current = next;
+    }
+    // 마지막 구성요소가 `..`이거나 경로가 `/`이면 반복이 폴더 검사 없이 끝난다. 실제로 도착한 폴더를 따로 본다.
+    let meta = std::fs::symlink_metadata(&current)?;
+    if meta.uid() != me {
+        return refuse(&current, "캐시 폴더의 소유자가 현재 사용자가 아니다");
+    }
+    if meta.mode() & 0o022 != 0 {
+        return refuse(&current, "그룹이나 다른 사용자가 쓸 수 있는 캐시 폴더다");
     }
     Ok(())
 }
@@ -639,8 +641,8 @@ fn remove_database(path: &Path) -> Result<(), CacheError> {
 /// 손상된 파일을 `<이름>.corrupt-<unix_ms>`로 옮기고 WAL·SHM은 지운다. 같은 이름이 이미 있으면
 /// 덮어쓰지 않고 `-1`, `-2`…를 붙인다. 원본은 조사할 수 있게 남긴다. 복구 잠금 안에서만 부른다.
 /// 새 이름은 하드 링크로 만든 뒤 원래 이름을 지운다. 하드 링크는 이름이 이미 있으면 실패하므로, 있는지 확인과
-/// 만들기 사이에 다른 프로세스가 같은 이름을 만들어도 덮어쓰지 않는다. 하드 링크를 지원하지 않는 파일시스템에서는
-/// 이름이 비어 있는지 확인한 뒤 이름을 바꾼다. 이 폴더는 신뢰 검사를 통과해 다른 사용자가 이름을 만들 수 없다.
+/// 만들기 사이에 다른 프로세스가 같은 이름을 만들어도 덮어쓰지 않는다. 하드 링크를 만들 수 없는 파일시스템에서는
+/// 옮기지 않고 실패한다(원본을 보존하고 이번 실행은 캐시 없이 간다). 확인 뒤 이름 바꾸기는 덮어쓸 수 있어 쓰지 않는다.
 fn move_aside(path: &Path, now_ms: i64) -> Result<(), CacheError> {
     let base = sidecar(path, &format!(".corrupt-{now_ms}"));
     let mut moved = false;
@@ -658,17 +660,7 @@ fn move_aside(path: &Path, now_ms: i64) -> Result<(), CacheError> {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             // 다른 프로세스가 이미 옮겼다.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
-            Err(_) if std::fs::symlink_metadata(&candidate).is_err() => {
-                match std::fs::rename(path, &candidate) {
-                    Ok(()) => {
-                        remove_sidecars(path);
-                        return Ok(());
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
-                    Err(e) => return Err(io_error(e)),
-                }
-            }
-            Err(_) => {}
+            Err(e) => return Err(io_error(e)),
         }
     }
     if !moved && path.exists() {
