@@ -147,23 +147,59 @@ fn each_precedent_type_is_returned_by_get_with_outcome_instance_and_producer() {
 }
 
 #[test]
-fn a_tribunal_number_is_found_in_the_precedent_collection_and_fetched() {
-    let run = run_with(
-        &["precedent", "get", "--number", "조심2026서2119"],
-        vec![
-            json_response(&sample("source-samples/search-tribunal.response.json")),
-            json_response(&sample("source-samples/detail-tribunal.response.json")),
-        ],
-    );
-    let output = success(&run);
+fn each_precedent_number_is_found_in_the_precedent_collection_and_fetched() {
+    // (입력 번호, 검색 표본, 상세 표본, 기대 ID, 원천 문서번호, 유형). 압축형과 하이픈형을 섞는다.
+    let cases = [
+        (
+            "심사양도20250010",
+            "search-review",
+            "detail-review",
+            "200000000000024078",
+            "심사-양도-2025-0010",
+            "review",
+        ),
+        (
+            "조심2026서2119",
+            "search-tribunal",
+            "detail-tribunal",
+            "200000000000023931",
+            "조심-2026-서-2119",
+            "tribunal",
+        ),
+        (
+            "서울행정법원-2025-구합-55962",
+            "search-court",
+            "detail-court",
+            "200000000000024304",
+            "서울행정법원-2025-구합-55962",
+            "court",
+        ),
+    ];
+    for (number, search, detail, id, document_number, value) in cases {
+        let run = run_with(
+            &["precedent", "get", "--number", number, "--max-chars", "500"],
+            vec![
+                json_response(&sample(&format!("source-samples/{search}.response.json"))),
+                json_response(&sample(&format!("source-samples/{detail}.response.json"))),
+            ],
+        );
+        let output = success(&run);
 
-    assert_eq!(output["request"]["by"], "number");
-    assert_eq!(output["document"]["id"], "200000000000023931");
-    assert_eq!(output["document"]["document_number"], "조심-2026-서-2119");
-    let requests = run.requests.borrow();
-    let sent = param_data(&requests[0]);
-    assert_eq!(sent["collectionName"], "precedent,precedent_gr");
-    assert_eq!(sent["dcmClCdCtl"], json!([]));
+        assert_eq!(output["request"]["by"], "number", "{value}");
+        assert_eq!(output["document"]["id"], id, "{value}");
+        assert_eq!(output["document"]["document_number"], document_number);
+        assert_eq!(output["document"]["type"], value);
+        let requests = run.requests.borrow();
+        assert_eq!(requests.len(), 2, "{value}");
+        let sent = param_data(&requests[0]);
+        assert_eq!(sent["collectionName"], "precedent,precedent_gr");
+        assert_eq!(sent["dcmClCdCtl"], json!([]));
+        assert_eq!(
+            param_data(&requests[1]),
+            json!({"dcmDVO": {"ntstDcmId": id}}),
+            "{value}"
+        );
+    }
 }
 
 #[test]
