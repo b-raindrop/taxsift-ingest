@@ -31,7 +31,7 @@
 
 | 필드 | 타입 | 필수 | 의미 |
 |---|---|---|---|
-| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.2"`이다(11절) |
+| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.3"`이다(11절) |
 | `kind` | 문자열 | 예 | `search_result`, `document`, `law_search_result`, `law_document`, `law_article`, `capabilities`, `cache_result`, `error` 중 하나 |
 | `source` | 문자열 | `capabilities`·`cache_result`·`error` 제외 필수 | `taxlaw.nts.go.kr` 또는 `law.go.kr` |
 | `request` | 객체 | `capabilities`·`cache_result`·`error` 제외 필수 | 실제로 실행한 요청. 기본값을 채우고 입력을 정규화한 값이다. 에이전트는 이 값으로 다음 페이지나 이어 읽기 명령을 만든다 |
@@ -138,7 +138,9 @@
 | `document.conclusion` | `{status, text}` | 아님 | `ntstDcmCntn`. 아래 설명 |
 | `document.tax_category` | `{code, name}` | 원천에 세목이 없음 | `ntstTlawClCd`. 이름은 세목 코드표에서 찾고, 없으면 `name`이 `null` |
 | `document.decision_type_code` | 문자열 | 원천에 값이 없음 | `ntstDcmDcsClCd`. 해석례는 `ZZ` |
-| `document.producing_org` | `{code, name}` | 원천에 값이 없음 | `ntstDcmSrcsOrgnClCd`. 이름은 실측한 `01` 국세청, `04` 조세심판원, `52` 행정법원만 넣고 나머지는 `null` |
+| `document.decision_type_name` | 문자열 | 코드가 없거나 코드표에 없음 | 결정구분 코드의 이름(공통코드 19375. 예: `05` 기각, `10` 국승, `ZZ` 해당없음). 1.3부터 |
+| `document.instance` | `{code, name}` | 원천에 값이 없음 | `ntstDcmIntcClCd` 심급구분(공통코드 19374. 예: `05` 1심, `06` 2심, `ZZ` 해당없음). 이름이 코드표에 없으면 `name`이 `null`. 1.3부터 |
+| `document.producing_org` | `{code, name}` | 원천에 값이 없음 | `ntstDcmSrcsOrgnClCd`. 공개 경로에 코드표가 없어, 실측 문서로 이름을 확인한 `01` 국세청, `04` 조세심판원, `52` 행정법원만 이름을 넣고 나머지(예: 법원 `51`, `53`)는 `name`이 `null` |
 | `document.produced_date` | 날짜 | 아님 | `ntstDcmRgtDt` |
 | `document.registered_at` | 원천 시각 | 원천에 값이 없음 | `frsRgtDtm` |
 | `document.related_laws[]` | `{name}` 배열 | 아님. 없으면 `[]` | `dcmRltnStttList[].ntstTextNm` |
@@ -152,18 +154,18 @@
 | 값 | 뜻 | `text` |
 |---|---|---|
 | `provided` | 회신·결정 요약 문장이 있다 | 문장 |
-| `notice_only` | 원천이 "판결 내용은 붙임과 같습니다."처럼 안내 문장만 줬다(#1 6절). 실제 내용은 `full_text`에 있다 | 안내 문장 |
+| `notice_only` | 원천이 "판결 내용은 붙임과 같습니다.", "결정내용은 붙임과 같습니다."처럼 안내 문장만 줬다. 실제 내용은 `full_text`에 있다 | 안내 문장 |
 | `not_provided` | 원천에 값이 없다 | `null` |
 
-`notice_only`는 구현이 관리하는 안내 문장 목록과 정확히 같을 때만 쓴다. 목록의 첫 항목은 #1에서 본 문장이고, 판례 상세를 구현할 때(#12) 다시 확인한다.
+`notice_only`는 구현이 관리하는 안내 문장 목록과 정확히 같을 때만 쓴다. 목록은 판례(#1)와 심사청구(2026-11-21, #12)에서 본 두 문장이다. 심판청구는 주문(예: "심판청구를 기각한다.")을 주므로 `provided`다.
 
-`related_documents`는 관련 문서 목록이다. 한 문서에 1,820건까지 왔으므로(#1 6절) 앞의 20건만 넣는다.
+`related_documents`는 관련 문서 목록이다. 한 문서에 1,826건까지 왔으므로(심사청구 `심사-양도-2025-0010`, 2026-11-21) 앞의 20건만 넣는다. 항목에는 1.3부터 심급구분 `instance`(`{code, name}` 또는 `null`)가 있다.
 
 | 필드 | 뜻 |
 |---|---|
 | `total` | 원천이 준 전체 건수 |
 | `truncated` | `total`이 20보다 크면 `true` |
-| `items[]` | `{id, document_number, produced_date}` 최대 20건. 원천 순서 그대로 |
+| `items[]` | `{id, document_number, produced_date, instance}` 최대 20건. 원천 순서 그대로. `instance`는 1.3부터 |
 
 첨부 파일은 1.0에서 다루지 않는다. 확인한 상세 응답 2건(`detail-advance-ruling` 표본과 2026-11-17에 조회한 `200000000000024072`)에서 첨부 필드(`fleDVOList`)는 모두 `null`이었고, 첨부만 있는 문서는 보지 못했다. 그런 문서가 본문 HTML을 주지 않으면 `full_text.status`가 `not_provided`로 나온다. 첨부 구조를 확인하면 `attachments`를 배열로 바꾸는 minor 버전을 낸다(11절).
 
@@ -301,9 +303,9 @@
 
 `network`의 `reason`이 `budget_exceeded`이면 한 실행의 요청 한도(네트워크 시도 30회, 재시도 포함, 또는 경과 60초)를 다 쓴 것이다(cli-spec.md 12절). 종료 코드는 8이고 `retryable`은 `true`다. 이미 읽은 것은 캐시에 있으므로 같은 명령을 다시 실행하면 더 적은 요청으로 끝난다.
 
-`candidates[]`의 항목은 `{id, document_number, group, type, type_code, title}`이다. `type`은 원천 코드가 3절 유형 표에 없으면 `null`이다. 에이전트는 후보의 `id`로 `get --id`를 부른다.
+`candidates[]`의 항목은 `{id, document_number, group, type, type_code, title, produced_date, producing_org}`이다. `type`은 원천 코드가 3절 유형 표에 없으면 `null`이다. 사건번호가 같은 결정례·판례를 날짜와 기관으로 가릴 수 있게 1.3부터 생산일자(`DCM_RGT_DTM`, 날짜)와 생산기관(`NTST_DCM_SRCS_ORGN_CL_CD`, `{code, name}` 또는 `null`)을 넣는다. 에이전트는 후보의 `id`로 `get --id`를 부른다.
 
-`unsupported`의 `issue`가 `null`이면 구현 계획이 없다는 뜻이다. 문서구분 코드가 3절 유형 표에 없는 문서(예: 고시서면질의 `04`)를 `get --id`로 받았을 때 그렇다.
+`unsupported`의 `issue`가 `null`이면 구현 계획이 없다는 뜻이다. 문서구분 코드가 3절 유형 표에 없는 문서(예: 고시서면질의 `04`)를 `get --id`로 받았을 때 그렇다. 1.3부터 예정 상태인 명령과 유형이 없으므로 `issue`는 늘 `null`이다.
 
 ## 9. 종료 코드
 
@@ -368,6 +370,7 @@
 | 1.0 | 첫 계약 |
 | 1.1 | 국세 검색 필터와 정렬(#9). `request`에 `exclude`(문자열 배열), `tax`(세목 이름 배열), `date_field`(`produced`, `registered`)를 더하고, `request.sort`에 `produced-asc`, `registered-desc`, `registered-asc`를 더했다. `capabilities`에서 `ruling search`의 `--exclude`, `--tax`, `--date-field`가 `supported`가 되고 `--tax`의 `values`(세목 이름 15개), `--exclude`의 `min`·`max`(글자 수), `--date-field`의 `default`(`produced`), `--sort`의 `values`가 채워졌다. 새 `request` 필드 셋은 1.1 출력에 항상 들어 있어(`[]`, `[]`, `produced`) 스키마가 1.1 이상에서만 셋을 필수로 요구하고, 1.0 출력은 그대로 통과한다. 모르는 필드를 무시하는 1.0 소비자는 그대로 읽는다. 예시 파일은 모두 `"1.1"`이다 |
 | 1.2 | 요청 한도·재시도·캐시(#10). 모든 문서에 선택 필드 `diagnostics`(`requests`, `retries`, `cache`, `elapsed_ms`)를 더했다. 스키마는 선택으로 두어 1.0·1.1 출력도 통과하고, 1.2 CLI는 읽기가 없는 문서에도 0과 `none`으로 항상 쓴다. 캐시는 국세법령정보시스템 읽기에만 쓰고 법령은 캐시하지 않으므로, 법령 출력의 `diagnostics.cache`는 `none`이다. 새 `kind` `cache_result`(`cache clear`의 출력: `action`, `path`, `removed`)를 더했다. `network` 오류의 `details.reason`에 `budget_exceeded`를 더했다. `capabilities`에 전역 인자 `--no-cache`, 명령 `cache clear`, `config.cache_dir`를 더하고, 법령 명령의 `constraints`에 `not cached; --no-cache is not accepted`를 더했다. `config.cache_dir`는 같은 조건부 패턴(`kind`가 `capabilities`이고 `schema_version`이 1.0·1.1이 아니면 필수)으로 1.2부터 필수로 요구한다. `retrieved_at`의 의미를 "원천 응답을 받은 시각"에서 "출력에 쓴 원천 자료를 원천에서 실제로 받은 가장 이른 시각"으로 분명히 했다. 캐시가 없던 1.1까지는 항상 요청 시각이었으므로 이미 나온 값의 의미는 바뀌지 않는다. 캐시 적중에서만 처음 받은 시각이 나온다. 예시 파일은 모두 `"1.2"`다 |
+| 1.3 | 결정례·판례 지원(#12). `precedent search`·`precedent get`과 유형 `review`, `tribunal`, `court`가 `capabilities`에서 `supported`가 됐다(예정 명령·유형이 없어 모든 `status`가 `supported`, `issue`가 `null`이다). 국세 상세 `document`에 `decision_type_name`(결정구분 이름)과 `instance`(심급구분 `{code, name}`)를, `related_documents.items[]`에 `instance`를, 오류의 `candidates[]`에 `produced_date`와 `producing_org`를 더했다. 네 필드는 1.3 출력에 항상 들어 있어, 스키마가 `schema_version`이 1.0~1.2가 아닐 때만 필수로 요구한다(1.0~1.2 출력은 그대로 통과한다). `conclusion.status`의 `notice_only` 목록에 심사청구 안내 문장("결정내용은 붙임과 같습니다.")을 더했다. 이 문장은 1.2까지 `provided`로 나왔다. `type_mismatch`의 `expected_group`이 `precedent`일 수 있다. 예시 파일은 모두 `"1.3"`이다 |
 
 ## 12. 예시
 
@@ -385,7 +388,7 @@
 | `capabilities.json` | `capabilities` | stdout | 0 | cli-spec.md에서 만든 값. `cli_version`은 예시 값. `diagnostics`는 읽기 없음(0, `none`) |
 | `cache-clear.json` | `cache clear` | stdout | 0 | 가상. 경로는 예시 값 |
 | `error-invalid-argument.json` | `ruling search 상속주택 --type inquiry --limit 500` | stderr | 2 | cli-spec.md 11절 |
-| `error-unsupported.json` | `precedent search 부당행위계산부인 --type tribunal` | stderr | 2 | 실제 CLI 출력(2026-11-21, #12 전). `diagnostics`는 생략 |
+| `error-unsupported.json` | `ruling get --id 200000000000024111`(원천 문서구분 코드가 `04`인 경우) | stderr | 2 | 가상. 표본(`detail-advance-ruling`)에서 문서구분 코드만 바꿨다 |
 | `error-config-missing.json` | `law search 상속세` (키 없음) | stderr | 3 | cli-spec.md 8절 |
 | `error-not-found.json` | `ruling get --id 999999999999999999` | stderr | 4 | 실측(`detail-missing-id`) |
 | `error-ambiguous.json` | `ruling get --number 서면-2025-법규재산-4289` | stderr | 5 | 가상. 두 번째 후보는 만든 값이다 |
@@ -410,6 +413,6 @@
 
 - #5: `output-examples/*.json`을 `schemas/output.schema.json`으로 검증하는 테스트.
 - #6·#7·#8: 이 계약대로 출력한다. 본문 텍스트 변환 규칙(5절)을 테스트로 확정한다. 안내 문장 목록(`notice_only`)을 둔다.
-- #12: 판례 상세의 `conclusion.status`가 `notice_only`인지 확인한다.
+- #12(완료): 판례·심사청구의 안내 문장은 `notice_only`, 심판청구의 주문은 `provided`로 확인했다(2026-11-21 실측).
 - #19: 법령 출력. 현행 조문의 `effective_date`를 `eflaw` 기준으로 채운다(7절).
 - 예정: 원문 HTML을 그대로 출력하는 옵션, 첨부 정보(`attachments`).

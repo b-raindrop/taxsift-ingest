@@ -18,7 +18,7 @@ use taxsift_ingest_core::session::Session;
 
 use crate::cli::{
     CacheCommand, Cli, Command, Format, GetArgs, LawArticleArgs, LawCommand, LawGetArgs,
-    LawSearchArgs, PrecedentCommand, RulingCommand, RulingSearchArgs, RulingType,
+    LawSearchArgs, PrecedentCommand, PrecedentType, RulingCommand, RulingType, SearchArgs,
 };
 use crate::errors::{self, CliError};
 use crate::{Context, SCHEMA_VERSION, capabilities, spec, timefmt};
@@ -54,11 +54,33 @@ const LAW_SOURCE: &str = "law.go.kr";
 /// 법령 출력에 항상 남기는 출처(출력 계약 7절).
 const LAW_ATTRIBUTION: &str = "법제처 국가법령정보센터";
 
-fn nts_type(t: RulingType) -> NtsType {
+fn ruling_type(t: RulingType) -> NtsType {
     match t {
         RulingType::Inquiry => NtsType::Inquiry,
         RulingType::AdvanceRuling => NtsType::AdvanceRuling,
         RulingType::StandardAdvice => NtsType::StandardAdvice,
+    }
+}
+
+fn precedent_type(t: PrecedentType) -> NtsType {
+    match t {
+        PrecedentType::Review => NtsType::Review,
+        PrecedentType::Tribunal => NtsType::Tribunal,
+        PrecedentType::Court => NtsType::Court,
+    }
+}
+
+/// 그룹의 `--type` 값. 유형 표에 없는 문서를 받았을 때 쓸 수 있는 값으로 알려 준다.
+fn group_types(group: Group) -> Vec<&'static str> {
+    match group {
+        Group::Ruling => RulingType::value_variants()
+            .iter()
+            .map(|t| ruling_type(*t).as_str())
+            .collect(),
+        Group::Precedent => PrecedentType::value_variants()
+            .iter()
+            .map(|t| precedent_type(*t).as_str())
+            .collect(),
     }
 }
 
@@ -87,14 +109,16 @@ pub fn execute(cli: &Cli, ctx: &Context, session: &Session) -> Result<Value, Cli
     match &cli.command {
         Command::Ruling {
             command: RulingCommand::Search(args),
-        } => ruling_search(args, env),
+        } => nts_search(args, Group::Ruling, ruling_type(args.nts_type), env),
         Command::Ruling {
             command: RulingCommand::Get(args),
-        } => ruling_get(args, env),
-        Command::Precedent { command } => Err(planned(match command {
-            PrecedentCommand::Search(_) => "precedent search",
-            PrecedentCommand::Get(_) => "precedent get",
-        })),
+        } => nts_get(args, Group::Ruling, env),
+        Command::Precedent {
+            command: PrecedentCommand::Search(args),
+        } => nts_search(args, Group::Precedent, precedent_type(args.nts_type), env),
+        Command::Precedent {
+            command: PrecedentCommand::Get(args),
+        } => nts_get(args, Group::Precedent, env),
         Command::Law {
             command: LawCommand::Search(args),
         } => law_search(args, env),
@@ -138,11 +162,6 @@ fn command_name(command: &Command) -> &'static str {
     }
 }
 
-/// 문법은 받지만 아직 실행하지 않는 명령.
-fn planned(command: &str) -> CliError {
-    errors::unsupported_command(command, spec::command_status(command).issue())
-}
-
 /// 캐시 파일과 WAL·SHM을 지운다. 캐시 폴더를 만들지 못하는 환경이면 `path`가 `null`이다.
 fn cache_clear(env: &Env) -> Result<Value, CliError> {
     let path = env
@@ -163,11 +182,13 @@ fn cache_clear(env: &Env) -> Result<Value, CliError> {
     }))
 }
 
-fn ruling_get(args: &GetArgs, env: &Env) -> Result<Value, CliError> {
+/// `ruling get`·`precedent get`. `--id`로 바로, `--number`로는 그룹의 컬렉션을 검색한 뒤 조회한다.
+fn nts_get(args: &GetArgs, group: Group, env: &Env) -> Result<Value, CliError> {
+    let command = format!("{} get", errors::group_name(group));
     // clap의 ArgGroup이 --id와 --number 중 정확히 하나만 받게 한다.
     let (document, by) = match (&args.id, &args.number) {
         (_, Some(number)) => (
-            client(env).get_by_number(Group::Ruling, number, args.max_chars, args.offset),
+            client(env).get_by_number(group, number, args.max_chars, args.offset),
             "number",
         ),
         (id, None) => (
@@ -179,12 +200,12 @@ fn ruling_get(args: &GetArgs, env: &Env) -> Result<Value, CliError> {
             "id",
         ),
     };
-    let document = document.map_err(|e| errors::from_core(&e, "ruling get"))?;
+    let document = document.map_err(|e| errors::from_core(&e, &command))?;
     let mut output = envelope(
         "document",
         NTS_SOURCE,
         json!({
-            "group": "ruling",
+            "group": errors::group_name(group),
             "by": by,
             "id": args.id,
             "number": args.number,
@@ -193,29 +214,36 @@ fn ruling_get(args: &GetArgs, env: &Env) -> Result<Value, CliError> {
         }),
         env,
     );
-    check_ruling_document(&document)?;
+    check_document(&document, group, &command)?;
     output["document"] = json!(document);
     Ok(output)
 }
 
-fn ruling_search(args: &RulingSearchArgs, env: &Env) -> Result<Value, CliError> {
-    let nts_type = nts_type(args.nts_type);
+/// `ruling search`·`precedent search`.
+fn nts_search<T>(
+    args: &SearchArgs<T>,
+    group: Group,
+    nts_type: NtsType,
+    env: &Env,
+) -> Result<Value, CliError>
+where
+    T: clap::ValueEnum + Clone + Send + Sync + 'static,
+{
+    let raw = search_request(args, group, nts_type);
     let fail = |e: &Error| {
-        let mut error = errors::from_core(e, "ruling search");
-        exclude_count_range(&mut error, e, args.filters.exclude.len());
-        error.suggested_commands.extend(clamped_search(args, e));
+        let mut error = errors::from_core(e, &format!("{} search", errors::group_name(group)));
+        exclude_count_range(&mut error, e, raw.exclude.len());
+        error.suggested_commands.extend(clamped_search(&raw, e));
         error
     };
     // 출력의 `request`는 검증·정리를 마친 값이다(검색어 공백, 제외어·세목 중복).
-    let request = search_request(args, nts_type)
-        .normalized()
-        .map_err(|e| fail(&e))?;
+    let request = raw.normalized().map_err(|e| fail(&e))?;
     let result = client(env).search(&request).map_err(|e| fail(&e))?;
     let mut document = envelope(
         "search_result",
         NTS_SOURCE,
         json!({
-            "group": "ruling",
+            "group": errors::group_name(group),
             "type": nts_type.as_str(),
             "query": request.query,
             "page": request.page,
@@ -234,9 +262,13 @@ fn ruling_search(args: &RulingSearchArgs, env: &Env) -> Result<Value, CliError> 
     Ok(document)
 }
 
-fn search_request(args: &RulingSearchArgs, nts_type: NtsType) -> SearchRequest {
+/// 검색 인자를 검증 전의 core 요청으로 옮긴다.
+fn search_request<T>(args: &SearchArgs<T>, group: Group, nts_type: NtsType) -> SearchRequest
+where
+    T: clap::ValueEnum + Clone + Send + Sync + 'static,
+{
     SearchRequest {
-        group: Group::Ruling,
+        group,
         nts_type,
         query: args.query.clone(),
         page: args.page,
@@ -256,28 +288,28 @@ fn search_request(args: &RulingSearchArgs, nts_type: NtsType) -> SearchRequest {
     }
 }
 
-/// 상세 응답의 문서가 `ruling get`으로 돌려줄 수 있는 문서인지 판정한다(cli-spec.md 7절 `--id`).
-/// 해석례 유형은 모두 지원한다. 유형 표에 없는 문서구분 코드는 `unsupported`, 다른 그룹은 `type_mismatch`다.
-fn check_ruling_document(document: &Document) -> Result<(), CliError> {
+/// 상세 응답의 문서가 이 그룹의 `get`으로 돌려줄 수 있는 문서인지 판정한다(cli-spec.md 7절 `--id`).
+/// 그룹의 유형은 모두 지원한다. 유형 표에 없는 문서구분 코드는 `unsupported`, 다른 그룹은 `type_mismatch`다.
+fn check_document(document: &Document, expected: Group, command: &str) -> Result<(), CliError> {
     let (Some(group), Some(document_type)) = (document.group, document.nts_type) else {
-        let ruling_types: Vec<&str> = RulingType::value_variants()
-            .iter()
-            .map(|t| nts_type(*t).as_str())
-            .collect();
         return Err(errors::unsupported_argument(
-            "ruling get",
+            command,
             "--id",
             &document.id,
-            None,
-            &ruling_types,
+            &group_types(expected),
             format!(
                 "문서 {}의 문서구분 코드 {}는 유형 표에 없어 지원하지 않는다.",
                 document.id, document.type_code
             ),
         ));
     };
-    if group != Group::Ruling {
-        return Err(errors::type_mismatch(document, group, document_type));
+    if group != expected {
+        return Err(errors::type_mismatch(
+            document,
+            expected,
+            group,
+            document_type,
+        ));
     }
     Ok(())
 }
@@ -299,23 +331,24 @@ fn exclude_count_range(error: &mut CliError, cause: &Error, given: usize) {
 
 /// `--page`·`--limit`이 범위를 벗어났을 때, 그 값만 가까운 경계로 고친 검색 명령.
 /// 고친 요청이 나머지 인자 검증까지 통과할 때만 돌려준다.
-fn clamped_search(args: &RulingSearchArgs, error: &Error) -> Option<String> {
+fn clamped_search(raw: &SearchRequest, error: &Error) -> Option<String> {
     let Error::InvalidArgument { argument, .. } = error else {
         return None;
     };
-    let (min, max) = spec::limits("ruling search", argument);
+    let (min, max) = spec::limits(
+        &format!("{} search", errors::group_name(raw.group)),
+        argument,
+    );
     let clamp = |value: u32| {
         let value = i64::from(value).max(min?);
         u32::try_from(max.map_or(value, |max| value.min(max))).ok()
     };
-    let (mut page, mut limit) = (args.page, args.limit);
+    let mut request = raw.clone();
     match *argument {
-        "--page" => page = clamp(page)?,
-        "--limit" => limit = clamp(limit)?,
+        "--page" => request.page = clamp(request.page)?,
+        "--limit" => request.limit = clamp(request.limit)?,
         _ => return None,
     }
-    let mut request = search_request(args, nts_type(args.nts_type));
-    (request.page, request.limit) = (page, limit);
     validated_command(&request)
 }
 
@@ -325,7 +358,10 @@ fn clamped_search(args: &RulingSearchArgs, error: &Error) -> Option<String> {
 fn search_command(request: &SearchRequest) -> String {
     let query = request.query.trim();
     let dash = query.starts_with('-');
-    let mut command = String::from("taxsift-ingest ruling search");
+    let mut command = format!(
+        "taxsift-ingest {} search",
+        errors::group_name(request.group)
+    );
     if !dash {
         command.push_str(&format!(" {}", shell_quote(query)));
     }

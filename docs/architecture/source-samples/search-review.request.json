@@ -1,0 +1,20 @@
+{
+  "actionId": "ASIPDI002PR01",
+  "paramData": {
+    "startCount": 1,
+    "viewCount": 3,
+    "schDtBase": "DCM_RGT_DTM",
+    "bltnStrtDt": "",
+    "bltnEndDt": "",
+    "collectionName": "precedent,precedent_gr",
+    "dcmClCdCtl": [
+      "001_07"
+    ],
+    "icldVcbCtl": [
+      "부당행위계산부인"
+    ],
+    "exclVcbCtl": [],
+    "ntstTlawClCdList": [],
+    "sortField": "DCM_RGT_DTM/DESC"
+  }
+}

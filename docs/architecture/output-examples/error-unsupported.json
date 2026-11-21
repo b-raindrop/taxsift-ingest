@@ -1,25 +1,19 @@
 {
-  "schema_version": "1.2",
+  "schema_version": "1.3",
   "kind": "error",
   "error": {
     "code": "unsupported",
     "exit_code": 2,
     "retryable": false,
-    "message": "precedent search 명령은 아직 지원하지 않는다.",
-    "hint": "이슈 #12에서 구현한다. 지금 쓸 수 있는 명령: ruling search, ruling get, law search, law get, law article, cache clear, capabilities.",
+    "message": "문서 200000000000024111의 문서구분 코드 04는 유형 표에 없어 지원하지 않는다.",
+    "hint": "구현 계획이 없다. 지금 쓸 수 있는 값: inquiry, advance-ruling, standard-advice.",
     "suggested_commands": [],
     "details": {
-      "command": "precedent search",
-      "issue": 12,
-      "supported_values": [
-        "ruling search",
-        "ruling get",
-        "law search",
-        "law get",
-        "law article",
-        "cache clear",
-        "capabilities"
-      ]
+      "command": "ruling get",
+      "argument": "--id",
+      "value": "200000000000024111",
+      "issue": null,
+      "supported_values": ["inquiry", "advance-ruling", "standard-advice"]
     }
   }
 }

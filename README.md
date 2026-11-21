@@ -7,7 +7,7 @@
 
 ## 사용 방법
 
-출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). 이 버전에서 실행할 수 있는 명령은 아래와 같고(`law` 명령은 국가법령정보 인증키 `TAXSIFT_INGEST_LAW_OC`·`LAW_OC`·설정 파일 `law.oc`가 있어야 하며, 없으면 요청 전에 `config_missing`(종료 코드 3)으로 끝납니다), 나머지(`precedent`)는 문법은 받지만 `unsupported`(종료 코드 2)로 끝납니다. 지원 상태와 구현 이슈 번호는 `capabilities`에서 확인합니다.
+출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). `law` 명령은 국가법령정보 인증키 `TAXSIFT_INGEST_LAW_OC`·`LAW_OC`·설정 파일 `law.oc`가 있어야 하며, 없으면 요청 전에 `config_missing`(종료 코드 3)으로 끝납니다. 국세 명령(`ruling`, `precedent`)은 키가 필요 없습니다.
 
 ```bash
 # 해석례 검색. --type은 inquiry(질의회신), advance-ruling(사전답변), standard-advice(과세기준자문) 중 하나다.
@@ -30,6 +30,14 @@ taxsift-ingest ruling get --id 200000000000024072 --max-chars 3000 --offset 3000
 # 하나로 정할 수 없으면 첫 건을 고르지 않고 ambiguous·lookup_incomplete(종료 코드 5)와 후보의 get --id 명령을 낸다
 taxsift-ingest ruling get --number 서면-2025-법규재산-4289
 taxsift-ingest ruling get --number 기준-2026-법규재산-0089
+
+# 결정례·판례. --type은 review(심사청구), tribunal(심판청구), court(법원 판례) 중 하나다.
+# 국세법령정보시스템에 수록된 자료만 찾는다(전국 모든 판결이 아니다).
+# 상세에는 결정·판결 유형(decision_type_name)과 심급(instance)이 있다. 결론이 안내 문장뿐이면(notice_only) 내용은 full_text에 있다
+taxsift-ingest precedent search 부당행위계산부인 --type tribunal --limit 5
+taxsift-ingest precedent get --number 조심-2026-서-2119 --max-chars 3000
+# 사건번호가 같은 판결이 여럿이면 고르지 않고 ambiguous와 후보(생산일자·생산기관)를 낸다
+taxsift-ingest precedent get --number 서울행정법원-2025-구합-55962
 
 # 법령 검색. 이름이 같은 법령은 고르지 않고 모두 출력한다. 결과의 law_id(6자리)를 아래에 넣는다
 taxsift-ingest law search "상속세 및 증여세법"

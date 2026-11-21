@@ -193,11 +193,11 @@ fn schema_requires_the_new_search_request_fields() {
 }
 
 #[test]
-fn every_example_declares_schema_version_one_point_two() {
+fn every_example_declares_schema_version_one_point_three() {
     for entry in fs::read_dir(docs_dir().join("output-examples")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|x| x == "json") {
-            assert_eq!(load(&path)["schema_version"], "1.2", "{}", path.display());
+            assert_eq!(load(&path)["schema_version"], "1.3", "{}", path.display());
         }
     }
 }

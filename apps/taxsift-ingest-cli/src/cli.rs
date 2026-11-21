@@ -72,7 +72,7 @@ impl Command {
 #[derive(Subcommand, Debug)]
 pub enum RulingCommand {
     /// 해석례를 검색한다
-    Search(RulingSearchArgs),
+    Search(SearchArgs<RulingType>),
     /// 해석례 원문을 조회한다
     Get(GetArgs),
 }
@@ -80,7 +80,7 @@ pub enum RulingCommand {
 #[derive(Subcommand, Debug)]
 pub enum PrecedentCommand {
     /// 결정례·판례를 검색한다
-    Search(PrecedentSearchArgs),
+    Search(SearchArgs<PrecedentType>),
     /// 결정례·판례 원문을 조회한다
     Get(GetArgs),
 }
@@ -168,39 +168,14 @@ pub struct SearchFilters {
     pub date_field: Option<DateField>,
 }
 
+/// 국세 검색 인자. `ruling search`와 `precedent search`는 `--type` 값만 다르다.
 #[derive(Args, Debug)]
-pub struct RulingSearchArgs {
+pub struct SearchArgs<T: ValueEnum + Clone + Send + Sync + 'static> {
     /// 검색어(1자 이상 200자 이하)
     pub query: String,
     /// 자료 유형
     #[arg(long = "type", value_enum, required = true)]
-    pub nts_type: RulingType,
-    /// 페이지 번호
-    #[arg(long, default_value_t = 1)]
-    pub page: u32,
-    /// 한 번에 받을 최대 건수
-    #[arg(long, default_value_t = 10)]
-    pub limit: u32,
-    /// 정렬 기준과 방향
-    #[arg(long, value_enum, default_value = "produced-desc")]
-    pub sort: Sort,
-    /// 날짜 범위의 시작(YYYY-MM-DD, 그날 포함). 기준은 --date-field(기본 생산일자)
-    #[arg(long)]
-    pub from: Option<String>,
-    /// 날짜 범위의 끝(YYYY-MM-DD, 그날 포함). 기준은 --date-field(기본 생산일자)
-    #[arg(long)]
-    pub to: Option<String>,
-    #[command(flatten)]
-    pub filters: SearchFilters,
-}
-
-#[derive(Args, Debug)]
-pub struct PrecedentSearchArgs {
-    /// 검색어(1자 이상 200자 이하)
-    pub query: String,
-    /// 자료 유형
-    #[arg(long = "type", value_enum, required = true)]
-    pub nts_type: PrecedentType,
+    pub nts_type: T,
     /// 페이지 번호
     #[arg(long, default_value_t = 1)]
     pub page: u32,
