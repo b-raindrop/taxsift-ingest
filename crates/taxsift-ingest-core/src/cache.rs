@@ -128,7 +128,8 @@ fn check_no_symlinks(path: &Path) -> std::io::Result<()> {
 }
 
 /// 링크가 하나뿐인 일반 파일인지. 심볼릭 링크, FIFO 같은 특수 파일, 하드 링크는 거부한다. 특수 파일은 여는 데서
-/// 멈출 수 있고(FIFO), 하드 링크는 쓰기가 다른 이름의 파일에 닿는다.
+/// 멈출 수 있고(FIFO), 하드 링크는 쓰기가 다른 이름의 파일에 닿는다. Unix에서는 현재 사용자 소유이고 그룹·다른
+/// 사용자가 쓸 수 없어야 한다(폴더를 지켜도 파일 권한이 열려 있으면 다른 사용자가 내용을 바꿀 수 있다).
 fn check_plain_metadata(meta: &std::fs::Metadata) -> std::io::Result<()> {
     let refuse = |why: &str| {
         Err(std::io::Error::new(
@@ -145,17 +146,38 @@ fn check_plain_metadata(meta: &std::fs::Metadata) -> std::io::Result<()> {
         if meta.nlink() > 1 {
             return refuse("하드 링크가 있는 파일이라서 쓰지 않는다");
         }
+        if meta.uid() != current_uid() || meta.mode() & 0o022 != 0 {
+            return refuse("다른 사용자가 바꿀 수 있는 파일이라서 쓰지 않는다");
+        }
     }
     Ok(())
 }
 
-/// 이미 있는 경로가 링크가 하나뿐인 일반 파일인지 본다(없으면 통과).
+/// 이미 있는 경로가 링크가 하나뿐인 일반 파일이고 다른 사용자가 바꿀 수 없는지 본다(없으면 통과).
 fn check_plain_file(path: &Path) -> std::io::Result<()> {
     match std::fs::symlink_metadata(path) {
-        Ok(meta) => check_plain_metadata(&meta),
+        Ok(meta) => {
+            check_plain_metadata(&meta)?;
+            check_file_acl(path)
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
     }
+}
+
+/// 파일의 macOS ACL이 다른 사용자에게 쓰기를 주면 거부한다. 파일의 쓰기·덧붙이기 권한은 폴더의 이름 만들기와 같은
+/// 비트다.
+fn check_file_acl(path: &Path) -> std::io::Result<()> {
+    if acl_lets_others_change(path)? {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!(
+                "ACL로 다른 사용자가 바꿀 수 있는 파일이라서 쓰지 않는다: {}",
+                path.display()
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// 캐시 파일과 WAL·SHM이 심볼릭 링크·특수 파일·하드 링크가 아닌지 본다.
@@ -170,16 +192,19 @@ fn check_cache_files(path: &Path) -> std::io::Result<()> {
     .try_for_each(|p| check_plain_file(p))
 }
 
-/// 잠금·간격 파일을 연다(없으면 만든다). 연 핸들이 링크가 하나뿐인 일반 파일이어야 한다.
+/// 잠금·간격 파일을 연다(없으면 Unix에서 0600으로 만든다). 연 핸들이 링크가 하나뿐인 일반 파일이어야 한다.
 /// Unix에서는 `O_NOFOLLOW`로 마지막 이름이 심볼릭 링크면 열지 않고, `O_NONBLOCK`으로 FIFO에서 멈추지 않는다.
 /// 확인과 열기가 한 번의 시스템 호출이라 사이에 바꿔치기할 틈이 없다. 열기 전 검사는 그 밖의 플랫폼을 위한 것이다.
 fn open_plain(path: &Path, read: bool) -> std::io::Result<File> {
     check_plain_file(path)?;
     let mut options = std::fs::OpenOptions::new();
     options.create(true).truncate(false).read(read).write(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     no_follow(&mut options);
     let file = options.open(path)?;
     check_plain_metadata(&file.metadata()?)?;
+    check_file_acl(path)?;
     Ok(file)
 }
 
@@ -297,6 +322,10 @@ fn walk_dir(dir: &Path, create: bool) -> std::io::Result<()> {
             if meta.uid() != me && meta.uid() != 0 {
                 return refuse(&next, "다른 사용자가 소유한 링크다");
             }
+            // macOS에서는 링크 자체의 ACL로 다른 사용자가 링크를 지울(바꿔 만들) 수 있다.
+            if acl_lets_others_change(&next)? {
+                return refuse(&next, "ACL로 다른 사용자가 바꿀 수 있는 링크다");
+            }
             let target = std::fs::read_link(&next)?;
             if target.is_absolute() {
                 current = PathBuf::from("/");
@@ -393,8 +422,9 @@ fn acl_lets_others_change(path: &Path) -> std::io::Result<bool> {
     Ok(changing)
 }
 
-/// 다른 Unix에서는 ACL을 보지 않는다. 리눅스 POSIX ACL은 mask가 그룹 권한 비트에 나타나 mode 검사에 걸린다.
-#[cfg(all(unix, not(target_os = "macos")))]
+/// macOS 밖에서는 ACL을 보지 않는다. 리눅스 POSIX ACL은 mask가 그룹 권한 비트에 나타나 mode 검사에 걸린다.
+/// Windows는 소유자·권한을 검사하지 않는다(#39).
+#[cfg(not(target_os = "macos"))]
 fn acl_lets_others_change(_path: &Path) -> std::io::Result<bool> {
     Ok(false)
 }

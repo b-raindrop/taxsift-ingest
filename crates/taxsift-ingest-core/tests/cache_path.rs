@@ -252,3 +252,41 @@ fn a_deny_only_acl_like_the_home_folder_is_trusted() {
 
     assert!(open(&parent.join("cache")));
 }
+
+#[test]
+fn an_existing_cache_file_writable_by_others_is_not_used() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cache = private_dir(tmp.path(), "cache");
+    assert!(open(&cache));
+    chmod(&cache.join(CACHE_FILE_NAME), 0o666);
+
+    assert!(!open(&cache));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn an_existing_cache_file_whose_acl_lets_others_write_is_not_used() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cache = private_dir(tmp.path(), "cache");
+    assert!(open(&cache));
+    add_acl(&cache.join(CACHE_FILE_NAME), "group:everyone allow write");
+
+    assert!(!open(&cache));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_symlink_whose_acl_lets_others_delete_it_is_not_followed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let real = private_dir(tmp.path(), "real");
+    let link = tmp.path().join("link");
+    symlink(&real, &link).unwrap();
+    let status = std::process::Command::new("/bin/chmod")
+        .args(["-h", "+a", "group:everyone allow delete"])
+        .arg(&link)
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    assert!(!open(&link.join("cache")));
+}
