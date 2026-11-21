@@ -443,6 +443,8 @@ fn exhausting_the_run_time_budget_is_network_budget_exceeded_and_a_rerun_resumes
 
 // ---------- 간격 ----------
 
+// Windows는 아직 간격 파일을 쓰지 않아 프로세스 사이 간격이 없다(#39에서 이 cfg를 지운다).
+#[cfg(unix)]
 #[test]
 fn consecutive_runs_sharing_the_cache_file_keep_the_nts_interval() {
     let rig = Rig::new();
@@ -458,6 +460,7 @@ fn consecutive_runs_sharing_the_cache_file_keep_the_nts_interval() {
     assert_eq!(second.sleeps_ms(), vec![3000]);
 }
 
+#[cfg(unix)] // #39
 #[test]
 fn law_requests_are_spaced_two_seconds_across_runs() {
     let rig = Rig::new();

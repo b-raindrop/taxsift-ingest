@@ -245,12 +245,20 @@ fn read_request(stream: &mut std::net::TcpStream) -> RecordedRequest {
 }
 
 /// TLS를 말하지 않고 바로 평문 HTTP 응답을 보내는 서버. `https://` 주소를 돌려준다.
+/// 클라이언트의 ClientHello를 먼저 읽고, 응답 뒤에는 클라이언트가 끊을 때까지 연결을 둔다. 읽지 않은 데이터를
+/// 남긴 채 닫으면 Windows는 RST를 보내, 클라이언트가 평문 응답을 읽기 전에 연결 끊김(`Connect`)으로 실패한다.
 pub fn plaintext_server_for_https() -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("https://{}", listener.local_addr().unwrap());
     let handle = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        let mut hello = [0_u8; 4096];
+        let _ = stream.read(&mut hello);
         let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+        let _ = std::io::copy(&mut stream, &mut std::io::sink());
     });
     (url, handle)
 }

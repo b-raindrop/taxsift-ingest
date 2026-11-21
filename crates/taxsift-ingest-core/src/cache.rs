@@ -787,18 +787,14 @@ fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 fn is_unsupported(error: &std::io::Error) -> bool {
-    if error.kind() == std::io::ErrorKind::Unsupported {
-        return true;
-    }
     #[cfg(unix)]
-    {
-        matches!(
-            error.raw_os_error(),
-            Some(libc::EINVAL | libc::ENOTSUP | libc::ENOSYS)
-        )
-    }
+    let os_says_unsupported = matches!(
+        error.raw_os_error(),
+        Some(libc::EINVAL | libc::ENOTSUP | libc::ENOSYS)
+    );
     #[cfg(not(unix))]
-    false
+    let os_says_unsupported = false;
+    error.kind() == std::io::ErrorKind::Unsupported || os_says_unsupported
 }
 
 #[cfg(target_os = "macos")]

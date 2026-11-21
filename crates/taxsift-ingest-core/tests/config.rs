@@ -201,7 +201,9 @@ fn cache_dir_env_var_wins_on_every_platform() {
                 ("LOCALAPPDATA", "C:\\Local"),
             ]),
         );
-        assert_eq!(dir, Some(PathBuf::from("/tmp/agent-cache")), "{platform:?}");
+        // 환경 변수 경로는 실행 중인 OS 기준 절대 경로로 바꾼다(Windows에서 `/tmp/..`는 현재 드라이브의 `\tmp\..`).
+        let expected = std::path::absolute("/tmp/agent-cache").unwrap();
+        assert_eq!(dir, Some(expected), "{platform:?}");
     }
 }
 
