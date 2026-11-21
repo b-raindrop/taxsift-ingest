@@ -1,0 +1,64 @@
+{
+  "status": "SUCCESS",
+  "data": {
+    "ACMCMA001MR01": {
+      "cmCodeDVOList": [
+        {
+          "cdVval": "01",
+          "cdVvalKrnNm": "적부",
+          "cmnClsfCd": "19374"
+        },
+        {
+          "cdVval": "02",
+          "cdVvalKrnNm": "이의",
+          "cmnClsfCd": "19374"
+        },
+        {
+          "cdVval": "03",
+          "cdVvalKrnNm": "심사",
+          "cmnClsfCd": "19374"
+        },
+        {
+          "cdVval": "04",
+          "cdVvalKrnNm": "심판",
+          "cmnClsfCd": "19374"
+        },
+        {
+          "cdVval": "05",
+          "cdVvalKrnNm": "1심",
+          "cmnClsfCd": "19374"
+        },
+        {
+          "cdVval": "06",
+          "cdVvalKrnNm": "2심",
+          "cmnClsfCd": "19374"
+        },
+        {
+          "cdVval": "07",
+          "cdVvalKrnNm": "3심",
+          "cmnClsfCd": "19374"
+        },
+        {
+          "cdVval": "08",
+          "cdVvalKrnNm": "4심",
+          "cmnClsfCd": "19374"
+        },
+        {
+          "cdVval": "09",
+          "cdVvalKrnNm": "5심",
+          "cmnClsfCd": "19374"
+        },
+        {
+          "cdVval": "10",
+          "cdVvalKrnNm": "6심",
+          "cmnClsfCd": "19374"
+        },
+        {
+          "cdVval": "ZZ",
+          "cdVvalKrnNm": "해당없음",
+          "cmnClsfCd": "19374"
+        }
+      ]
+    }
+  }
+}

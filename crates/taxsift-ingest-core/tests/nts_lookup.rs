@@ -99,6 +99,7 @@ fn row(id: &str, number: &str, code: &str) -> Value {
     json!({"dcm": {
         "DOC_ID": id,
         "NTST_DCM_CL_CD": code,
+        "DCM_RGT_DTM": "20261029000000",
         "NTST_DCM_DSCM_CNTN": highlighted(number),
         "TTL": format!("제목 {id}"),
         "LBL1_TTL": "x",
@@ -563,6 +564,8 @@ fn candidate_serializes_like_the_contract_example_and_unknown_code_has_null_type
         json!({"dcm": {
             "DOC_ID": "200000000000024072",
             "NTST_DCM_CL_CD": "02",
+            "DCM_RGT_DTM": "20261029000000",
+            "NTST_DCM_SRCS_ORGN_CL_CD": "01",
             "NTST_DCM_DSCM_CNTN": highlighted("서면-2025-법규재산-4289"),
             "TTL": "동일세대원이 주택과 부수토지를 각각 소유한 경우 부수토지의 장특공제 표2 적용시 거주기간 산정방법",
         }}),

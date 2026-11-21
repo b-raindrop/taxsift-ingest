@@ -37,20 +37,6 @@ fn invalid_argument_exits_two_with_error_json_on_stderr_only() {
 }
 
 #[test]
-fn planned_command_exits_two_as_unsupported_without_network() {
-    let assert = cli()
-        .args(["precedent", "get", "--id", "200000000000023931"])
-        .assert()
-        .code(2)
-        .stdout("");
-    let stderr = String::from_utf8(assert.get_output().stderr.clone()).unwrap();
-    let value: Value = serde_json::from_str(&stderr).unwrap();
-    assert_matches_schema(&value);
-    assert_eq!(value["error"]["code"], "unsupported");
-    assert_eq!(value["error"]["details"]["issue"], 12);
-}
-
-#[test]
 fn law_command_without_any_key_exits_three_as_config_missing() {
     // 실제 홈의 설정 파일을 읽지 않도록 HOME과 APPDATA를 빈 임시 폴더로 돌린다.
     let home =

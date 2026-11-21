@@ -3,6 +3,7 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use super::codes::{self, decision_type_name};
 use super::{
     DETAIL_TTL_MS, DOCUMENT_URL, Group, Meta, NtsClient, NtsType, TaxCategory, invalid, str_field,
     strip_highlight,
@@ -17,7 +18,11 @@ pub(super) const MAX_CHARS_LIMIT: usize = 200_000;
 /// `related_documents.items`의 최대 개수.
 const MAX_RELATED: usize = 20;
 /// 원천이 `ntstDcmCntn`에 안내 문장만 줄 때의 문장 목록. 정확히 같을 때만 `notice_only`다.
-const NOTICE_ONLY: [&str; 1] = ["판결 내용은 붙임과 같습니다."];
+/// 판례는 #1에서, 심사청구는 2026-11-21(#12) 실측에서 본 문장이다.
+const NOTICE_ONLY: [&str; 2] = [
+    "판결 내용은 붙임과 같습니다.",
+    "결정내용은 붙임과 같습니다.",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -43,6 +48,8 @@ pub struct RelatedDocument {
     pub id: String,
     pub document_number: String,
     pub produced_date: DateValue,
+    /// 심급구분(`ntstDcmIntcClCd`). 이름은 공통코드 19374에서 찾는다.
+    pub instance: Option<CodeName>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -70,6 +77,10 @@ pub struct Document {
     /// `name`은 세목 코드표(`TaxCategory`)에서 찾고, 표에 없는 코드면 `None`이다.
     pub tax_category: Option<CodeName>,
     pub decision_type_code: Option<String>,
+    /// 결정구분 코드의 이름(공통코드 19375). 코드가 없거나 표에 없으면 `None`.
+    pub decision_type_name: Option<&'static str>,
+    /// 심급구분(`ntstDcmIntcClCd`). 이름은 공통코드 19374에서 찾는다.
+    pub instance: Option<CodeName>,
     pub producing_org: Option<CodeName>,
     pub produced_date: DateValue,
     pub registered_at: Option<LocalDateTime>,
@@ -153,19 +164,12 @@ fn parse_document(
             let name = TaxCategory::from_code(&code).map(|t| t.name().to_string());
             CodeName { code, name }
         }),
+        decision_type_name: str_field(dcm, "ntstDcmDcsClCd")
+            .map(str::trim)
+            .and_then(decision_type_name),
         decision_type_code: text_field(dcm, "ntstDcmDcsClCd"),
-        producing_org: text_field(dcm, "ntstDcmSrcsOrgnClCd").map(|code| {
-            let name = match code.as_str() {
-                "01" => Some("국세청"),
-                "04" => Some("조세심판원"),
-                "52" => Some("행정법원"),
-                _ => None,
-            };
-            CodeName {
-                code,
-                name: name.map(str::to_string),
-            }
-        }),
+        instance: text_field(dcm, "ntstDcmIntcClCd").map(codes::instance),
+        producing_org: text_field(dcm, "ntstDcmSrcsOrgnClCd").map(codes::producing_org),
         produced_date: text_field(dcm, "ntstDcmRgtDt")
             .map(|raw| DateValue::from_source(&raw))
             .ok_or_else(bad)?,
@@ -229,6 +233,7 @@ fn related_documents(data: &Value) -> Option<RelatedDocuments> {
                     .filter(|id| id.bytes().all(|b| b.is_ascii_digit()))?,
                 document_number: highlight_field(row, "ntstDcmDscmCntn")?,
                 produced_date: DateValue::from_source(&text_field(row, "ntstDcmRgtDt")?),
+                instance: text_field(row, "ntstDcmIntcClCd").map(codes::instance),
             })
         })
         .collect::<Option<Vec<_>>>()?;

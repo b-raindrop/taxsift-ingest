@@ -20,6 +20,7 @@ fn row(id: &str, number: &str, code: &str) -> Value {
     json!({"dcm": {
         "DOC_ID": id,
         "NTST_DCM_CL_CD": code,
+        "DCM_RGT_DTM": "20261029000000",
         "NTST_DCM_DSCM_CNTN": highlighted(number),
         "TTL": format!("제목 {id}"),
         "LBL1_TTL": "x",

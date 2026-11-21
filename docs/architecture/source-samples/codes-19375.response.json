@@ -1,0 +1,124 @@
+{
+  "status": "SUCCESS",
+  "data": {
+    "ACMCMA001MR01": {
+      "cmCodeDVOList": [
+        {
+          "cdVval": "01",
+          "cdVvalKrnNm": "각하",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "02",
+          "cdVvalKrnNm": "채택",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "03",
+          "cdVvalKrnNm": "불채택",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "04",
+          "cdVvalKrnNm": "일부채택",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "05",
+          "cdVvalKrnNm": "기각",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "06",
+          "cdVvalKrnNm": "경정",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "07",
+          "cdVvalKrnNm": "인용",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "08",
+          "cdVvalKrnNm": "일부인용",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "09",
+          "cdVvalKrnNm": "재조사",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "10",
+          "cdVvalKrnNm": "국승",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "11",
+          "cdVvalKrnNm": "국패",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "12",
+          "cdVvalKrnNm": "일부국패",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "13",
+          "cdVvalKrnNm": "일부국승",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "14",
+          "cdVvalKrnNm": "합헌",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "15",
+          "cdVvalKrnNm": "위헌",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "16",
+          "cdVvalKrnNm": "헌법불합치",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "19",
+          "cdVvalKrnNm": "수범",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "20",
+          "cdVvalKrnNm": "지적",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "22",
+          "cdVvalKrnNm": "유죄",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "23",
+          "cdVvalKrnNm": "일부유죄",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "24",
+          "cdVvalKrnNm": "무죄",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "99",
+          "cdVvalKrnNm": "기타",
+          "cmnClsfCd": "19375"
+        },
+        {
+          "cdVval": "ZZ",
+          "cdVvalKrnNm": "해당없음",
+          "cmnClsfCd": "19375"
+        }
+      ]
+    }
+  }
+}

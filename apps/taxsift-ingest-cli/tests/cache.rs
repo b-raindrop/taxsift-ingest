@@ -211,6 +211,7 @@ fn number_search_body(id: &str, number: &str) -> String {
         "body": [{"dcm": {
             "DOC_ID": id,
             "NTST_DCM_CL_CD": "02",
+            "DCM_RGT_DTM": "20261029000000",
             "NTST_DCM_DSCM_CNTN": number,
             "TTL": "제목",
             "LBL1_TTL": "질의회신",
@@ -307,10 +308,6 @@ fn every_document_carries_diagnostics_and_unread_ones_say_none() {
     let no_key = run_law_without_oc(&["law", "search", "상속세"], vec![]);
     failure(&no_key);
     assert_eq!(error_diagnostics(&no_key)["cache"], "none");
-
-    let unsupported = run_offline(&["precedent", "get", "--id", "200000000000023931"]);
-    failure(&unsupported);
-    assert_eq!(error_diagnostics(&unsupported)["requests"], 0);
 }
 
 #[test]
@@ -737,10 +734,10 @@ fn capabilities_lists_no_cache_cache_clear_and_the_cache_dir_config() {
 }
 
 #[test]
-fn schema_version_is_one_point_two_in_the_new_kinds() {
+fn schema_version_is_one_point_three_in_the_new_kinds() {
     let rig = Rig::new();
     let clear = success(&rig.nts(&["cache", "clear"], vec![]));
-    assert_eq!(clear["schema_version"], "1.2");
+    assert_eq!(clear["schema_version"], "1.3");
 }
 
 #[test]

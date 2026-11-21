@@ -246,79 +246,52 @@ pub fn cache_unremovable(path: &std::path::Path, kind: std::io::ErrorKind) -> Cl
     }
 }
 
-/// 예정 상태인 명령.
-pub fn unsupported_command(command: &str, issue: Option<u32>) -> CliError {
-    CliError {
-        code: "unsupported",
-        message: format!("{command} 명령은 아직 지원하지 않는다."),
-        hint: format!(
-            "{} 지금 쓸 수 있는 명령: {}.",
-            issue_note(issue),
-            spec::SUPPORTED_COMMANDS.join(", ")
-        ),
-        suggested_commands: Vec::new(),
-        details: json!({
-            "command": command,
-            "issue": issue,
-            "supported_values": spec::SUPPORTED_COMMANDS,
-        }),
-    }
-}
-
-fn issue_note(issue: Option<u32>) -> String {
-    match issue {
-        Some(issue) => format!("이슈 #{issue}에서 구현한다."),
-        None => "구현 계획이 없다.".to_string(),
-    }
-}
-
-/// 예정 상태인 인자 값. `issue`가 `None`이면 구현 계획이 없다.
+/// 지원하지 않는 값. 구현 계획이 없으므로 출력의 `issue`는 `null`이다.
+/// 지금은 `get`이 유형 표에 없는 문서구분 코드(예: 고시서면질의 `04`)를 받았을 때만 쓴다.
 pub fn unsupported_argument(
     command: &str,
     argument: &str,
     value: &str,
-    issue: Option<u32>,
     supported_values: &[&str],
     message: String,
 ) -> CliError {
-    let hint = issue_note(issue);
-    let hint = if supported_values.is_empty() {
-        format!("{hint} 이 인자 없이 실행한다.")
-    } else {
-        format!(
-            "{hint} 지금 쓸 수 있는 값: {}.",
-            supported_values.join(", ")
-        )
-    };
     CliError {
         code: "unsupported",
         message,
-        hint,
+        hint: format!(
+            "구현 계획이 없다. 지금 쓸 수 있는 값: {}.",
+            supported_values.join(", ")
+        ),
         suggested_commands: Vec::new(),
         details: json!({
             "command": command,
             "argument": argument,
             "value": value,
-            "issue": issue,
+            "issue": null,
             "supported_values": supported_values,
         }),
     }
 }
 
-/// `ruling get`이 다른 그룹의 문서를 받았다. 맞는 그룹의 명령을 알려 준다.
-pub fn type_mismatch(document: &Document, group: Group, nts_type: NtsType) -> CliError {
-    let actual = group_name(group);
+/// `get`이 다른 그룹의 문서를 받았다. 맞는 그룹의 명령을 알려 준다.
+pub fn type_mismatch(
+    document: &Document,
+    expected: Group,
+    group: Group,
+    nts_type: NtsType,
+) -> CliError {
+    let (expected, actual) = (group_name(expected), group_name(group));
     CliError {
         code: "type_mismatch",
         message: format!(
-            "문서 {}은(는) ruling이 아니라 {actual}({}) 자료다.",
+            "문서 {}은(는) {expected}이 아니라 {actual}({}) 자료다.",
             document.id,
             nts_type.name()
         ),
         hint: format!("{actual} 명령으로 조회한다."),
         suggested_commands: vec![format!("taxsift-ingest {actual} get --id {}", document.id)],
         details: json!({
-            "expected_group": "ruling",
+            "expected_group": expected,
             "actual_group": actual,
             "candidates": [{
                 "id": document.id,
@@ -327,12 +300,15 @@ pub fn type_mismatch(document: &Document, group: Group, nts_type: NtsType) -> Cl
                 "type": nts_type.as_str(),
                 "type_code": document.type_code,
                 "title": document.title,
+                "produced_date": document.produced_date,
+                "producing_org": document.producing_org,
             }],
         }),
     }
 }
 
-fn group_name(group: Group) -> &'static str {
+/// 명령 그룹 이름(`ruling`, `precedent`). 명령 이름과 출력의 `group`에 쓴다.
+pub fn group_name(group: Group) -> &'static str {
     match group {
         Group::Ruling => "ruling",
         Group::Precedent => "precedent",
@@ -671,6 +647,8 @@ mod tests {
             nts_type: Some(nts_type),
             type_code: nts_type.code().into(),
             title: "제목".into(),
+            produced_date: taxsift_ingest_core::model::DateValue::from_source("20261029"),
+            producing_org: None,
         }
     }
 

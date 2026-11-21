@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.2",
+  "schema_version": "1.3",
   "kind": "document",
   "source": "taxlaw.nts.go.kr",
   "request": {
@@ -26,6 +26,8 @@
     },
     "tax_category": { "code": "307", "name": "양도소득세" },
     "decision_type_code": "ZZ",
+    "decision_type_name": "해당없음",
+    "instance": { "code": "ZZ", "name": "해당없음" },
     "producing_org": { "code": "01", "name": "국세청" },
     "produced_date": { "value": "2026-10-29", "raw": "20261029" },
     "registered_at": { "value": "2026-10-29T13:41:35", "raw": "20261029134135" },
@@ -40,7 +42,8 @@
         {
           "id": "200000000000024072",
           "document_number": "서면-2025-법규재산-4289",
-          "produced_date": { "value": "2026-10-29", "raw": "20261029" }
+          "produced_date": { "value": "2026-10-29", "raw": "20261029" },
+          "instance": { "code": "ZZ", "name": "해당없음" }
         }
       ]
     },
