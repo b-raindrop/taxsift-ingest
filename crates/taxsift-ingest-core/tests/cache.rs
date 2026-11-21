@@ -2,7 +2,6 @@
 
 mod support;
 
-#[cfg(unix)] // #39
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -288,19 +287,16 @@ fn write_lock_held_elsewhere_makes_put_fail_fast_but_reads_still_work() {
 // ---------- 간격 ----------
 
 /// 원천별 간격 파일(캐시 폴더 안). 다른 프로세스가 적어 둔 다음 허용 시각을 흉내 낼 때 쓴다.
-#[cfg(unix)] // #39
 fn throttle_file(env: &Env, source: Source) -> PathBuf {
     env.dir
         .path()
         .join(format!("throttle-{}.lock", source.as_str()))
 }
 
-#[cfg(unix)] // #39
 fn set_next_allowed(env: &Env, source: Source, ms: i64) {
     std::fs::write(throttle_file(env, source), ms.to_string()).unwrap();
 }
 
-#[cfg(unix)] // #39
 fn next_allowed(env: &Env, source: Source) -> i64 {
     std::fs::read_to_string(throttle_file(env, source))
         .unwrap()
@@ -336,7 +332,6 @@ fn ok() -> Result<taxsift_ingest_core::http::Response, TransportError> {
     Ok(response(200, Some("application/json"), "{}"))
 }
 
-#[cfg(unix)] // #39
 #[test]
 fn two_processes_sharing_the_file_sleep_the_source_interval_between_requests() {
     let env = Env::new();
@@ -423,8 +418,6 @@ fn unavailable_store_falls_back_to_in_process_spacing() {
     assert_eq!(sleeper.millis(), vec![3000, 3000]);
 }
 
-// Windows는 아직 간격 파일을 쓰지 않는다(#39에서 이 cfg를 지운다).
-#[cfg(unix)]
 #[test]
 fn an_unusable_throttle_file_falls_back_to_in_process_spacing_and_is_reported_unavailable() {
     let env = Env::new();
@@ -446,7 +439,6 @@ fn an_unusable_throttle_file_falls_back_to_in_process_spacing_and_is_reported_un
     assert_eq!(env.state(), CacheState::Unavailable);
 }
 
-#[cfg(unix)] // #39
 #[test]
 fn a_throttle_lock_held_past_the_deadline_ends_as_budget_exceeded_without_sending() {
     let env = Env::new();
@@ -1036,7 +1028,6 @@ fn throttled_with(
 
 // ---------- A1: 슬롯이 마감보다 늦으면 기다리지 않는다 ----------
 
-#[cfg(unix)] // #39
 #[test]
 fn a_slot_past_the_run_deadline_ends_as_budget_exceeded_without_waiting_or_moving_it() {
     let env = Env::new();
@@ -1094,10 +1085,8 @@ fn an_in_process_slot_past_the_deadline_is_refused_too() {
 }
 
 /// 요청받은 시간의 100배가 지나 버리는 대기. 기다리는 동안 마감이 지날 수 있다.
-#[cfg(unix)] // #39
 struct SlowSleeper(FakeClock);
 
-#[cfg(unix)] // #39
 impl Sleeper for SlowSleeper {
     fn sleep(&self, duration: Duration) {
         self.0
@@ -1105,7 +1094,6 @@ impl Sleeper for SlowSleeper {
     }
 }
 
-#[cfg(unix)] // #39
 #[test]
 fn the_budget_is_checked_again_right_before_sending() {
     let env = Env::new();
@@ -1437,14 +1425,12 @@ fn the_real_file_size_stays_under_the_cap_and_the_oldest_entries_go_first() {
 // ---------- B1: 간격은 전송 시작 시각 기준으로 지켜진다 ----------
 
 /// 전송이 시작된 시각(가짜 시계)을 기록하는 전송. 요청 하나가 `latency_ms`만큼 걸린다.
-#[cfg(unix)] // #39
 struct StartRecorder {
     clock: FakeClock,
     starts: Rc<RefCell<Vec<i64>>>,
     latency_ms: i64,
 }
 
-#[cfg(unix)] // #39
 impl Transport for StartRecorder {
     fn send(
         &self,
@@ -1456,7 +1442,6 @@ impl Transport for StartRecorder {
     }
 }
 
-#[cfg(unix)] // #39
 #[test]
 fn recorded_start_times_of_two_processes_keep_the_minimum_interval() {
     let env = Env::new();
@@ -1500,7 +1485,6 @@ fn recorded_start_times_of_two_processes_keep_the_minimum_interval() {
 
 // ========== 2회차 리뷰 ==========
 
-#[cfg(unix)] // #39
 #[test]
 fn a_reservation_beyond_any_possible_run_is_treated_as_a_clock_rollback() {
     let env = Env::new();
@@ -1641,13 +1625,11 @@ fn a_file_far_over_the_cap_is_replaced_on_open_instead_of_checked() {
 }
 
 /// 처음 한 번만 요청보다 `extra_ms` 더 자는 대기(OS가 늦게 깨운 것과 같다).
-#[cfg(unix)] // #39
 struct OversleepOnce {
     clock: FakeClock,
     extra_ms: std::cell::Cell<i64>,
 }
 
-#[cfg(unix)] // #39
 impl Sleeper for OversleepOnce {
     fn sleep(&self, duration: Duration) {
         let extra = self.extra_ms.replace(0);
@@ -1656,7 +1638,6 @@ impl Sleeper for OversleepOnce {
     }
 }
 
-#[cfg(unix)] // #39
 #[test]
 fn the_next_slot_counts_from_the_actual_start_even_if_a_process_wakes_late() {
     let env = Env::new();
@@ -1744,7 +1725,6 @@ fn expiry_is_judged_with_the_time_read_after_opening_the_cache() {
 // ========== 4회차 리뷰 ==========
 
 /// 보내기 전에 `stall_ms`만큼 멈췄다가(시계를 읽은 뒤 실제 전송까지의 지연) 시작 시각을 적고, `latency_ms` 걸리는 전송.
-#[cfg(unix)] // #39
 struct StallingRecorder {
     clock: FakeClock,
     starts: Rc<RefCell<Vec<i64>>>,
@@ -1752,7 +1732,6 @@ struct StallingRecorder {
     latency_ms: i64,
 }
 
-#[cfg(unix)] // #39
 impl Transport for StallingRecorder {
     fn send(
         &self,
@@ -1765,7 +1744,6 @@ impl Transport for StallingRecorder {
     }
 }
 
-#[cfg(unix)] // #39
 #[test]
 fn a_stall_between_reading_the_clock_and_sending_does_not_shrink_the_gap() {
     let env = Env::new();
@@ -1796,14 +1774,12 @@ fn a_stall_between_reading_the_clock_and_sending_does_not_shrink_the_gap() {
 }
 
 /// 기다릴 때마다 단조 시계는 앞으로, 벽시계는 같은 만큼 뒤로 보내는 대기. 끝없이 돌면 멈춘다.
-#[cfg(unix)] // #39
 struct WallGoesBack {
     wall: FakeClock,
     monotonic: FakeClock,
     calls: std::cell::Cell<u32>,
 }
 
-#[cfg(unix)] // #39
 impl Sleeper for WallGoesBack {
     fn sleep(&self, duration: Duration) {
         let ms = i64::try_from(duration.as_millis()).unwrap();
@@ -1814,7 +1790,6 @@ impl Sleeper for WallGoesBack {
     }
 }
 
-#[cfg(unix)] // #39
 #[test]
 fn waiting_for_the_throttle_lock_ends_on_the_monotonic_budget_even_if_the_wall_clock_goes_back() {
     let env = Env::new();
@@ -1849,7 +1824,6 @@ fn waiting_for_the_throttle_lock_ends_on_the_monotonic_budget_even_if_the_wall_c
     );
 }
 
-#[cfg(unix)] // #39
 #[test]
 fn the_throttle_lock_is_held_until_the_request_returns() {
     let env = Env::new();
@@ -2073,14 +2047,12 @@ fn our_cache_with_a_corrupt_schema_page_is_recovered() {
 }
 
 /// `stall_ms` 멈춘 뒤 시작 시각을 적고 응답 없이 죽는(패닉) 전송.
-#[cfg(unix)] // #39
 struct DiesWhileSending {
     clock: FakeClock,
     starts: Rc<RefCell<Vec<i64>>>,
     stall_ms: i64,
 }
 
-#[cfg(unix)] // #39
 impl Transport for DiesWhileSending {
     fn send(
         &self,
@@ -2092,7 +2064,6 @@ impl Transport for DiesWhileSending {
     }
 }
 
-#[cfg(unix)] // #39
 #[test]
 fn a_process_that_dies_while_sending_still_holds_back_the_next_one() {
     let env = Env::new();
