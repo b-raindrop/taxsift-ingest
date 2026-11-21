@@ -8,10 +8,10 @@
 |---|---|
 | taxsift-ingest | 0.1.0, 출력 계약 1.3(`main` 커밋 `bbdf801`) |
 | 빌드 도구 | rustc 1.100.0, cargo 1.100.0 |
-| 확인한 때 | 2026-11-21 16:52~16:53 KST, macOS(arm64) |
+| 확인한 때 | 2026-11-21 16:52~16:58 KST, macOS(arm64) |
 | 확인한 원천 | 국가법령정보 Open API(law.go.kr), 국세법령정보시스템(taxlaw.nts.go.kr) |
 
-예시 출력은 두 가지로 나뉜다. **실측**은 위 시각에 실제로 실행해 받은 값을 `jq`로 줄인 것이다. **설명용**은 형식을 보이려고 만든 값이다. 원천 자료는 계속 바뀌므로 실측 값도 다시 실행하면 달라질 수 있다.
+예시 출력은 두 가지로 나뉜다. **실측**은 위 시각에 실제로 실행해 받은 값이다. 출력이 길어서 줄일 때는 쓴 `jq` 필터를 명령과 함께 적었다. 필터 없이 적은 값은 실제 출력의 필드 이름과 구조 그대로다. **설명용**은 형식을 보이려고 만든 값이다. 원천 자료는 계속 바뀌므로 실측 값도 다시 실행하면 달라질 수 있다.
 
 ## 1. 출처별 기능 분담
 
@@ -31,6 +31,8 @@
 
 배포용 실행 파일은 아직 없다(#14). 저장소를 받아 소스에서 설치한다.
 
+먼저 [rustup](https://rustup.rs/)을 설치한다. 저장소의 `rust-toolchain.toml`이 Rust 1.100.0을 지정하므로, 저장소 폴더에서 처음 `cargo`를 실행하면 그 버전이 자동으로 설치된다.
+
 ```bash
 git clone https://github.com/b-raindrop/taxsift-ingest.git
 cd taxsift-ingest
@@ -38,7 +40,7 @@ cargo install --path apps/taxsift-ingest-cli
 taxsift-ingest --version
 ```
 
-실측: 임시 경로(`--root`)에 설치해 `taxsift-ingest 0.1.0`이 나오는 것을 확인했다. Rust 1.100 이상이 필요하다(`Cargo.toml`의 `rust-version`).
+실측: 임시 경로(`--root`)에 설치해 `taxsift-ingest 0.1.0`이 나오는 것을 확인했다. `cargo install`은 실행 파일을 `~/.cargo/bin`에 두므로 이 폴더가 `PATH`에 있어야 한다(rustup이 기본으로 추가한다).
 
 ### 국가법령정보 인증키(`LAW_OC`)
 
@@ -73,7 +75,7 @@ taxsift-ingest --version
 
 - 최상위 `kind`로 문서 종류를 가린다: `search_result`, `document`, `law_search_result`, `law_document`, `law_article`, `error` 등.
 - 오류는 `error.code`로 판단한다. 문구(`message`, `hint`)는 사람이 읽는 설명이라 바뀔 수 있다.
-- `error.suggested_commands`가 있으면 그대로 다시 실행할 수 있는 명령이다. 비어 있으면 자동으로 고칠 방법이 없다는 뜻이다.
+- `error.suggested_commands`가 있으면 다시 실행할 수 있는 명령이다. POSIX 셸용 문자열이므로 실행 전에 6절 5번 절차로 확인한다. 비어 있으면 자동으로 고칠 방법이 없다는 뜻이다.
 - 모든 출력 끝에 `diagnostics`(요청 수, 재시도 수, 캐시 사용, 경과 ms)가 있다.
 - `--format text`는 사람이 훑어보는 용도다. 에이전트는 JSON(기본값)을 쓴다.
 
@@ -98,10 +100,11 @@ taxsift-ingest --version
 ### 1단계. 법령을 찾는다
 
 ```bash
-taxsift-ingest law search "상속세 및 증여세법"
+taxsift-ingest law search "상속세 및 증여세법" \
+  | jq -c '{total: .pagination.total, items: [.items[] | {law_id, name, law_kind, effective_date: .effective_date.value, status}]}'
 ```
 
-실측(`items`를 줄였다):
+실측(위 `jq` 필터로 줄였다. 실제 출력에서 `effective_date`는 `{value, raw}` 객체다):
 
 ```json
 {"total":3,"items":[
@@ -156,15 +159,18 @@ taxsift-ingest precedent search 가업상속공제 --type court --limit 2
 ### 2단계. ID로 상세를 읽는다
 
 ```bash
-taxsift-ingest ruling get --id 200000000000024152 --max-chars 300
+taxsift-ingest ruling get --id 200000000000024152 --max-chars 300 \
+  | jq -c '.document | {id, document_number, type, produced_date, registered_at, conclusion: .conclusion.status, related_laws, full_text: (.full_text | {returned_chars, total_chars, next_offset})}'
 ```
 
-실측(줄였다):
+실측(위 `jq` 필터로 줄였다. `conclusion`은 실제 출력에서 `{status, text}` 객체이고 여기서는 `status`만 남겼다):
 
 ```json
 {"id":"200000000000024152","document_number":"서면-2025-상속증여-0090","type":"inquiry",
- "produced":"2026-11-02","registered":"2026-11-03T14:05:42","conclusion":"provided",
- "related_laws":["조세특례제한법 제30조의6"],"full_text":{"returned_chars":300,"total_chars":3351,"next_offset":300}}
+ "produced_date":{"raw":"20261102","value":"2026-11-02"},
+ "registered_at":{"raw":"20261103140542","value":"2026-11-03T14:05:42"},
+ "conclusion":"provided","related_laws":[{"name":"조세특례제한법 제30조의6"}],
+ "full_text":{"returned_chars":300,"total_chars":3351,"next_offset":300}}
 ```
 
 검색 결과의 `id`를 그대로 쓴다. 18자리 문자열이며 앞자리 `0`이 있을 수 있으므로 숫자로 바꾸지 않는다.
@@ -176,7 +182,7 @@ taxsift-ingest ruling get --number 서면-2025-상속증여-0090
 taxsift-ingest precedent get --number 조심2026서2119
 ```
 
-실측: 둘 다 한 문서로 정해져 상세가 왔다. 하이픈형(`서면-2025-상속증여-0090`)과 압축형(`조심2026서2119`)을 모두 받는다. 앞에서 `--id`로 받은 문서와 `id`가 같은지 비교하면 같은 문서인지 확인할 수 있다.
+실측: 둘 다 한 문서로 정해져 상세가 왔다(`조심2026서2119`는 `200000000000023931`, `조심-2026-서-2119`). 하이픈형(`서면-2025-상속증여-0090`)과 압축형(`조심2026서2119`)을 모두 받는다. 앞에서 `--id`로 받은 문서와 `id`가 같은지 비교하면 같은 문서인지 확인할 수 있다.
 
 번호가 해석례인지 결정례인지 모르면 아무 그룹으로 시작한다. 다른 그룹 자료면 `type_mismatch`(종료 코드 5)와 맞는 명령을 준다. 실측: `ruling get --id 200000000000023931`은 `taxsift-ingest precedent get --id 200000000000023931`을 추천했다.
 
@@ -197,20 +203,24 @@ taxsift-ingest precedent get --number 조심2026서2119
 1. 명령을 실행하고 종료 코드를 먼저 본다. 0이면 stdout을, 아니면 stderr를 JSON으로 읽는다.
 2. 결과마다 `source`, 원천 ID(`id` 또는 `law_id`), 문서번호, `retrieved_at`을 함께 기록한다. 사용자에게 인용할 때 이 값으로 출처를 밝힌다.
 3. 빈 결과와 오류를 구별한다. 빈 검색은 종료 코드 0과 `items: []`다(실측). "없음"이라고 답하기 전에 검색어나 `--type`을 바꿔 본다. 오류는 0이 아닌 종료 코드다.
-4. 후보가 여럿이면 고르지 않는다. `law search`의 여러 결과, `ambiguous`(같은 번호의 문서가 여럿), `lookup_incomplete`(확인 한도에 걸림)는 후보 목록을 보여 주거나 날짜·기관으로 좁힌 뒤 `get --id`로 다시 조회한다. 결정례·판례 후보에는 `produced_date`와 `producing_org`가 있다.
-5. 원문이 부족하면 멈추고 더 읽는다. `full_text.truncated`이면 `--offset`으로 이어 읽는다. `conclusion.status`가 `notice_only`이면 결론을 본문에서 찾는다. `full_text.status`가 `not_provided`이면 원천이 본문을 주지 않은 것이므로 내용을 추측해 채우지 않는다.
-6. 자료 사이의 관계를 만들지 않는다. 해석례와 조문, 판례와 해석례가 서로 관련 있다는 판단은 원문 근거가 있을 때만 한다. `related_laws`에 있는 이름도 그 조문의 특정 시행본을 가리키지 않는다.
+4. 후보가 여럿이면 고르지 않는다.
+   - 법령: `law search`가 여러 건을 주면 `law_kind`와 `name`으로 고르거나 사용자에게 보여 준 뒤, 고른 `law_id`로 `law get --law-id`나 `law article --law-id`를 실행한다.
+   - 국세 문서번호: `ambiguous`(같은 번호의 문서가 여럿)는 후보 목록을 보여 주거나 날짜(`produced_date`)·기관(`producing_org`)으로 좁힌 뒤 고른 후보의 `id`로 `get --id`를 실행한다.
+   - `lookup_incomplete`(확인 한도에 걸림)는 후보가 0건일 수 있다. 후보가 있으면 위와 같이 좁히고, 없으면 `search`에 문서번호나 제목 낱말을 넣어 직접 찾는다.
+5. 추천 명령(`error.suggested_commands`)은 실행하기 전에 확인한다. 이 문자열은 POSIX 셸(bash, zsh)용으로 작은따옴표 인용을 한 것이다. Windows `cmd.exe`나 PowerShell에 그대로 넣으면 인용이 다르게 해석되어, 검색어에 든 `&` 같은 문자가 다른 명령으로 실행될 수 있다. 에이전트가 다시 실행할 때는 셸 문자열로 넘기지 않는다. POSIX 셸 규칙으로 낱말을 나눠 인자 배열로 실행 파일을 직접 부르고, 첫 낱말이 `taxsift-ingest`인지 확인한다. 검색어 같은 값이 사용자가 준 값과 같은지도 확인한다.
+6. 원문이 부족하면 멈추고 더 읽는다. `full_text.truncated`이면 `--offset`으로 이어 읽는다. `conclusion.status`가 `notice_only`이면 결론을 본문에서 찾는다. `full_text.status`가 `not_provided`이면 원천이 본문을 주지 않은 것이므로 내용을 추측해 채우지 않는다.
+7. 자료 사이의 관계를 만들지 않는다. 해석례와 조문, 판례와 해석례가 서로 관련 있다는 판단은 원문 근거가 있을 때만 한다. `related_laws`에 있는 이름도 그 조문의 특정 시행본을 가리키지 않는다.
 
 ### 오류별 다음 행동
 
 | `error.code` | 종료 코드 | 실측 | 다음 행동 |
 |---|---|---|---|
-| `invalid_argument` | 2 | `--limit 500` → 추천 `--limit 50` | 추천 명령이 있으면 그대로 실행하고, 없으면 `hint`대로 인자를 고친다 |
+| `invalid_argument` | 2 | `--limit 500` → 추천 `--limit 50` | 추천 명령이 있으면 5번 절차대로 확인하고 실행한다. 없으면 `hint`대로 인자를 고친다 |
 | `unsupported` | 2 | 확인하지 않음 | 유형 표에 없는 문서다. `supported_values`를 보고 다른 방법을 찾는다 |
 | `config_missing` | 3 | 키 없이 `law search` | `details.sources_checked`의 위치 하나에 키를 둔다 |
 | `not_found` | 4 | `ruling get --id 999999999999999999` | 검색으로 문서를 다시 찾는다 |
-| `ambiguous`, `lookup_incomplete` | 5 | 확인하지 않음(테스트로만 확인) | 4번 절차대로 후보에서 고르지 않고 좁힌다 |
-| `type_mismatch` | 5 | `ruling get`으로 심판청구 | 추천된 다른 그룹 명령을 실행한다 |
+| `ambiguous`, `lookup_incomplete` | 5 | 확인하지 않음(테스트로만 확인) | 4번 절차대로 후보에서 고르지 않고 좁힌다. 후보가 없으면 `search`로 직접 찾는다 |
+| `type_mismatch` | 5 | `ruling get`으로 심판청구 | 추천된 다른 그룹 명령을 5번 절차대로 확인하고 실행한다 |
 | `source_auth` | 6 | #2 조사 때 IP 등록 전 실측 | 키와 IP 등록을 확인한다. 둘 중 무엇인지는 응답으로 구별할 수 없다 |
 | `source_error`, `source_format` | 7 | 확인하지 않음 | 잠시 뒤 다시 실행한다. 계속되면 원천 형식이 바뀐 것일 수 있으니 이슈로 알린다 |
 | `network` | 8 | 확인하지 않음 | 잠시 뒤 다시 실행한다. `budget_exceeded`면 한 실행의 요청 한도(30회, 60초)를 다 쓴 것이다 |
