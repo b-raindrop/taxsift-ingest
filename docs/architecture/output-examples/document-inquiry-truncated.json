@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "kind": "document",
   "source": "taxlaw.nts.go.kr",
   "request": {
@@ -56,5 +56,11 @@
       "next_offset": 300
     },
     "url": "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=200000000000024072"
+  },
+  "diagnostics": {
+    "requests": 0,
+    "retries": 0,
+    "cache": "hit",
+    "elapsed_ms": 3
   }
 }

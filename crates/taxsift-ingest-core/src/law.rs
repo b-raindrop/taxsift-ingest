@@ -1,13 +1,18 @@
 //! 국가법령정보 Open API(`law.go.kr`) 조회.
 //!
 //! 모든 요청은 GET이고 `OC`는 `Request::query`로만 넣는다. 응답 판정은 law-interface.md 10절 순서를 따른다.
+//! 인증키를 쓰는 원천이라 응답을 캐시하지 않는다(cli-spec.md 12절). 저장하지 않으면 키가 디스크에 남을 길이 없다.
 
 mod text;
+
+use std::rc::Rc;
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::config::LawOc;
+use crate::diagnostics::Diagnostics;
 use crate::http::{Request, Response, Transport};
 use crate::model::{CodeName, DateValue, MAX_PAGE, Pagination, Source};
 use crate::{Error, FormatReason, NotFoundTarget};
@@ -15,9 +20,11 @@ use crate::{Error, FormatReason, NotFoundTarget};
 /// 실제 서비스 주소.
 pub const BASE_URL: &str = "https://www.law.go.kr";
 
+/// 요청 시작 사이의 최소 간격(cli-spec.md 12절).
+pub const MIN_REQUEST_INTERVAL: Duration = Duration::from_secs(2);
+
 /// 시행본 목록의 페이지 크기(가이드 최대, 실측 100).
 const VERSION_PAGE_SIZE: u64 = 100;
-
 /// 조회 한 번이 시행본 목록에 쓰는 요청의 상한. 넘으면 일부만 보고 고르지 않고 실패한다.
 /// 실측한 "상속세 및 증여세법" 목록은 223행(3쪽)이었다.
 const MAX_VERSION_PAGES: u64 = 20;
@@ -298,6 +305,7 @@ pub struct LawClient<T: Transport> {
     transport: T,
     base_url: String,
     oc: LawOc,
+    diagnostics: Option<Rc<Diagnostics>>,
 }
 
 impl<T: Transport> LawClient<T> {
@@ -306,7 +314,14 @@ impl<T: Transport> LawClient<T> {
             transport,
             base_url: base_url.into(),
             oc,
+            diagnostics: None,
         }
+    }
+
+    /// 받은 응답의 시각을 실행의 진단에 남긴다(출력의 `retrieved_at`). 시각은 성공한 시도를 보낸 때다.
+    pub fn with_diagnostics(mut self, diagnostics: Rc<Diagnostics>) -> Self {
+        self.diagnostics = Some(diagnostics);
+        self
     }
 
     /// 주입한 전송. 시험에서 요청 기록을 읽는 데 쓴다.
@@ -471,10 +486,15 @@ impl<T: Transport> LawClient<T> {
                 system: Source::Law,
                 reason,
             })?;
-        self.judge(response)
+        if let Some(diagnostics) = &self.diagnostics
+            && let Some(sent_at) = diagnostics.last_sent_ms()
+        {
+            diagnostics.record_fetch_time(sent_at);
+        }
+        self.judge(&response)
     }
 
-    fn judge(&self, response: Response) -> Result<Body, Error> {
+    fn judge(&self, response: &Response) -> Result<Body, Error> {
         // 원천이 헤더에 인증키를 되돌려 보내도 오류에 남기지 않는다.
         let content_type = response.content_type.clone().filter(|ct| !self.leaks(ct));
         let format_error = |reason| Error::SourceFormat {
@@ -527,8 +547,7 @@ impl<T: Transport> LawClient<T> {
 
     /// 문자열에 인증키가 들어 있는지. 원천이 키를 되돌려 보낸 경우를 잡는다(law-interface.md 3절).
     fn leaks(&self, text: &str) -> bool {
-        let oc = self.oc.expose();
-        !oc.is_empty() && text.contains(oc)
+        text_leaks(text, self.oc.expose())
     }
 
     /// 돌려줄 값에 인증키가 들어 있으면 고쳐 쓰지 않고 거절한다. 법령 문구를 바꾸면 변조가 된다(law-interface.md 2절).
@@ -579,6 +598,8 @@ impl<T: Transport> LawClient<T> {
         // 시행본 목록은 법령명으로 찾으므로 현행 전문에서 이름을 알아낸다.
         let body = self.fetch_current(law_id)?;
         let doc = document(&body, law_id, None)?;
+        // 요청한 법령의 전문인지 대조한다(현행 전문 조회와 같은 검증).
+        check_document(&body, doc, law_id, None)?;
         let name = doc
             .get("기본정보")
             .and_then(|info| text_field(info, "법령명_한글"))
@@ -619,42 +640,94 @@ impl<T: Transport> LawClient<T> {
                     ("page", &page.to_string()),
                 ],
             )?;
-            let (total, rows) = search_rows(&body)?;
-            if total.div_ceil(VERSION_PAGE_SIZE) > MAX_VERSION_PAGES {
-                return Err(body.unexpected());
-            }
             let before = seen_rows.len();
-            for row in &rows {
-                seen_rows.insert(row.to_string());
-                if text_field(row, "법령ID") != Some(law_id) {
-                    continue;
+            let total = {
+                let (total, rows) = search_rows(&body)?;
+                if total.div_ceil(VERSION_PAGE_SIZE) > MAX_VERSION_PAGES {
+                    return Err(body.unexpected());
                 }
-                // 시행일자와 일련번호는 다음 요청의 efYd·MST로 쓴다. 받는 즉시 형식과
-                // 인증키 포함 여부를 본다. 숫자로만 된 인증키가 되돌아와도 요청에 실리지 않는다.
-                let effective = text_field(row, "시행일자")
-                    .filter(|d| d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit()))
-                    .filter(|d| !self.leaks(d))
-                    .ok_or_else(|| body.unexpected())?;
-                let serial_no = text_field(row, "법령일련번호")
-                    .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
-                    .filter(|s| !self.leaks(s))
-                    .ok_or_else(|| body.unexpected())?;
-                versions.push(VersionRow {
-                    serial_no: serial_no.to_string(),
-                    effective: effective.to_string(),
-                });
-            }
-            let seen = seen_rows.len() as u64;
-            if seen >= total {
-                return Ok(versions);
-            }
+                for row in &rows {
+                    seen_rows.insert(row.to_string());
+                    if text_field(row, "법령ID") != Some(law_id) {
+                        continue;
+                    }
+                    // 시행일자와 일련번호는 다음 요청의 efYd·MST로 쓴다. 받는 즉시 형식과
+                    // 인증키 포함 여부를 본다. 숫자로만 된 인증키가 되돌아와도 요청에 실리지 않는다.
+                    let effective = text_field(row, "시행일자")
+                        .filter(|d| d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit()))
+                        .filter(|d| !self.leaks(d))
+                        .ok_or_else(|| body.unexpected())?;
+                    let serial_no = text_field(row, "법령일련번호")
+                        .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+                        .filter(|s| !self.leaks(s))
+                        .ok_or_else(|| body.unexpected())?;
+                    versions.push(VersionRow {
+                        serial_no: serial_no.to_string(),
+                        effective: effective.to_string(),
+                    });
+                }
+                total
+            };
+            let complete = seen_rows.len() as u64 >= total;
             // 아직 남았는데 새 행이 없으면 빈 쪽이거나 같은 쪽의 반복이다.
-            if seen_rows.len() == before || page >= MAX_VERSION_PAGES {
+            if !complete && (seen_rows.len() == before || page >= MAX_VERSION_PAGES) {
                 return Err(body.unexpected());
+            }
+            if complete {
+                return Ok(versions);
             }
             page += 1;
         }
     }
+}
+
+/// 퍼센트 인코딩을 여러 겹(`%252D`) 쓴 값을 몇 번까지 푸는지. 그래도 더 풀리면 키가 숨어 있을 수 있는 값으로 본다.
+const MAX_DECODE_ROUNDS: usize = 4;
+
+/// 문자열에 인증키가 들어 있는지. 그대로 든 경우와 퍼센트 인코딩(대소문자 모두, `+`는 공백, 여러 겹)으로
+/// 든 경우를 본다. `MAX_DECODE_ROUNDS`번 풀어도 아직 더 풀리는 값은 끝까지 확인하지 못했으므로
+/// 들어 있는 것으로 본다(오류에 남기지 않고 결과로 돌려주지 않는다).
+/// JSON의 `\uXXXX` 이스케이프는 값을 해석할 때 이미 풀리므로 해석한 문자열에 이 함수를 쓴다.
+fn text_leaks(text: &str, secret: &str) -> bool {
+    if secret.is_empty() {
+        return false;
+    }
+    [text.to_string(), text.replace('+', " ")]
+        .into_iter()
+        .any(|mut form| {
+            for _ in 0..MAX_DECODE_ROUNDS {
+                if form.contains(secret) {
+                    return true;
+                }
+                let decoded = percent_decode(&form);
+                if decoded == form {
+                    return false;
+                }
+                form = decoded;
+            }
+            form.contains(secret) || percent_decode(&form) != form
+        })
+}
+
+/// 퍼센트 인코딩을 푼다(`%2D`, `%2d` 모두). 잘못된 시퀀스는 그대로 둔다.
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = |b: u8| char::from(b).to_digit(16);
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(hi), Some(lo)) = (hex(bytes[i + 1]), hex(bytes[i + 2]))
+        {
+            out.push(u8::try_from(hi * 16 + lo).unwrap_or(b'?'));
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// `LawSearch`의 전체 건수와 행. `law`는 배열, 객체 하나, 없음(0건) 중 하나다.

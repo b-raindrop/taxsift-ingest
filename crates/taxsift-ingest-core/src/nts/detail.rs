@@ -4,7 +4,8 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::{
-    DOCUMENT_URL, Group, Meta, NtsClient, NtsType, TaxCategory, invalid, str_field, strip_highlight,
+    DETAIL_TTL_MS, DOCUMENT_URL, Group, Meta, NtsClient, NtsType, TaxCategory, invalid, str_field,
+    strip_highlight,
 };
 use crate::html_text::{MAX_HTML_BYTES, html_to_text};
 use crate::http::Transport;
@@ -94,7 +95,7 @@ impl<T: Transport> NtsClient<T> {
             ));
         }
         let param_data = json!({"dcmDVO": {"ntstDcmId": id}});
-        let (data, meta) = self.action(DETAIL_ACTION_ID, &param_data)?;
+        let (data, meta, pending) = self.action(DETAIL_ACTION_ID, &param_data, DETAIL_TTL_MS)?;
         match data.get("dcmDVO") {
             Some(Value::Null) => Err(Error::NotFound {
                 target: NotFoundTarget::Document { id: id.to_string() },
@@ -105,6 +106,7 @@ impl<T: Transport> NtsClient<T> {
                 if document.id != id {
                     return Err(meta.unexpected());
                 }
+                pending.commit();
                 Ok(document)
             }
             None => Err(meta.unexpected()),

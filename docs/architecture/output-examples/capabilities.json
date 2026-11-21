@@ -1,9 +1,10 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "kind": "capabilities",
   "cli_version": "0.1.0",
   "global_arguments": [
     { "name": "--format", "kind": "option", "value_type": "enum", "required": false, "default": "json", "min": null, "max": null, "values": ["json", "text"], "status": "supported", "issue": null },
+    { "name": "--no-cache", "kind": "flag", "value_type": "none", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
     { "name": "--help", "kind": "flag", "value_type": "none", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
     { "name": "--version", "kind": "flag", "value_type": "none", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null }
   ],
@@ -92,7 +93,7 @@
         { "name": "--page", "kind": "option", "value_type": "integer", "required": false, "default": 1, "min": 1, "max": 1000, "values": null, "status": "supported", "issue": null },
         { "name": "--limit", "kind": "option", "value_type": "integer", "required": false, "default": 10, "min": 1, "max": 100, "values": null, "status": "supported", "issue": null }
       ],
-      "constraints": ["requires LAW_OC"]
+      "constraints": ["requires LAW_OC", "not cached; --no-cache is not accepted"]
     },
     {
       "name": "law get",
@@ -105,7 +106,7 @@
         { "name": "--max-chars", "kind": "option", "value_type": "integer", "required": false, "default": 20000, "min": 1, "max": 200000, "values": null, "status": "supported", "issue": null },
         { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null }
       ],
-      "constraints": ["requires LAW_OC", "--law-id is 6 digits with leading zeros"]
+      "constraints": ["requires LAW_OC", "--law-id is 6 digits with leading zeros", "not cached; --no-cache is not accepted"]
     },
     {
       "name": "law article",
@@ -117,7 +118,15 @@
         { "name": "--article", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
         { "name": "--as-of", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null }
       ],
-      "constraints": ["requires LAW_OC", "--article accepts 18, 18의2, 제18조, 제18조의2"]
+      "constraints": ["requires LAW_OC", "--article accepts 18, 18의2, 제18조, 제18조의2", "not cached; --no-cache is not accepted"]
+    },
+    {
+      "name": "cache clear",
+      "status": "supported",
+      "issue": null,
+      "source": null,
+      "arguments": [],
+      "constraints": ["json output only", "--no-cache is not accepted"]
     },
     {
       "name": "capabilities",
@@ -125,7 +134,7 @@
       "issue": null,
       "source": null,
       "arguments": [],
-      "constraints": ["json output only"]
+      "constraints": ["json output only", "--no-cache is not accepted"]
     }
   ],
   "types": [
@@ -154,6 +163,16 @@
       "env": ["TAXSIFT_INGEST_LAW_OC", "LAW_OC"],
       "file": "~/.config/taxsift-ingest/config.json",
       "file_key": "law.oc"
+    },
+    "cache_dir": {
+      "env": ["TAXSIFT_INGEST_CACHE_DIR"],
+      "defaults": {
+        "macos": "~/Library/Caches/taxsift-ingest",
+        "linux": "$XDG_CACHE_HOME/taxsift-ingest 또는 ~/.cache/taxsift-ingest",
+        "windows": "%LOCALAPPDATA%\\taxsift-ingest"
+      },
+      "file_name": "cache.sqlite3"
     }
-  }
+  },
+  "diagnostics": { "requests": 0, "retries": 0, "cache": "none", "elapsed_ms": 0 }
 }

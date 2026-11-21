@@ -9,7 +9,7 @@ use taxsift_ingest_core::http::{Request, Transport, TransportError, UreqTranspor
 
 /// 개발자 PC의 프록시 환경 변수에 영향받지 않도록 프록시를 끈 전송을 쓴다(T-03).
 fn transport() -> UreqTransport {
-    UreqTransport::without_proxy(Duration::from_secs(5), Duration::ZERO)
+    UreqTransport::without_proxy(Duration::from_secs(5))
 }
 
 #[test]
@@ -99,7 +99,7 @@ fn non_success_status_is_returned_as_response_with_body_and_content_type() {
 #[test]
 fn unresponsive_server_fails_with_timeout() {
     let (url, _listener) = silent_server();
-    let transport = UreqTransport::without_proxy(Duration::from_millis(300), Duration::ZERO);
+    let transport = UreqTransport::without_proxy(Duration::from_millis(300));
 
     let err = transport.send(&Request::get(url)).unwrap_err();
 
@@ -114,24 +114,6 @@ fn refused_connection_fails_with_connect_error() {
     let err = transport().send(&Request::get(url)).unwrap_err();
 
     assert_eq!(err, TransportError::Connect);
-}
-
-#[test]
-fn consecutive_requests_wait_at_least_min_interval() {
-    let first = MockServer::start(200, "application/json", "{}");
-    let second = MockServer::start(200, "application/json", "{}");
-    let interval = Duration::from_millis(400);
-    let transport = UreqTransport::without_proxy(Duration::from_secs(5), interval);
-
-    transport.send(&Request::get(&first.url)).unwrap();
-    transport.send(&Request::get(&second.url)).unwrap();
-    let first = first.received();
-    let second = second.received();
-
-    // 클라이언트는 첫 응답을 다 받은 뒤부터 간격을 센다. 서버가 응답을 쓰기 시작한 시각은 그보다 앞서므로
-    // 이 차이가 간격 이상이면 클라이언트가 간격을 지킨 것이다.
-    let gap = second.received_at.duration_since(first.response_started_at);
-    assert!(gap >= interval, "{gap:?}");
 }
 
 #[test]
@@ -213,4 +195,73 @@ fn response_is_json_judges_media_type_without_parameters() {
     assert!(!is_json(Some("text/html; profile=json")));
     assert!(!is_json(Some("text/html;charset=UTF-8")));
     assert!(!is_json(Some("application/jsonp")));
+}
+
+#[test]
+fn retry_after_header_is_captured_verbatim() {
+    let server = MockServer::start_with_headers(503, &[("Retry-After", "7")], "text/plain", "busy");
+
+    let response = transport().send(&Request::get(&server.url)).unwrap();
+
+    assert_eq!(response.status, 503);
+    assert_eq!(response.retry_after.as_deref(), Some("7"));
+}
+
+#[test]
+fn retry_after_http_date_is_captured_as_text_for_the_caller_to_ignore() {
+    let server = MockServer::start_with_headers(
+        429,
+        &[("Retry-After", "Wed, 21 Oct 2026 07:28:00 GMT")],
+        "text/plain",
+        "",
+    );
+
+    let response = transport().send(&Request::get(&server.url)).unwrap();
+
+    assert_eq!(
+        response.retry_after.as_deref(),
+        Some("Wed, 21 Oct 2026 07:28:00 GMT")
+    );
+}
+
+#[test]
+fn missing_retry_after_header_is_none() {
+    let server = MockServer::start(200, "application/json", "{}");
+
+    let response = transport().send(&Request::get(&server.url)).unwrap();
+
+    assert_eq!(response.retry_after, None);
+}
+
+#[test]
+fn response_debug_shows_retry_after_but_never_the_body() {
+    let response = taxsift_ingest_core::http::Response {
+        status: 503,
+        content_type: None,
+        body: b"SECRET-BODY".to_vec(),
+        retry_after: Some("7".to_string()),
+    };
+
+    let shown = format!("{response:?}");
+
+    assert!(shown.contains("retry_after"), "{shown}");
+    assert!(!shown.contains("SECRET-BODY"), "{shown}");
+}
+
+#[test]
+fn a_per_request_timeout_shorter_than_the_default_applies() {
+    let (url, _listener) = silent_server();
+    // 전송 기본값은 1시간이고 이 요청만 100밀리초를 준다. 요청별 값이 적용되지 않으면 1시간을 기다리므로,
+    // 실행 머신이 느려도 1분 안에 끝나는지만 본다(기대값 0.1초와 실패 1시간 사이가 넓어 부하에 흔들리지 않는다).
+    let (done, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let result = UreqTransport::without_proxy(Duration::from_secs(3600))
+            .send(&Request::get(&url).timeout(Duration::from_millis(100)));
+        let _ = done.send(result.map(|_| ()));
+    });
+
+    let result = wait
+        .recv_timeout(Duration::from_secs(60))
+        .expect("요청별 제한 시간이 적용되지 않았다");
+    assert_eq!(result, Err(TransportError::Timeout));
 }

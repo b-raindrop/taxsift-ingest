@@ -646,7 +646,7 @@ fn search_posts_form_with_ajax_header_and_korean_query_to_mock_server() {
         "application/json;charset=UTF-8",
         &sample_json("search-inquiry-page1"),
     );
-    let transport = UreqTransport::without_proxy(Duration::from_secs(5), Duration::ZERO);
+    let transport = UreqTransport::without_proxy(Duration::from_secs(5));
     let client = NtsClient::new(transport, server.url.clone());
     let req = SearchRequest {
         from: Some("2024-01-02".into()),

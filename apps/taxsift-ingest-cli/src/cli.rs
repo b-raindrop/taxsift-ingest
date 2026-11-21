@@ -12,6 +12,9 @@ pub struct Cli {
     /// 출력 형식. json은 기계가 읽는 계약 출력이다.
     #[arg(long, global = true, value_enum, default_value = "json")]
     pub format: Format,
+    /// 캐시를 읽지 않고 원천에 요청한다. 받은 새 결과는 캐시에 쓴다
+    #[arg(long, global = true)]
+    pub no_cache: bool,
     #[command(subcommand)]
     pub command: Command,
 }
@@ -39,8 +42,31 @@ pub enum Command {
         #[command(subcommand)]
         command: LawCommand,
     },
+    /// 캐시를 관리한다
+    Cache {
+        #[command(subcommand)]
+        command: CacheCommand,
+    },
     /// 명령, 인자, 허용 값, 지원 상태를 JSON으로 출력한다
     Capabilities,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum CacheCommand {
+    /// 캐시 파일을 지운다
+    Clear,
+}
+
+impl Command {
+    /// JSON만 내는 명령(`--format text`를 받지 않는다).
+    pub fn is_json_only(&self) -> bool {
+        matches!(self, Command::Capabilities | Command::Cache { .. })
+    }
+
+    /// 캐시를 읽는 명령. `--no-cache`는 이 명령에만 뜻이 있다(법령은 인증키를 쓰는 원천이라 캐시하지 않는다).
+    pub fn reads_cache(&self) -> bool {
+        matches!(self, Command::Ruling { .. } | Command::Precedent { .. })
+    }
 }
 
 #[derive(Subcommand, Debug)]

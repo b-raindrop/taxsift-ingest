@@ -31,11 +31,12 @@
 
 | 필드 | 타입 | 필수 | 의미 |
 |---|---|---|---|
-| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.1"`이다(11절) |
-| `kind` | 문자열 | 예 | `search_result`, `document`, `law_search_result`, `law_document`, `law_article`, `capabilities`, `error` 중 하나 |
-| `source` | 문자열 | `capabilities`·`error` 제외 필수 | `taxlaw.nts.go.kr` 또는 `law.go.kr` |
-| `request` | 객체 | `capabilities`·`error` 제외 필수 | 실제로 실행한 요청. 기본값을 채우고 입력을 정규화한 값이다. 에이전트는 이 값으로 다음 페이지나 이어 읽기 명령을 만든다 |
-| `retrieved_at` | 문자열 | `capabilities`·`error` 제외 필수 | 원천 응답을 받은 시각. UTC, `YYYY-MM-DDThh:mm:ssZ` |
+| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.2"`이다(11절) |
+| `kind` | 문자열 | 예 | `search_result`, `document`, `law_search_result`, `law_document`, `law_article`, `capabilities`, `cache_result`, `error` 중 하나 |
+| `source` | 문자열 | `capabilities`·`cache_result`·`error` 제외 필수 | `taxlaw.nts.go.kr` 또는 `law.go.kr` |
+| `request` | 객체 | `capabilities`·`cache_result`·`error` 제외 필수 | 실제로 실행한 요청. 기본값을 채우고 입력을 정규화한 값이다. 에이전트는 이 값으로 다음 페이지나 이어 읽기 명령을 만든다 |
+| `retrieved_at` | 문자열 | `capabilities`·`cache_result`·`error` 제외 필수 | 출력에 쓴 원천 자료를 원천에서 실제로 받은 가장 이른 시각. UTC, `YYYY-MM-DDThh:mm:ssZ`. 캐시에서 읽었으면 지금이 아니라 그 항목을 처음 받은 시각이다(아래 "진단 정보") |
+| `diagnostics` | 객체 | 아니오(1.2에서 추가) | 이번 실행의 요청 수·재시도 수·캐시 사용·소요 시간. 성공과 오류를 포함해 모든 JSON 출력에 들어간다(아래 "진단 정보") |
 
 ### 날짜와 시각
 
@@ -53,6 +54,35 @@
 - 국세 검색 응답의 강조 표시 `<!HS>`, `<!HE>`는 지운다(#1 5·7절). 그 밖의 글자는 바꾸지 않는다.
 - 문자열 앞뒤 공백은 지운다(#2 7절의 `"① "`처럼 원천이 붙여 보내는 공백).
 - 응답 안의 `OC` 값과 입력자 내부 식별값(`INPT_OPTR_*`, `*UserId`)은 어떤 필드에도 넣지 않는다.
+
+### 진단 정보 (`diagnostics`)
+
+1.2부터 CLI는 JSON을 내보내는 모든 출력(성공, `capabilities`, `cache_result`, `error`, 인자 오류 포함)의 마지막 최상위 키로 `diagnostics`를 쓴다. 에이전트는 이 값으로 결과가 캐시에서 왔는지, 재시도가 있었는지, 얼마나 걸렸는지 알 수 있다. 1.0·1.1 출력에는 없으므로 스키마는 선택으로 둔다.
+
+| 필드 | 타입 | 의미 |
+|---|---|---|
+| `requests` | 정수(0 이상) | 이번 실행이 원천에 보낸 네트워크 시도 수. 재시도를 포함하고, 캐시에서 읽은 것은 세지 않는다 |
+| `retries` | 정수(0 이상) | `requests` 가운데 재시도인 시도 수 |
+| `cache` | 문자열 | 캐시 사용 상태. 아래 표 |
+| `elapsed_ms` | 정수(0 이상) | 실행 전체의 경과 시간(밀리초) |
+
+네 키는 모두 필수이고, 다른 키는 넣지 않는다.
+
+"원천 읽기"는 국세법령정보시스템 `action.do` 요청 하나 또는 법령 `lawSearch.do`·`lawService.do` 호출 하나다. 법령 `--as-of`는 읽기 여러 개가 필요하다. 캐시는 국세법령정보시스템 읽기에만 쓴다. 법령은 인증키를 쓰는 원천이라 캐시하지 않는다(cli-spec.md 12절).
+
+| `cache` | 뜻 |
+|---|---|
+| `hit` | 이번 실행의 모든 원천 읽기를 캐시가 채웠다 |
+| `miss` | 모든 원천 읽기가 네트워크로 갔다(가능하면 캐시에 저장했다) |
+| `partial` | 일부는 캐시에서, 일부는 네트워크로 읽었다 |
+| `bypass` | `--no-cache`를 줬다. 캐시 읽기를 건너뛰고 새로 받은 결과는 캐시에 쓴다 |
+| `unavailable` | 캐시 파일을 열거나 쓸 수 없었다(잠금 대기 시간 초과 같은 캐시 오류 포함). 명령은 캐시 없이, 또는 일부만 캐시를 쓰며 실행됐다 |
+| `none` | 캐시를 거치는 읽기가 없었다. 원천 읽기가 아예 없었거나(`capabilities`, `cache clear`, 인자 오류, 첫 읽기 전의 설정 오류), 캐시하지 않는 법령만 읽었다(`requests`는 1 이상일 수 있다) |
+
+- 여러 값이 겹치면 `bypass` > `unavailable` > `partial`·`hit`·`miss` > `none` 순으로 정한다.
+- 읽기가 없는 출력에서도 `diagnostics`를 생략하지 않고 `requests` 0, `retries` 0, `cache` `none`으로 쓴다. 필드가 있느냐 없느냐로 경우를 가를 필요가 없고, 에이전트가 모든 출력에서 같은 위치를 읽을 수 있기 때문이다.
+- `--format text` 출력에는 `diagnostics`가 없다.
+- `retrieved_at`은 출력에 쓴 원천 자료를 실제로 받은 시각 가운데 가장 이른 값이다. 캐시에서 읽었으면 그 항목을 저장한 시각(처음 받은 때), 네트워크로 읽었으면 성공한 시도를 보낸 시각(요청 간격·재시도 대기 뒤)이고, 읽기가 여럿이면 가장 이른 값이다. 따라서 캐시 적중은 "지금"을 보여 주지 않으며, 적중 여부는 `diagnostics.cache`로 본다. 자료가 얼마나 오래됐는지는 `retrieved_at`으로 판단한다.
 
 ## 3. 국세 검색 (`kind`=`search_result`)
 
@@ -265,9 +295,11 @@
 | `source_auth` | `source`(`law.go.kr`), `source_result`, `source_message` | — |
 | `source_error` | `source`, `source_message`(원천이 문구를 주지 않으면 `null`) | — |
 | `source_format` | `source`, `http_status`, `content_type`(모르면 `null`), `reason`(`http_status`, `not_json`, `unexpected_structure`) | — |
-| `network` | `source`, `reason`(`timeout`, `connect`, `tls`) | — |
+| `network` | `source`, `reason`(`timeout`, `connect`, `tls`, `budget_exceeded`) | — |
 
 표에 없는 키는 넣지 않는다. 스키마가 원인 코드마다 `details`의 키와 타입을 검사한다.
+
+`network`의 `reason`이 `budget_exceeded`이면 한 실행의 요청 한도(네트워크 시도 30회, 재시도 포함, 또는 경과 60초)를 다 쓴 것이다(cli-spec.md 12절). 종료 코드는 8이고 `retryable`은 `true`다. 이미 읽은 것은 캐시에 있으므로 같은 명령을 다시 실행하면 더 적은 요청으로 끝난다.
 
 `candidates[]`의 항목은 `{id, document_number, group, type, type_code, title}`이다. `type`은 원천 코드가 3절 유형 표에 없으면 `null`이다. 에이전트는 후보의 `id`로 `get --id`를 부른다.
 
@@ -284,7 +316,7 @@
 | 5 | `ambiguous`, `type_mismatch`, `lookup_incomplete` | false | 후보 중에서 고르거나 다른 그룹으로 다시 부른다 |
 | 6 | `source_auth` | false | 사용자에게 키와 IP 등록 확인을 요청한다 |
 | 7 | `source_error`, `source_format` | true | 잠시 뒤 다시 시도한다. 계속되면 보고한다 |
-| 8 | `network` | true | 잠시 뒤 다시 시도한다 |
+| 8 | `network` | true | 잠시 뒤 다시 시도한다. `reason`이 `budget_exceeded`이면 바로 다시 실행해도 된다(읽은 것은 캐시에 있다) |
 
 - 1은 쓰지 않는다. 예상하지 못한 내부 오류(패닉 등)로 1이 나오면 출력 계약을 지키지 못한 것이므로 버그로 본다.
 - 종료 코드는 원인 코드보다 거칠다. 같은 종료 코드 안의 구분은 `error.code`로 한다.
@@ -295,23 +327,36 @@
 | 필드 | 뜻 |
 |---|---|
 | `cli_version` | CLI 버전 |
-| `global_arguments[]` | 모든 명령에 쓰는 인자(`--format`, `--help`, `--version`) |
+| `global_arguments[]` | 모든 명령에 쓰는 인자(`--format`, `--no-cache`, `--help`, `--version`) |
 | `commands[]` | `name`, `status`(`supported`, `planned`), `issue`, `source`, `arguments[]`, `constraints[]` |
 | `commands[].arguments[]` | `name`, `kind`(`positional`, `option`, `flag`), `value_type`(`string`, `integer`, `date`, `enum`, `none`), `required`, `default`, `min`, `max`, `values`, `status`, `issue` |
 | `types[]` | 자료 유형 값마다 `group`, `value`, `code`, `name`, `status`, `issue` |
 | `errors[]` | 원인 코드마다 `code`, `exit_code`, `retryable` |
 | `config.law_oc` | 인증키를 읽는 환경 변수와 설정 파일. 키 값과 설정 여부는 넣지 않는다 |
+| `config.cache_dir` | 캐시 디렉터리를 정하는 `env`(환경 변수 이름 배열), 운영체제별 기본 위치 `defaults`(`macos`, `linux`, `windows` 문자열), 파일 이름 `file_name`. 해석한 실제 경로는 넣지 않는다. 1.2부터 필수 |
 
 - `--type`의 `values`에는 그룹의 모든 값을 넣는다. 값마다 지원 여부는 `types[]`의 `status`로 확인한다.
 - 문자열 인자의 `min`·`max`는 글자 수다.
 - `constraints[]`는 인자 사이의 제약을 영어 한 문장으로 적는다. 기계가 해석할 형식은 1.0에서 정하지 않는다.
+- `cache clear`와 `capabilities`는 `--no-cache`를 받지 않는다(`invalid_argument`). 읽을 원천이 없는 명령이기 때문이다. `constraints[]`에 `--no-cache is not accepted`로 적는다.
+
+### 캐시 삭제 결과 (`kind`=`cache_result`)
+
+`cache clear`의 출력이다. JSON만 지원하고 `--format text`는 `capabilities`처럼 `invalid_argument`로 거절한다. `source`, `request`, `retrieved_at`은 없다.
+
+| 필드 | 타입 | 의미 |
+|---|---|---|
+| `action` | `"clear"` | 항상 `clear` |
+| `path` | 문자열 또는 null | 캐시 파일 `cache.sqlite3`의 절대 경로. 캐시 디렉터리를 정할 수 없을 때만 `null` |
+| `removed` | 불리언 | 캐시 파일이 있어서 지웠는지. `-wal`, `-shm` 보조 파일도 함께 지운다. 파일이 없었으면 `false` |
+| `diagnostics` | 객체 | 위 "진단 정보". 항상 `requests` 0, `retries` 0, `cache` `none` |
 
 ## 11. 버전과 호환성
 
-- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.1이다(변경 기록 참고).
+- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.2다(변경 기록 참고).
 - minor를 올리는 변경: 선택 필드나 객체 안의 키 추가, enum 값 추가(`kind`, `error.code`, 자료 유형 등), `null`만 오던 필드에 다른 타입 추가(`attachments`).
 - major를 올리는 변경: 필드 삭제·이름 변경, 타입 변경, 필드 의미 변경, 종료 코드 대응 변경.
-- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`가 이 경우다).
+- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`와 1.2의 `config.cache_dir`가 이 경우다).
 - 에이전트는 모르는 필드를 무시하고, 모르는 enum 값은 "알 수 없음"으로 처리한다. 모르는 `error.code`는 `exit_code`와 `retryable`로 판단한다.
 - 스키마는 `additionalProperties: false`로 엄격하게 둔다. 구현이 계약에 없는 필드를 내보내면 #5의 검증 테스트가 실패해야 하기 때문이다. 필드를 추가할 때는 스키마와 이 문서를 함께 고치고 minor를 올린다.
 - major 버전이 바뀌면 `schemas/`에 이전 버전을 남기지 않고 Git 기록으로 추적한다. 배포가 시작되면(#14) 이 방침을 다시 정한다.
@@ -322,6 +367,7 @@
 |---|---|
 | 1.0 | 첫 계약 |
 | 1.1 | 국세 검색 필터와 정렬(#9). `request`에 `exclude`(문자열 배열), `tax`(세목 이름 배열), `date_field`(`produced`, `registered`)를 더하고, `request.sort`에 `produced-asc`, `registered-desc`, `registered-asc`를 더했다. `capabilities`에서 `ruling search`의 `--exclude`, `--tax`, `--date-field`가 `supported`가 되고 `--tax`의 `values`(세목 이름 15개), `--exclude`의 `min`·`max`(글자 수), `--date-field`의 `default`(`produced`), `--sort`의 `values`가 채워졌다. 새 `request` 필드 셋은 1.1 출력에 항상 들어 있어(`[]`, `[]`, `produced`) 스키마가 1.1 이상에서만 셋을 필수로 요구하고, 1.0 출력은 그대로 통과한다. 모르는 필드를 무시하는 1.0 소비자는 그대로 읽는다. 예시 파일은 모두 `"1.1"`이다 |
+| 1.2 | 요청 한도·재시도·캐시(#10). 모든 문서에 선택 필드 `diagnostics`(`requests`, `retries`, `cache`, `elapsed_ms`)를 더했다. 스키마는 선택으로 두어 1.0·1.1 출력도 통과하고, 1.2 CLI는 읽기가 없는 문서에도 0과 `none`으로 항상 쓴다. 캐시는 국세법령정보시스템 읽기에만 쓰고 법령은 캐시하지 않으므로, 법령 출력의 `diagnostics.cache`는 `none`이다. 새 `kind` `cache_result`(`cache clear`의 출력: `action`, `path`, `removed`)를 더했다. `network` 오류의 `details.reason`에 `budget_exceeded`를 더했다. `capabilities`에 전역 인자 `--no-cache`, 명령 `cache clear`, `config.cache_dir`를 더하고, 법령 명령의 `constraints`에 `not cached; --no-cache is not accepted`를 더했다. `config.cache_dir`는 같은 조건부 패턴(`kind`가 `capabilities`이고 `schema_version`이 1.0·1.1이 아니면 필수)으로 1.2부터 필수로 요구한다. `retrieved_at`의 의미를 "원천 응답을 받은 시각"에서 "출력에 쓴 원천 자료를 원천에서 실제로 받은 가장 이른 시각"으로 분명히 했다. 캐시가 없던 1.1까지는 항상 요청 시각이었으므로 이미 나온 값의 의미는 바뀌지 않는다. 캐시 적중에서만 처음 받은 시각이 나온다. 예시 파일은 모두 `"1.2"`다 |
 
 ## 12. 예시
 
@@ -329,14 +375,15 @@
 
 | 파일 | 명령 | 스트림 | 종료 코드 | 근거 |
 |---|---|---|---|---|
-| `search-inquiry.json` | `ruling search 상속주택 --type inquiry --limit 2` | stdout | 0 | 실측(`search-inquiry-page1`). `retrieved_at`만 예시 값 |
+| `search-inquiry.json` | `ruling search 상속주택 --type inquiry --limit 2` | stdout | 0 | 실측(`search-inquiry-page1`). `retrieved_at`과 `diagnostics`(캐시 미스)는 예시 값 |
 | `search-empty.json` | `ruling search zqxjv존재하지않는검색어 --type inquiry` | stdout | 0 | 실측(`search-inquiry-empty`) |
-| `document-inquiry-truncated.json` | `ruling get --number 서면-2025-법규재산-4289 --max-chars 300` | stdout | 0 | 실측(2026-11-17 상세 조회 1회). 본문은 5절 규칙 초안으로 바꾼 값 |
+| `document-inquiry-truncated.json` | `ruling get --number 서면-2025-법규재산-4289 --max-chars 300` | stdout | 0 | 실측(2026-11-17 상세 조회 1회). 본문은 5절 규칙 초안으로 바꾼 값. `diagnostics`는 캐시 적중을 가정한 예시 값이라 `retrieved_at`은 처음 받은 시각이다 |
 | `document-full-text-not-provided.json` | `ruling get --id 200000000000024072` | stdout | 0 | 가상. 같은 문서에서 본문만 없앴다 |
 | `law-search.json` | `law search "상속세 및 증여세법"` | stdout | 0 | 실측(`search-law`) |
 | `law-document-truncated.json` | `law get --law-id 001561 --max-chars 300` | stdout | 0 | 실측(`get-eflaw-id`). 표본이 잘려 있어 `total_chars`는 예시 값 |
 | `law-article.json` | `law article --law-id 001561 --article 제1조` | stdout | 0 | 실측(`get-eflaw-id`의 제1조) |
-| `capabilities.json` | `capabilities` | stdout | 0 | cli-spec.md에서 만든 값. `cli_version`은 예시 값 |
+| `capabilities.json` | `capabilities` | stdout | 0 | cli-spec.md에서 만든 값. `cli_version`은 예시 값. `diagnostics`는 읽기 없음(0, `none`) |
+| `cache-clear.json` | `cache clear` | stdout | 0 | 가상. 경로는 예시 값 |
 | `error-invalid-argument.json` | `ruling search 상속주택 --type inquiry --limit 500` | stderr | 2 | cli-spec.md 11절 |
 | `error-unsupported.json` | `ruling search 상속주택 --type advance-ruling` | stderr | 2 | cli-spec.md 11절 |
 | `error-config-missing.json` | `law search 상속세` (키 없음) | stderr | 3 | cli-spec.md 8절 |
@@ -346,7 +393,8 @@
 | `error-lookup-incomplete.json` | `ruling get --number 서면-2025-법규재산-4289` | stderr | 5 | 가상. 한도에 걸린 경우를 가정했다 |
 | `error-source-auth.json` | `law search 상속세` (IP 미등록) | stderr | 6 | 실측(`error-auth-failed`) |
 | `error-source-format.json` | `law get --law-id 001561 --as-of 2023-01-02` | stderr | 7 | 실측(`error-html-page`) |
-| `error-network.json` | `ruling search 상속주택 --type inquiry` (시간 초과) | stderr | 8 | 가상 |
+| `error-network.json` | `ruling search 상속주택 --type inquiry` (시간 초과, 세 번 시도 뒤) | stderr | 8 | 가상. `diagnostics`는 예시 값 |
+| `error-network-budget-exceeded.json` | `ruling search 상속주택 --type inquiry` (요청 한도 초과) | stderr | 8 | 가상. 한도를 다 쓴 경우를 가정한 예시 값 |
 
 #4 완료 조건의 일곱 경우는 성공(`search-inquiry`, `document-inquiry-truncated`), 빈 검색(`search-empty`), 상세 없음(`error-not-found`), 원문 미제공(`document-full-text-not-provided`), 복수 후보(`error-ambiguous`), 통신 오류(`error-network`), 파싱 실패(`error-source-format`)다.
 
