@@ -280,7 +280,7 @@
 | `error.retryable` | 불리언 | 입력·설정을 바꾸지 않고 잠시 뒤 같은 명령을 다시 실행해 볼 만한지 |
 | `error.message` | 문자열 | 무엇이 실패했는지. 한국어 한 문장 |
 | `error.hint` | 문자열 | 어떻게 고치는지 |
-| `error.suggested_commands` | 문자열 배열 | 바로 실행할 수 있는 명령. 없으면 `[]` |
+| `error.suggested_commands` | 문자열 배열 | 바로 실행할 수 있는 명령. 없으면 `[]`. POSIX 셸(bash, zsh) 문법으로 인용한 문자열이다(필요하면 작은따옴표). Windows `cmd.exe`·PowerShell에 그대로 넣지 않는다. 다시 실행할 때는 POSIX 셸 규칙으로 낱말을 나눠 인자 배열로 실행한다 |
 | `error.details` | 객체 | 원인 코드별 구조화된 정보(아래 표) |
 
 `error.details`:
