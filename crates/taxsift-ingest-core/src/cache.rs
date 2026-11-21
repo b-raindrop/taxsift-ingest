@@ -111,12 +111,16 @@ fn is_symlink(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
 }
 
-/// 캐시 폴더, 캐시 파일, WAL, SHM 가운데 심볼릭 링크가 있으면 쓰지 않는다. 링크 너머의 다른 파일을 건드릴 수 있다.
+/// SQLite가 캐시 파일 옆에 두는 파일. 롤백 저널(`-journal`)은 WAL 모드로 바꾸기 전이나 남은 파일이 있을 때 SQLite가
+/// 열어 읽으므로(hot journal 복원) WAL·SHM과 똑같이 검사하고 지운다.
+const SIDECARS: [&str; 3] = ["-wal", "-shm", "-journal"];
+
+/// 캐시 폴더, 캐시 파일, WAL, SHM, 롤백 저널 가운데 심볼릭 링크가 있으면 쓰지 않는다. 링크 너머의 다른 파일을 건드릴 수 있다.
 fn check_no_symlinks(path: &Path) -> std::io::Result<()> {
     let dir = dir_of(path);
     let linked = [dir.to_path_buf(), path.to_path_buf()]
         .into_iter()
-        .chain(["-wal", "-shm"].map(|suffix| sidecar(path, suffix)))
+        .chain(SIDECARS.map(|suffix| sidecar(path, suffix)))
         .find(|p| is_symlink(p));
     match linked {
         Some(p) => Err(std::io::Error::new(
@@ -180,16 +184,12 @@ fn check_file_acl(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// 캐시 파일과 WAL·SHM이 심볼릭 링크·특수 파일·하드 링크가 아닌지 본다.
+/// 캐시 파일과 WAL·SHM·롤백 저널이 심볼릭 링크·특수 파일·하드 링크가 아니고 다른 사용자가 바꿀 수 없는지 본다.
 fn check_cache_files(path: &Path) -> std::io::Result<()> {
     check_no_symlinks(path)?;
-    [
-        path.to_path_buf(),
-        sidecar(path, "-wal"),
-        sidecar(path, "-shm"),
-    ]
-    .iter()
-    .try_for_each(|p| check_plain_file(p))
+    std::iter::once(path.to_path_buf())
+        .chain(SIDECARS.map(|suffix| sidecar(path, suffix)))
+        .try_for_each(|p| check_plain_file(&p))
 }
 
 /// 잠금·간격 파일을 연다(없으면 Unix에서 0600으로 만든다). 연 핸들이 링크가 하나뿐인 일반 파일이어야 한다.
@@ -730,13 +730,11 @@ fn sidecar(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// 캐시 파일과 WAL·SHM을 지운다(없으면 그만). 복구 잠금 안에서만 부른다.
+/// 캐시 파일과 WAL·SHM·롤백 저널을 지운다(없으면 그만). 복구 잠금 안에서만 부른다.
 fn remove_database(path: &Path) -> Result<(), CacheError> {
-    for file in [
-        path.to_path_buf(),
-        sidecar(path, "-wal"),
-        sidecar(path, "-shm"),
-    ] {
+    for file in
+        std::iter::once(path.to_path_buf()).chain(SIDECARS.map(|suffix| sidecar(path, suffix)))
+    {
         match std::fs::remove_file(&file) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -746,45 +744,105 @@ fn remove_database(path: &Path) -> Result<(), CacheError> {
     Ok(())
 }
 
-/// 손상된 파일을 `<이름>.corrupt-<unix_ms>`로 옮기고 WAL·SHM은 지운다. 같은 이름이 이미 있으면
+/// 손상된 파일을 `<이름>.corrupt-<unix_ms>`로 옮기고 WAL·SHM·롤백 저널은 지운다. 같은 이름이 이미 있으면
 /// 덮어쓰지 않고 `-1`, `-2`…를 붙인다. 원본은 조사할 수 있게 남긴다. 복구 잠금 안에서만 부른다.
-/// 새 이름은 하드 링크로 만든 뒤 원래 이름을 지운다. 하드 링크는 이름이 이미 있으면 실패하므로, 있는지 확인과
-/// 만들기 사이에 다른 프로세스가 같은 이름을 만들어도 덮어쓰지 않는다. 하드 링크를 만들 수 없는 파일시스템에서는
-/// 옮기지 않고 실패한다(원본을 보존하고 이번 실행은 캐시 없이 간다). 확인 뒤 이름 바꾸기는 덮어쓸 수 있어 쓰지 않는다.
+/// 옮기기는 `move_no_replace`로 해서, 있는지 확인과 옮기기 사이에 다른 프로세스가 같은 이름을 만들어도 덮어쓰지 않는다.
 fn move_aside(path: &Path, now_ms: i64) -> Result<(), CacheError> {
     let base = sidecar(path, &format!(".corrupt-{now_ms}"));
-    let mut moved = false;
     for n in 0..1000 {
         let candidate = if n == 0 {
             base.clone()
         } else {
             sidecar(&base, &format!("-{n}"))
         };
-        match std::fs::hard_link(path, &candidate) {
-            Ok(()) => {
-                moved = true;
-                break;
-            }
+        match move_no_replace(path, &candidate) {
+            Ok(()) => break,
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             // 다른 프로세스가 이미 옮겼다.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
             Err(e) => return Err(io_error(e)),
         }
     }
-    if !moved && path.exists() {
+    if path.exists() {
         return Err(CacheError("옮길 이름이 모두 쓰이고 있다".to_string()));
-    }
-    match std::fs::remove_file(path) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(io_error(e)),
     }
     remove_sidecars(path);
     Ok(())
 }
 
+/// `to`가 이미 있으면 덮어쓰지 않고 `AlreadyExists`로 실패하는 이름 바꾸기. macOS는 `renamex_np(RENAME_EXCL)`,
+/// 리눅스는 `renameat2(RENAME_NOREPLACE)`로 한 번에 옮긴다. 그 밖의 플랫폼이나 이를 지원하지 않는 파일시스템에서는
+/// 하드 링크로 새 이름을 만든 뒤 원래 이름을 지운다. 그 사이에 비정상 종료하면 두 이름이 남고, 원본은 하드 링크라
+/// 다음 실행에서 쓰지 않는다(손으로 지워야 한다). 하드 링크도 만들 수 없으면 옮기지 않고 실패한다(원본 보존).
+fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    match rename_no_replace(from, to) {
+        Err(e) if is_unsupported(&e) => {}
+        other => return other,
+    }
+    std::fs::hard_link(from, to)?;
+    match std::fs::remove_file(from) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+fn is_unsupported(error: &std::io::Error) -> bool {
+    if error.kind() == std::io::ErrorKind::Unsupported {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        matches!(
+            error.raw_os_error(),
+            Some(libc::EINVAL | libc::ENOTSUP | libc::ENOSYS)
+        )
+    }
+    #[cfg(not(unix))]
+    false
+}
+
+#[cfg(target_os = "macos")]
+fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let from = std::ffi::CString::new(from.as_os_str().as_bytes())?;
+    let to = std::ffi::CString::new(to.as_os_str().as_bytes())?;
+    // SAFETY: 두 문자열은 NUL로 끝나고 호출 동안 살아 있다.
+    if unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) } == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let from = std::ffi::CString::new(from.as_os_str().as_bytes())?;
+    let to = std::ffi::CString::new(to.as_os_str().as_bytes())?;
+    // SAFETY: 두 문자열은 NUL로 끝나고 호출 동안 살아 있다. AT_FDCWD 기준 경로다.
+    let result = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            from.as_ptr(),
+            libc::AT_FDCWD,
+            to.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
+#[cfg(not(any(target_os = "macos", all(target_os = "linux", target_env = "gnu"))))]
+fn rename_no_replace(_from: &Path, _to: &Path) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
 fn remove_sidecars(path: &Path) {
-    for suffix in ["-wal", "-shm"] {
+    for suffix in SIDECARS {
         let _ = std::fs::remove_file(sidecar(path, suffix));
     }
 }
@@ -829,7 +887,7 @@ pub fn clear(path: &Path) -> std::io::Result<bool> {
         ));
     }
     std::fs::remove_file(path)?;
-    for suffix in ["-wal", "-shm"] {
+    for suffix in SIDECARS {
         match std::fs::remove_file(sidecar(path, suffix)) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}

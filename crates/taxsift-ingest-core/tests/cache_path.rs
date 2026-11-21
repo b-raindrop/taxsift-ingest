@@ -263,6 +263,33 @@ fn an_existing_cache_file_writable_by_others_is_not_used() {
     assert!(!open(&cache));
 }
 
+#[test]
+fn a_rollback_journal_writable_by_others_is_not_used() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cache = private_dir(tmp.path(), "cache");
+    assert!(open(&cache));
+    let journal = cache.join(format!("{CACHE_FILE_NAME}-journal"));
+    std::fs::write(&journal, b"").unwrap();
+    chmod(&journal, 0o666);
+
+    assert!(!open(&cache));
+}
+
+#[test]
+fn a_rollback_journal_that_is_a_fifo_is_not_opened() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cache = private_dir(tmp.path(), "cache");
+    assert!(open(&cache));
+    let journal = cache.join(format!("{CACHE_FILE_NAME}-journal"));
+    let status = std::process::Command::new("mkfifo")
+        .arg(&journal)
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    assert!(!open(&cache));
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn an_existing_cache_file_whose_acl_lets_others_write_is_not_used() {
