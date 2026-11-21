@@ -50,14 +50,17 @@ def shipped_packages(target):
 
 
 def license_files(package):
+    """crate 폴더 전체에서 라이선스 파일을 찾는다. 루트만 보면 crate 안에 옮겨 둔 다른 코드의 라이선스
+    (예: ring의 src/polyfill/once_cell/LICENSE-*)를 놓친다. 이름은 crate 폴더 기준 상대 경로다."""
     folder = os.path.dirname(package["manifest_path"])
-    names = sorted(
-        name
-        for name in os.listdir(folder)
-        if name.upper().startswith(LICENSE_PREFIXES)
-        and os.path.isfile(os.path.join(folder, name))
-    )
-    return [(name, os.path.join(folder, name)) for name in names]
+    found = []
+    for current, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "target")
+        for name in files:
+            if name.upper().startswith(LICENSE_PREFIXES):
+                path = os.path.join(current, name)
+                found.append((os.path.relpath(path, folder).replace(os.sep, "/"), path))
+    return sorted(found)
 
 
 def main():
