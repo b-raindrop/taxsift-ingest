@@ -1,7 +1,7 @@
-//! clap 정의에 없는 명세: 오류 코드표, 지원 상태·구현 이슈 번호, 인자의 최솟값·최댓값.
-//! `capabilities`와 실행 경로의 `unsupported`·`invalid_argument` 판정이 모두 이 표를 읽어 서로 어긋나지 않는다.
+//! clap 정의에 없는 명세: 오류 코드표, 인자의 최솟값·최댓값, 출처와 제약.
+//! `capabilities`와 실행 경로의 `invalid_argument` 판정이 모두 이 표를 읽어 서로 어긋나지 않는다.
 
-use taxsift_ingest_core::nts::{self, NtsType};
+use taxsift_ingest_core::nts;
 
 /// 출력 계약 9절의 종료 코드와 `retryable`. 원인 코드마다 한 줄.
 pub const ERRORS: [(&str, i32, bool); 11] = [
@@ -24,56 +24,6 @@ pub fn exit_info(code: &str) -> (i32, bool) {
         .iter()
         .find(|(c, _, _)| *c == code)
         .map_or((1, false), |&(_, exit, retryable)| (exit, retryable))
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Status {
-    Supported,
-    /// 구현 이슈 번호.
-    Planned(u32),
-}
-
-impl Status {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Status::Supported => "supported",
-            Status::Planned(_) => "planned",
-        }
-    }
-
-    pub fn issue(self) -> Option<u32> {
-        match self {
-            Status::Supported => None,
-            Status::Planned(issue) => Some(issue),
-        }
-    }
-}
-
-/// 지금 실행할 수 있는 명령.
-pub const SUPPORTED_COMMANDS: [&str; 7] = [
-    "ruling search",
-    "ruling get",
-    "law search",
-    "law get",
-    "law article",
-    "cache clear",
-    "capabilities",
-];
-
-/// 명령 이름(`"ruling search"` 같은 형태)의 지원 상태.
-pub fn command_status(command: &str) -> Status {
-    match command {
-        c if SUPPORTED_COMMANDS.contains(&c) => Status::Supported,
-        c if c.starts_with("precedent ") => Status::Planned(12),
-        _ => Status::Supported,
-    }
-}
-
-pub fn type_status(nts_type: NtsType) -> Status {
-    match nts_type {
-        NtsType::Inquiry | NtsType::AdvanceRuling | NtsType::StandardAdvice => Status::Supported,
-        NtsType::Review | NtsType::Tribunal | NtsType::Court => Status::Planned(12),
-    }
 }
 
 /// 인자의 (최솟값, 최댓값). 문자열 인자는 글자 수다.

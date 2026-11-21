@@ -15,6 +15,8 @@ fn candidate() -> Candidate {
         nts_type: None,
         type_code: "04".into(),
         title: "t".into(),
+        produced_date: taxsift_ingest_core::model::DateValue::from_source("20261029"),
+        producing_org: None,
     }
 }
 

@@ -66,13 +66,15 @@ taxsift-ingest --version | -V
 | `ruling` | `inquiry` | `02` | 질의회신 | 검색·상세 실측 | MVP |
 | `ruling` | `advance-ruling` | `01` | 사전답변 | 검색·상세 실측(2026-11-17, 2026-11-21 재확인) | 지원(#11) |
 | `ruling` | `standard-advice` | `03` | 과세기준자문 | 검색·상세 실측(2026-11-17, 2026-11-21 재확인) | 지원(#11) |
-| `precedent` | `review` | `07` | 심사청구 | 검색·상세 실측 | 예정(#12) |
-| `precedent` | `tribunal` | `08` | 심판청구(조세심판원) | 검색·상세 실측 | 예정(#12) |
-| `precedent` | `court` | `09` | 판례(법원) | 검색·상세 실측. 상세 본문은 안내 문장뿐일 수 있다 | 예정(#12) |
+| `precedent` | `review` | `07` | 심사청구 | 검색·상세 실측(2026-11-17, 2026-11-21 재확인) | 지원(#12) |
+| `precedent` | `tribunal` | `08` | 심판청구(조세심판원) | 검색·상세 실측(2026-11-17, 2026-11-21 재확인) | 지원(#12) |
+| `precedent` | `court` | `09` | 판례(법원) | 검색·상세 실측(2026-11-17, 2026-11-21 재확인). 결론은 안내 문장이고 판결 내용은 본문에 있다 | 지원(#12) |
 
 조사에서 상세를 확인하지 못한 유형(고시서면질의 `04`, 과세적부 `05`, 이의신청 `06`, 헌재 `10`, 세법해석정비 `31`)은 값으로 두지 않는다. 확인한 뒤 별도 이슈로 추가한다.
 
-`--type`은 `search`에서 반드시 줘야 한다. 기본값을 두면 유형이 늘어난 뒤에도 에이전트가 어떤 유형을 검색했는지 명령만으로 알 수 없기 때문이다. 예정 상태인 값을 주면 `unsupported` 오류로 거절하고, 구현 이슈 번호를 알려 준다.
+`--type`은 `search`에서 반드시 줘야 한다. 기본값을 두면 유형이 늘어난 뒤에도 에이전트가 어떤 유형을 검색했는지 명령만으로 알 수 없기 때문이다.
+
+결정례·판례는 국세법령정보시스템에 수록된 자료만 찾는다. 전국 모든 결정·판결을 담고 있다고 보장하지 않는다. 같은 검색어 "부당행위계산부인"으로 2026-11-21에 심판청구 2,056건, 판례 1,114건, 심사청구 411건이 나왔다.
 
 ## 4. MVP 범위
 
@@ -86,12 +88,12 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `capabilities` | 지원 | #8 | 없음(네트워크를 쓰지 않음) | — |
 | `cache clear` | 지원 | #10 | 없음(캐시 파일만 지움) | — |
 | `ruling search`·`get`의 사전답변·과세기준자문 | 지원 | #11 | 질의회신과 같다. 검색은 `dcmClCdCtl=["001_01"]`·`["001_03"]` | #1 4절 |
-| `precedent search`·`get` | 예정 | #12 | 위와 같음, 컬렉션만 다름 | #1 4절 |
+| `precedent search`·`get` | 지원 | #12 | 해석례와 같다. 컬렉션 `precedent,precedent_gr`, 검색은 `dcmClCdCtl=["001_07"]`·`["001_08"]`·`["001_09"]` | #1 4절 |
 | `law search` | 예정 | #19 | `lawSearch.do?target=law` | #2 5절 |
 | `law get` | 예정 | #19 | `lawService.do?target=eflaw` | #2 6·8절 |
 | `law article` | 예정 | #19 | `lawService.do?target=law&JO=` 또는 `target=eflaw&MST=&efYd=&JO=` | #2 7·8절 |
 
-예정 상태인 명령도 문법은 이 문서대로 받고, 실행하면 `unsupported` 오류로 끝낸다. `capabilities`에도 예정 상태로 나온다. 명령이 아예 없을 때보다 에이전트가 "아직 안 됨"과 "잘못 씀"을 구분하기 쉽다.
+지금은 예정 상태인 명령이 없다(#12로 모두 지원). `capabilities`의 `status`는 모두 `supported`다.
 
 ## 5. 검색 (`ruling search`, `precedent search`)
 
@@ -147,8 +149,9 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 
 - `ntstDcmId`로 상세를 조회한다.
 - 원천이 `dcmDVO=null`을 돌려주면 `not_found`다(#1 6절).
-- 문서가 있지만 그룹이 다르면 `type_mismatch`다. 예를 들어 `ruling get --id`로 심판청구 문서를 조회하면, 오류에 `taxsift-ingest precedent get --id <ID>`를 넣는다. 다른 그룹의 결과를 대신 출력하지 않는다.
-- 해석례 세 유형(질의회신·사전답변·과세기준자문)은 모두 그대로 출력한다. 세 유형은 상세 응답의 구조가 같다(2026-11-21 재확인: 결정유형 `ZZ`, 생산기관 `01`, HTML 본문과 회신 문장). 문서구분 코드가 3절 유형 표에 없으면 `unsupported`(`issue` `null`, `supported_values`는 해석례 세 유형)다. ID만으로는 유형을 알 수 없으므로, 이 판정은 상세 응답을 받은 뒤에 한다.
+- 문서가 있지만 그룹이 다르면 `type_mismatch`다. 예를 들어 `ruling get --id`로 심판청구 문서를 조회하면 오류에 `taxsift-ingest precedent get --id <ID>`를, `precedent get --id`로 해석례를 조회하면 `taxsift-ingest ruling get --id <ID>`를 넣는다. 다른 그룹의 결과를 대신 출력하지 않는다.
+- 그룹의 유형은 모두 그대로 출력한다. 해석례 세 유형은 상세 응답의 구조가 같다(2026-11-21 재확인: 결정유형 `ZZ`, 생산기관 `01`, HTML 본문과 회신 문장). 결정례·판례 세 유형도 같은 액션과 구조다. 결정·판결 유형(`decision_type_code`, 이름은 공통코드 19375)과 심급(`instance`, 공통코드 19374)을 함께 낸다. 결론은 심판청구가 주문 문장(`provided`), 심사청구와 판례가 안내 문장(`notice_only`)이고 내용은 본문에 있다. 본문은 심사청구 HTML이 313KB까지 왔다(2026-11-21). `--max-chars`·`--offset`으로 나눠 읽는다. 문서구분 코드가 3절 유형 표에 없으면 `unsupported`(`issue` `null`, `supported_values`는 그 그룹의 유형)다. ID만으로는 유형을 알 수 없으므로, 이 판정은 상세 응답을 받은 뒤에 한다.
+- 첨부: 확인한 결정례·판례 상세 3건 모두 첨부 목록(`fleDVOList`)이 `null`이고 본문은 HTML로 왔다. 출력의 `attachments`는 계속 `null`(해석하지 않음)이고, 본문 HTML이 없으면 `full_text.status`가 `not_provided`다. 추출하지 않은 첨부를 본문으로 내지 않는다.
 
 ### `--number`
 
@@ -242,7 +245,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | 원인 코드 | 발생 조건 | 고칠 방법의 예 |
 |---|---|---|
 | `invalid_argument` | 형식이 틀린 값, 범위 밖 값, 함께 쓸 수 없는 옵션, 필수 값 누락, 모르는 옵션 | 허용 형식이나 범위 |
-| `unsupported` | 예정 상태인 명령·유형·옵션 | 구현 이슈 번호, 지금 쓸 수 있는 값 |
+| `unsupported` | 유형 표에 없는 문서구분 코드의 문서(구현 계획 없음) | 그 그룹에서 쓸 수 있는 유형 |
 | `config_missing` | 법령 명령에 인증키가 없음 | 키를 읽는 순서 |
 | `not_found` | 문서·법령·조문·시행본이 없음 | 검색 명령 |
 | `ambiguous` | 문서번호가 해당 그룹에서 2건 이상과 일치 | 후보별 `get --id` 명령 |
@@ -285,7 +288,9 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest ruling search "상속주택" --type tribunal` | `invalid_argument`. `tribunal`은 `precedent`의 값 |
 | `taxsift-ingest ruling search "상속주택" --type advance-ruling` | 성공. 사전답변 최대 10건 |
 | `taxsift-ingest ruling search "상속주택" --type standard-advice` | 성공. 과세기준자문 최대 10건 |
-| `taxsift-ingest precedent search "부당행위계산부인" --type tribunal` | `unsupported`. #12 |
+| `taxsift-ingest precedent search "부당행위계산부인" --type tribunal` | 성공. 심판청구 최대 10건 |
+| `taxsift-ingest precedent get --number 조심-2026-서-2119` | 성공. 압축형 `조심2026서2119`도 같다 |
+| `taxsift-ingest precedent get --number 서울행정법원-2025-구합-55962` | 성공. 사건번호가 같은 판결이 둘 이상이면 `ambiguous`이고 후보마다 생산일자·생산기관을 낸다 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --limit 500` | `invalid_argument`. 최댓값 50 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --from 2025-13-01` | `invalid_argument`. 없는 날짜 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --from 2025-12-31 --to 2025-01-01` | `invalid_argument`. 시작일이 끝일보다 늦음 |

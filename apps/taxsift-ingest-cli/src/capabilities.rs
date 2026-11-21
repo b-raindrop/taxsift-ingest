@@ -1,5 +1,8 @@
 //! `capabilities` 출력(출력 계약 10절). 명령과 인자는 clap 정의에서 읽고,
-//! clap에 없는 지원 상태·이슈 번호·최솟값·최댓값만 `spec`의 표에서 가져온다.
+//! clap에 없는 최솟값·최댓값·출처·제약만 `spec`의 표에서 가져온다.
+//!
+//! 지금은 모든 명령·인자·유형을 지원한다(#12로 예정 항목이 없어졌다). `status`·`issue`는 계약 필드라서
+//! 그대로 내고, 값은 항상 `supported`·`null`이다.
 
 use std::any::TypeId;
 
@@ -7,34 +10,24 @@ use clap::Arg;
 use serde_json::{Value, json};
 use taxsift_ingest_core::nts::NtsType;
 
-use crate::spec::{self, Status};
+use crate::spec;
 use crate::{SCHEMA_VERSION, cli};
 
 /// clap이 자동으로 만들거나 전역으로 따로 보여 주는 인자. 명령별 목록에서 뺀다.
 const GLOBAL_ARG_IDS: [&str; 4] = ["help", "version", "format", "no_cache"];
+/// 지원 상태. 예정 항목이 없으므로 모두 같다.
+const SUPPORTED: &str = "supported";
 
 pub fn build() -> Value {
     let root = cli::command();
     let global = |id: &str| {
         root.get_arguments()
             .find(|arg| arg.get_id() == id)
-            .map(|arg| argument("", arg, Status::Supported))
+            .map(|arg| argument("", arg))
     };
     let format = global("format");
     let no_cache = global("no_cache");
-    let flag = |name: &str| {
-        argument_json(
-            name,
-            "flag",
-            "none",
-            false,
-            None,
-            None,
-            None,
-            None,
-            Status::Supported,
-        )
-    };
+    let flag = |name: &str| argument_json(name, "flag", "none", false, None, None, None, None);
     let mut commands = Vec::new();
     for group in root.get_subcommands() {
         if group.has_subcommands() {
@@ -88,28 +81,26 @@ const NTS_TYPES: [NtsType; 6] = [
 ];
 
 fn type_entry(nts_type: NtsType) -> Value {
-    let status = spec::type_status(nts_type);
     json!({
         "group": nts_type.group(),
         "value": nts_type.as_str(),
         "code": nts_type.code(),
         "name": nts_type.name(),
-        "status": status.as_str(),
-        "issue": status.issue(),
+        "status": SUPPORTED,
+        "issue": null,
     })
 }
 
 fn command(name: &str, command: &clap::Command) -> Value {
-    let status = spec::command_status(name);
     let arguments: Vec<Value> = command
         .get_arguments()
         .filter(|arg| !GLOBAL_ARG_IDS.contains(&arg.get_id().as_str()))
-        .map(|arg| argument(name, arg, status))
+        .map(|arg| argument(name, arg))
         .collect();
     json!({
         "name": name,
-        "status": status.as_str(),
-        "issue": status.issue(),
+        "status": SUPPORTED,
+        "issue": null,
         "source": spec::source_of(name),
         "arguments": arguments,
         "constraints": spec::constraints(name),
@@ -124,7 +115,7 @@ fn arg_name(arg: &Arg) -> String {
     }
 }
 
-fn argument(command: &str, arg: &Arg, status: Status) -> Value {
+fn argument(command: &str, arg: &Arg) -> Value {
     let name = arg_name(arg);
     // 값을 받지 않는 플래그는 clap이 `true`·`false`를 허용 값으로 돌려주지만 값이 없는 인자다.
     let values: Vec<String> = if arg.get_action().takes_values() {
@@ -176,7 +167,6 @@ fn argument(command: &str, arg: &Arg, status: Status) -> Value {
         min,
         max,
         (!values.is_empty()).then_some(values),
-        status,
     )
 }
 
@@ -190,7 +180,6 @@ fn argument_json(
     min: Option<i64>,
     max: Option<i64>,
     values: Option<Vec<String>>,
-    status: Status,
 ) -> Value {
     json!({
         "name": name,
@@ -201,7 +190,7 @@ fn argument_json(
         "min": min,
         "max": max,
         "values": values,
-        "status": status.as_str(),
-        "issue": status.issue(),
+        "status": SUPPORTED,
+        "issue": null,
     })
 }

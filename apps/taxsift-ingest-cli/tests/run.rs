@@ -347,53 +347,38 @@ fn from_after_to_is_invalid_argument() {
 }
 
 #[test]
-fn planned_commands_are_unsupported_with_their_issue_number() {
-    let cases: [(&[&str], &str, u64); 2] = [
-        (
-            &["precedent", "search", "상속", "--type", "tribunal"],
-            "precedent search",
-            12,
-        ),
-        (
-            &["precedent", "get", "--id", "200000000000023931"],
-            "precedent get",
-            12,
-        ),
-    ];
-    for (args, command, issue) in cases {
-        let run = run_offline(args);
-        let error = failure(&run);
-        assert_eq!(run.outcome.exit_code, 2, "{command}");
-        assert_eq!(error["code"], "unsupported", "{command}");
-        assert_eq!(error["retryable"], false);
-        assert_eq!(error["details"]["command"], command);
-        assert_eq!(error["details"]["issue"], issue, "{command}");
-    }
-}
-
-#[test]
-fn precedent_search_takes_the_same_filter_options_and_is_still_planned() {
-    let run = run_offline(&[
-        "precedent",
-        "search",
-        "부당행위계산부인",
-        "--type",
-        "tribunal",
-        "--exclude",
-        "증여",
-        "--tax",
-        "법인세",
-        "--date-field",
-        "registered",
-        "--from",
-        "2025-01-01",
-        "--sort",
-        "registered-asc",
-    ]);
-    let error = failure(&run);
-    assert_eq!(run.outcome.exit_code, 2);
-    assert_eq!(error["code"], "unsupported");
-    assert_eq!(error["details"]["issue"], 12);
+fn precedent_search_sends_every_filter_option_to_the_source() {
+    let run = run_with(
+        &[
+            "precedent",
+            "search",
+            "부당행위계산부인",
+            "--type",
+            "tribunal",
+            "--exclude",
+            "증여",
+            "--tax",
+            "법인세",
+            "--date-field",
+            "registered",
+            "--from",
+            "2025-01-01",
+            "--sort",
+            "registered-asc",
+        ],
+        vec![json_response(&sample(
+            "source-samples/search-tribunal.response.json",
+        ))],
+    );
+    success(&run);
+    let sent = param_data(&run.requests.borrow()[0]);
+    assert_eq!(sent["collectionName"], "precedent,precedent_gr");
+    assert_eq!(sent["dcmClCdCtl"], serde_json::json!(["001_08"]));
+    assert_eq!(sent["exclVcbCtl"], serde_json::json!(["증여"]));
+    assert_eq!(sent["ntstTlawClCdList"], serde_json::json!(["303"]));
+    assert_eq!(sent["schDtBase"], "FRS_RGT_DTM");
+    assert_eq!(sent["bltnStrtDt"], "20250101");
+    assert_eq!(sent["sortField"], "FRS_RGT_DTM/ASC");
 }
 
 fn param_data(request: &taxsift_ingest_core::http::Request) -> serde_json::Value {
@@ -481,7 +466,9 @@ fn get_document_of_precedent_group_is_type_mismatch_with_precedent_command() {
             "group": "precedent",
             "type": "tribunal",
             "type_code": "08",
-            "title": "거소신고증을 발급받은 상속인이 비거주자에 대한 상속세 신고기한 특례를 적용받을 수 있는지 여부"
+            "title": "거소신고증을 발급받은 상속인이 비거주자에 대한 상속세 신고기한 특례를 적용받을 수 있는지 여부",
+            "produced_date": {"value": "2026-10-29", "raw": "20261029"},
+            "producing_org": {"code": "01", "name": "국세청"}
         }])
     );
     assert_eq!(
@@ -755,6 +742,8 @@ fn text_error_goes_to_stderr_as_code_message_and_hint_with_same_exit_code() {
             "부당행위계산부인",
             "--type",
             "tribunal",
+            "--limit",
+            "500",
         ],
         vec![],
     );
@@ -762,7 +751,11 @@ fn text_error_goes_to_stderr_as_code_message_and_hint_with_same_exit_code() {
     assert_eq!(run.outcome.stdout, "");
     let lines: Vec<&str> = run.outcome.stderr.lines().collect();
     assert_eq!(lines.len(), 2, "{}", run.outcome.stderr);
-    assert!(lines[0].starts_with("오류(unsupported): "), "{}", lines[0]);
+    assert!(
+        lines[0].starts_with("오류(invalid_argument): "),
+        "{}",
+        lines[0]
+    );
     assert!(lines[1].starts_with("힌트: "), "{}", lines[1]);
     assert!(run.outcome.stderr.ends_with('\n'));
 }
@@ -2240,19 +2233,26 @@ fn ruling_search_has_no_planned_arguments_and_exposes_filter_limits() {
             "{needle}: {constraints:?}"
         );
     }
-    // precedent search는 같은 옵션을 갖지만 명령 전체가 예정(#12)이다.
+    // precedent search도 같은 옵션을 갖고 모두 지원한다(#12).
     let precedent = find("precedent search");
     assert!(
         precedent["arguments"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|a| a["name"] == "--tax" && a["status"] == "planned" && a["issue"] == 12)
+            .all(|a| a["status"] == "supported" && a["issue"].is_null())
+    );
+    assert!(
+        precedent["arguments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["name"] == "--tax")
     );
 }
 
 #[test]
-fn schema_version_is_one_point_two_in_every_output_kind() {
+fn schema_version_is_one_point_three_in_every_output_kind() {
     let search = success(&run_with(
         &["ruling", "search", "상속주택", "--type", "inquiry"],
         vec![json_response(&inquiry_page1())],
@@ -2269,7 +2269,7 @@ fn schema_version_is_one_point_two_in_every_output_kind() {
         ("capabilities", &caps),
         ("error", &error),
     ] {
-        assert_eq!(value["schema_version"], "1.2", "{kind}");
+        assert_eq!(value["schema_version"], "1.3", "{kind}");
     }
 }
 

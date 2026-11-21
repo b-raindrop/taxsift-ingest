@@ -6,14 +6,17 @@ use super::detail::MAX_CHARS_LIMIT;
 use serde_json::{Value, json};
 
 use super::Document;
+use super::codes;
 use super::{
     Group, NtsClient, NtsType, SEARCH_ACTION_ID, SEARCH_TTL_MS, invalid, page_rows, str_field,
     strip_highlight,
 };
 use crate::http::Transport;
+use crate::model::{CodeName, DateValue};
 use crate::{Error, NotFoundTarget};
 
 /// 문서번호가 일치한 문서 하나. 출력 계약 `$defs/candidate`.
+/// 사건번호가 같은 후보를 가릴 수 있게 생산일자와 생산기관을 함께 둔다(#12).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Candidate {
     pub id: String,
@@ -23,6 +26,8 @@ pub struct Candidate {
     pub nts_type: Option<NtsType>,
     pub type_code: String,
     pub title: String,
+    pub produced_date: DateValue,
+    pub producing_org: Option<CodeName>,
 }
 
 /// 확인한 컬렉션 하나. 출력 계약 `details_lookup_incomplete.checked[]`.
@@ -215,5 +220,10 @@ fn parse_row(dcm: &Value, group: Group) -> Option<Candidate> {
         nts_type: NtsType::from_code(code),
         type_code: code.to_string(),
         title: required("TTL")?,
+        produced_date: DateValue::from_source(str_field(dcm, "DCM_RGT_DTM")?),
+        producing_org: str_field(dcm, "NTST_DCM_SRCS_ORGN_CL_CD")
+            .map(str::trim)
+            .filter(|code| !code.is_empty())
+            .map(|code| codes::producing_org(code.to_string())),
     })
 }
