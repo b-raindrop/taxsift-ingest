@@ -1943,3 +1943,139 @@ mod special_files {
         assert_eq!(env.state(), CacheState::Unavailable);
     }
 }
+
+// ========== 5회차 리뷰 ==========
+
+#[test]
+fn clear_does_not_delete_a_file_that_is_not_our_cache() {
+    for foreign in ["garbage", "database"] {
+        let env = Env::new();
+        std::fs::create_dir_all(env.dir.path()).unwrap();
+        if foreign == "garbage" {
+            std::fs::write(env.path(), b"someone else").unwrap();
+        } else {
+            write_foreign_database(&env.path(), 1);
+        }
+        let before = std::fs::read(env.path()).unwrap();
+
+        assert!(clear(&env.path()).is_err(), "{foreign}");
+
+        assert_eq!(std::fs::read(env.path()).unwrap(), before, "{foreign}");
+    }
+}
+
+#[test]
+fn clear_does_not_delete_wal_or_shm_without_our_cache_file() {
+    let env = Env::new();
+    std::fs::create_dir_all(env.dir.path()).unwrap();
+    for suffix in ["-wal", "-shm"] {
+        std::fs::write(format!("{}{suffix}", env.path().display()), b"theirs").unwrap();
+    }
+
+    assert!(!clear(&env.path()).unwrap());
+
+    for suffix in ["-wal", "-shm"] {
+        assert_eq!(
+            std::fs::read(format!("{}{suffix}", env.path().display())).unwrap(),
+            b"theirs"
+        );
+    }
+}
+
+#[test]
+fn an_empty_foreign_sqlite_database_without_our_mark_is_not_replaced() {
+    let env = Env::new();
+    {
+        // 표는 없지만 머리말이 있는(다른 프로그램이 만든) 데이터베이스.
+        let conn = Connection::open(env.path()).unwrap();
+        conn.execute_batch("PRAGMA user_version = 7;").unwrap();
+    }
+    let before = std::fs::read(env.path()).unwrap();
+    assert!(!before.is_empty());
+
+    assert!(CacheStore::open(&env.path(), &options(), &env.clock).is_err());
+
+    assert_eq!(std::fs::read(env.path()).unwrap(), before);
+}
+
+#[test]
+fn our_cache_with_a_corrupt_schema_page_is_recovered() {
+    let env = Env::new();
+    {
+        let store = store(&env);
+        store.put("k", b"v", None, T0, HOUR).unwrap();
+    }
+    for suffix in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", env.path().display()));
+    }
+    // 첫 쪽에서 머리말(100바이트, 우리 표시 포함) 뒤의 스키마 표를 망가뜨린다.
+    let mut bytes = std::fs::read(env.path()).unwrap();
+    for byte in bytes.iter_mut().skip(100).take(4096 - 100) {
+        *byte = 0xFF;
+    }
+    std::fs::write(env.path(), &bytes).unwrap();
+
+    let store = CacheStore::open(&env.path(), &options(), &env.clock).unwrap();
+
+    assert_eq!(store.get("k", T0 + 1).unwrap(), None);
+    assert_eq!(corrupt_files(env.dir.path()).len(), 1);
+}
+
+/// `stall_ms` 멈춘 뒤 시작 시각을 적고 응답 없이 죽는(패닉) 전송.
+struct DiesWhileSending {
+    clock: FakeClock,
+    starts: Rc<RefCell<Vec<i64>>>,
+    stall_ms: i64,
+}
+
+impl Transport for DiesWhileSending {
+    fn send(
+        &self,
+        _request: &Request,
+    ) -> Result<taxsift_ingest_core::http::Response, TransportError> {
+        self.clock.advance(self.stall_ms);
+        self.starts.borrow_mut().push(self.clock.0.get());
+        panic!("전송 중에 프로세스가 죽었다");
+    }
+}
+
+#[test]
+fn a_process_that_dies_while_sending_still_holds_back_the_next_one() {
+    let env = Env::new();
+    let starts = Rc::new(RefCell::new(Vec::new()));
+    let sleeper: Rc<dyn Sleeper> = Rc::new(RecordingSleeper::new(&env.clock));
+    let dying = throttled_with(
+        &env,
+        DiesWhileSending {
+            clock: env.clock.clone(),
+            starts: Rc::clone(&starts),
+            stall_ms: 5_000,
+        },
+        Source::Nts,
+        Duration::from_secs(3),
+        Rc::clone(&sleeper),
+        budget(&env),
+    );
+    let died = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = dying.send(&get_request());
+    }));
+    assert!(died.is_err());
+    let next = throttled_with(
+        &env,
+        StartRecorder {
+            clock: env.clock.clone(),
+            starts: Rc::clone(&starts),
+            latency_ms: 0,
+        },
+        Source::Nts,
+        Duration::from_secs(3),
+        sleeper,
+        budget(&env),
+    );
+
+    next.send(&get_request()).unwrap();
+
+    // 죽은 프로세스는 끝난 시각을 적지 못했다. 보내기 전에 적은 값이 그 요청의 제한 시간까지 덮는다.
+    let starts = starts.borrow();
+    assert!(starts[1] - starts[0] >= 3_000, "{starts:?}");
+}

@@ -222,10 +222,25 @@ pub fn no_cache_unused(command: &str) -> CliError {
 
 /// 캐시 파일이 있는데 지우지 못했다(권한 등). 사용자가 정한 캐시 위치의 문제이므로 설정 오류로 알린다.
 pub fn cache_unremovable(path: &std::path::Path, kind: std::io::ErrorKind) -> CliError {
+    // 우리 표시가 없는 파일: 다른 프로그램의 파일일 수 있어 지우지 않았다.
+    let (message, hint) = if kind == std::io::ErrorKind::InvalidData {
+        (
+            format!(
+                "taxsift-ingest 캐시가 아니어서 지우지 않았다: {}.",
+                path.display()
+            ),
+            "캐시 위치(TAXSIFT_INGEST_CACHE_DIR)가 맞는지 확인한다. 이 파일이 필요 없다는 것을 확인했으면 직접 지운다.",
+        )
+    } else {
+        (
+            format!("캐시 파일을 지우지 못했다: {}({kind:?}).", path.display()),
+            "파일 권한을 확인하거나 TAXSIFT_INGEST_CACHE_DIR로 다른 폴더를 준다.",
+        )
+    };
     CliError {
         code: "config_missing",
-        message: format!("캐시 파일을 지우지 못했다: {}({kind:?}).", path.display()),
-        hint: "파일 권한을 확인하거나 TAXSIFT_INGEST_CACHE_DIR로 다른 폴더를 준다.".to_string(),
+        message,
+        hint: hint.to_string(),
         suggested_commands: Vec::new(),
         details: json!({"sources_checked": [path.display().to_string()]}),
     }

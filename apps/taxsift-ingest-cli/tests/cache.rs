@@ -528,6 +528,48 @@ fn cache_clear_twice_reports_removed_false_the_second_time() {
 }
 
 #[test]
+fn cache_clear_leaves_a_file_that_is_not_our_cache_and_says_so() {
+    let rig = Rig::new();
+    let file = rig.setup.cache_file();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"someone else").unwrap();
+    for suffix in ["-wal", "-shm"] {
+        std::fs::write(format!("{}{suffix}", file.display()), b"theirs").unwrap();
+    }
+
+    let run = rig.nts(&["cache", "clear"], vec![]);
+    let error = failure(&run);
+
+    assert_eq!(error["code"], "config_missing");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("캐시가 아니"), "{message}");
+    assert_eq!(std::fs::read(&file).unwrap(), b"someone else");
+    for suffix in ["-wal", "-shm"] {
+        assert_eq!(
+            std::fs::read(format!("{}{suffix}", file.display())).unwrap(),
+            b"theirs"
+        );
+    }
+}
+
+#[test]
+fn cache_clear_leaves_wal_and_shm_when_there_is_no_cache_file() {
+    let rig = Rig::new();
+    let file = rig.setup.cache_file();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    for suffix in ["-wal", "-shm"] {
+        std::fs::write(format!("{}{suffix}", file.display()), b"theirs").unwrap();
+    }
+
+    let value = success(&rig.nts(&["cache", "clear"], vec![]));
+
+    assert_eq!(value["removed"], false);
+    for suffix in ["-wal", "-shm"] {
+        assert!(std::path::Path::new(&format!("{}{suffix}", file.display())).exists());
+    }
+}
+
+#[test]
 fn cache_clear_does_not_create_the_cache_directory() {
     let dir = tempfile::tempdir().unwrap();
     let target = dir.path().join("never-created");

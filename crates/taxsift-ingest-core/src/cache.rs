@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension, params};
+use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
 use serde_json::Value;
 
 use crate::diagnostics::{Diagnostics, NetworkRead};
@@ -228,6 +228,12 @@ impl CacheStore {
         conn.busy_timeout(options.busy_timeout)?;
         // 새 파일일 때만 바로 적용된다. 정리한 뒤 `incremental_vacuum`으로 파일을 줄이려면 표를 만들기 전에 정해야 한다.
         conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")?;
+        // 우리 표시는 새 파일의 첫 쓰기로 둔다. 표시 없는 머리말이 디스크에 남는 때를 줄여, 동시에 연 다른
+        // 프로세스가 이 파일을 남의 것으로 보는 경우를 줄인다. 이미 있는 파일은 `identify`가 표시를 확인했다.
+        let application_id: i32 = conn.query_row("PRAGMA application_id", [], |row| row.get(0))?;
+        if application_id != CACHE_APPLICATION_ID {
+            conn.execute_batch(&format!("PRAGMA application_id = {CACHE_APPLICATION_ID}"))?;
+        }
         // 이 설정 없이 만든 기존 파일은 바꾸는 데 `VACUUM`(파일 전체를 다시 씀)이 필요하다. 버려도 되는
         // 캐시라 그 대신 지우고 새로 만든다.
         let auto_vacuum: i64 = conn.query_row("PRAGMA auto_vacuum", [], |row| row.get(0))?;
@@ -238,10 +244,6 @@ impl CacheStore {
         let check: String = conn.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
         if check != "ok" {
             return Err(OpenFailure::Corrupt);
-        }
-        let application_id: i32 = conn.query_row("PRAGMA application_id", [], |row| row.get(0))?;
-        if application_id != CACHE_APPLICATION_ID {
-            conn.execute_batch(&format!("PRAGMA application_id = {CACHE_APPLICATION_ID}"))?;
         }
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS entries (
@@ -261,32 +263,17 @@ impl CacheStore {
         })
     }
 
-    /// 이미 있는 파일을 읽기 전용으로 열어 우리 캐시인지 확인한다. 우리 표시가 있거나 표가 하나도 없는 빈
-    /// SQLite 파일만 우리 것으로 본다. 그 밖의 파일(SQLite가 아니거나 다른 프로그램의 데이터베이스)은
-    /// 옮기지도 지우지도 않고 이번 실행은 캐시 없이 간다. 우리 파일이 상한을 크게 넘었으면 점검(`quick_check`,
-    /// 파일 크기에 비례)하지 않고 새로 만든다. 열기 시간이 상한 크기에 묶인다.
+    /// 이미 있는 파일을 읽기 전용으로 열어 우리 캐시인지 확인한다. 우리 표시(`application_id`)가 있는 파일만
+    /// 우리 것으로 본다. 그 밖의 파일(SQLite가 아니거나, 표시가 없거나 다른 데이터베이스)은 옮기지도 지우지도
+    /// 않고 이번 실행은 캐시 없이 간다. 표시를 확인한 뒤의 손상은 이어지는 점검에서 `Corrupt`로 복구한다.
+    /// 우리 파일이 상한을 크게 넘었으면 점검(`quick_check`, 파일 크기에 비례)하지 않고 새로 만든다. 열기
+    /// 시간이 상한 크기에 묶인다.
     fn identify(path: &Path, options: &CacheOptions) -> Result<(), OpenFailure> {
-        let foreign = |why: &str| {
-            OpenFailure::Other(CacheError(format!(
-                "우리 캐시 파일이 아니어서 건드리지 않는다({why}): {}",
+        if !has_our_mark(path) {
+            return Err(OpenFailure::Other(CacheError(format!(
+                "우리 캐시 파일이 아니어서 건드리지 않는다: {}",
                 path.display()
-            )))
-        };
-        let conn = Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )
-        .map_err(|_| foreign("열 수 없다"))?;
-        conn.busy_timeout(options.busy_timeout)
-            .map_err(|_| foreign("열 수 없다"))?;
-        let application_id: i32 = conn
-            .query_row("PRAGMA application_id", [], |row| row.get(0))
-            .map_err(|_| foreign("SQLite 파일이 아니다"))?;
-        let tables: i64 = conn
-            .query_row("SELECT COUNT(*) FROM sqlite_master", [], |row| row.get(0))
-            .map_err(|_| foreign("SQLite 파일이 아니다"))?;
-        if application_id != CACHE_APPLICATION_ID && !(application_id == 0 && tables == 0) {
-            return Err(foreign("다른 프로그램의 데이터베이스다"));
+            ))));
         }
         let on_disk = [path.to_path_buf(), sidecar(path, "-wal")]
             .iter()
@@ -521,15 +508,37 @@ fn move_aside(path: &Path, now_ms: i64) -> Result<(), CacheError> {
     Ok(())
 }
 
+/// 이미 있는 파일 머리말에 우리 표시가 있는지 본다. SQLite로 열지 않고 첫 72바이트만 읽는다(SQLite는 읽기 전용으로
+/// 열어도 남의 `-shm`을 다시 쓸 수 있다). 머리말 0~15바이트는 `SQLite format 3\0`, 68~71바이트는
+/// `application_id`(빅 엔디언)다. 표시는 새 파일의 첫 쓰기(WAL 모드로 바꾸기 전)로 본 파일에 쓰므로 머리말에 있다.
+/// 호출 전에 일반 파일인지 확인한다(`check_cache_files`).
+fn has_our_mark(path: &Path) -> bool {
+    let mut header = [0_u8; 72];
+    File::open(path)
+        .and_then(|mut file| file.read_exact(&mut header))
+        .is_ok()
+        && header.starts_with(b"SQLite format 3\0")
+        && header[68..72] == CACHE_APPLICATION_ID.to_be_bytes()
+}
+
 /// 캐시 파일과 WAL·SHM을 지운다. 캐시 파일이 있어서 지웠으면 `true`.
-/// 폴더나 파일이 심볼릭 링크이면 아무것도 지우지 않고 오류를 돌려준다(링크도 지우지 않는다).
+/// 우리 캐시 파일(표시가 있거나 빈 파일)일 때만 지운다. 우리 것이 아니면 아무것도 지우지 않고
+/// `InvalidData` 오류를 돌려준다. 캐시 파일이 없으면 같은 이름의 WAL·SHM도 남의 것일 수 있어 지우지 않는다.
+/// 폴더나 파일이 심볼릭 링크·특수 파일·하드 링크이면 아무것도 지우지 않고 오류를 돌려준다.
 pub fn clear(path: &Path) -> std::io::Result<bool> {
-    check_no_symlinks(path)?;
-    let removed = match std::fs::remove_file(path) {
-        Ok(()) => true,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+    check_cache_files(path)?;
+    let len = match std::fs::metadata(path) {
+        Ok(meta) => meta.len(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(e) => return Err(e),
     };
+    if len > 0 && !has_our_mark(path) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "taxsift-ingest 캐시 파일이 아니어서 지우지 않는다",
+        ));
+    }
+    std::fs::remove_file(path)?;
     for suffix in ["-wal", "-shm"] {
         match std::fs::remove_file(sidecar(path, suffix)) {
             Ok(()) => {}
@@ -537,7 +546,7 @@ pub fn clear(path: &Path) -> std::io::Result<bool> {
             Err(e) => return Err(e),
         }
     }
-    Ok(removed)
+    Ok(true)
 }
 
 /// 가장 오래된 항목부터 `need` 바이트 이상이 되도록 지운다. 지운 항목 수를 돌려준다.
@@ -869,7 +878,20 @@ impl<T: Transport> ThrottleTransport<T> {
 
 impl<T: Transport> Transport for ThrottleTransport<T> {
     fn send(&self, request: &Request) -> Result<Response, TransportError> {
-        let lock = match self.handle.throttle_path(self.source) {
+        // Windows에서는 표준 라이브러리로 하드 링크 수를 확인할 수 없어 간격 파일을 쓰지 않는다. 간격은 이
+        // 프로세스 안에서만 지킨다(설계상 제한이라 `unavailable`로 표시하지 않는다, #39).
+        let shared_path = if cfg!(unix) {
+            match self.handle.throttle_path(self.source) {
+                Some(path) => Some(path),
+                None => {
+                    self.diagnostics.mark_unavailable();
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        let lock = match shared_path {
             Some(path) => match self.lock_before(&path) {
                 Ok(Some(file)) => Some(file),
                 // 실행 마감까지 다른 프로세스가 잠금을 놓지 않았다.
@@ -879,10 +901,7 @@ impl<T: Transport> Transport for ThrottleTransport<T> {
                     None
                 }
             },
-            None => {
-                self.diagnostics.mark_unavailable();
-                None
-            }
+            None => None,
         };
         // 실행 시간 예산(단조 시계)의 남은 시간을 잠금을 잡은 뒤의 벽시계 시각에 더해 마감으로 쓴다.
         let now = self.clock.now_ms();
@@ -914,14 +933,23 @@ impl<T: Transport> Transport for ThrottleTransport<T> {
             return Err(TransportError::BudgetExceeded);
         }
         let started = self.clock.now_ms();
-        // 보내기 전에도 적어 둔다. 전송 중에 이 프로세스가 죽으면 잠금이 풀리고 다음 프로세스는 이 값부터 센다.
-        self.set_next_allowed(lock.as_ref(), started.saturating_add(self.interval_ms));
         // 남은 실행 시간이 전송 기본 제한 시간보다 짧으면 그만큼만 기다리게 한다.
         let remaining = Duration::from_millis(self.budget.remaining_ms().max(1));
         let mut timed = request.clone();
         if remaining < DEFAULT_TIMEOUT {
             timed.timeout = Some(timed.timeout.map_or(remaining, |t| t.min(remaining)));
         }
+        // 보내기 전에 "시작 + 이 요청의 제한 시간 + 간격"을 적어 둔다. 전송 중에 이 프로세스가 죽으면 잠금이 풀리고
+        // 끝난 시각은 남지 않으므로, 다음 프로세스는 이 요청이 끝날 수 있는 가장 늦은 때부터 센다. 이 기록 뒤
+        // 실제 전송까지 그보다 오래 멈췄다가 죽는 경우는 남는다(#40).
+        let send_timeout =
+            i64::try_from(timed.timeout.unwrap_or(DEFAULT_TIMEOUT).as_millis()).unwrap_or(i64::MAX);
+        self.set_next_allowed(
+            lock.as_ref(),
+            started
+                .saturating_add(send_timeout)
+                .saturating_add(self.interval_ms),
+        );
         self.diagnostics.record_sent(started);
         // 응답이 올 때까지 잠금을 쥔다. 시각을 읽은 뒤 실제 전송까지 멈춘 프로세스가 있어도 다른 프로세스는 그 전송이
         // 끝나기 전에 보내지 못하고, 다음 허용 시각을 끝난 시각부터 세므로 실제 시작 사이가 간격보다 짧아지지 않는다.

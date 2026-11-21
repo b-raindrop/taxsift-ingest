@@ -104,8 +104,15 @@ fn cache_clear_uses_the_cache_dir_env_var_and_removes_the_file() {
     assert_eq!(value["path"], file.display().to_string());
     assert_eq!(value["removed"], false);
 
-    // 파일을 만들어 두면 지우고 알린다.
-    std::fs::write(&file, b"x").unwrap();
+    // 캐시 파일을 만들어 두면 지우고 알린다(우리 표시가 없는 파일은 지우지 않는다).
+    drop(
+        taxsift_ingest_core::cache::CacheStore::open(
+            &file,
+            &taxsift_ingest_core::cache::CacheOptions::default(),
+            &taxsift_ingest_core::runtime::SystemClock,
+        )
+        .unwrap(),
+    );
     let assert = cli()
         .env("TAXSIFT_INGEST_CACHE_DIR", dir.path())
         .args(["cache", "clear"])
