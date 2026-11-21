@@ -372,27 +372,6 @@ fn planned_commands_are_unsupported_with_their_issue_number() {
 }
 
 #[test]
-fn planned_ruling_types_are_unsupported_with_issue_eleven_and_inquiry_command() {
-    for value in ["advance-ruling", "standard-advice"] {
-        let run = run_offline(&["ruling", "search", "상속주택", "--type", value]);
-        let error = failure(&run);
-        assert_eq!(run.outcome.exit_code, 2);
-        assert_eq!(error["code"], "unsupported");
-        assert_eq!(error["details"]["argument"], "--type");
-        assert_eq!(error["details"]["value"], value);
-        assert_eq!(error["details"]["issue"], 11);
-        assert_eq!(
-            error["details"]["supported_values"],
-            serde_json::json!(["inquiry"])
-        );
-        assert_eq!(
-            error["suggested_commands"],
-            serde_json::json!(["taxsift-ingest ruling search 상속주택 --type inquiry"])
-        );
-    }
-}
-
-#[test]
 fn precedent_search_takes_the_same_filter_options_and_is_still_planned() {
     let run = run_offline(&[
         "precedent",
@@ -509,25 +488,6 @@ fn get_document_of_precedent_group_is_type_mismatch_with_precedent_command() {
         error["suggested_commands"],
         serde_json::json!([format!("taxsift-ingest precedent get --id {DETAIL_ID}")])
     );
-}
-
-#[test]
-fn get_planned_ruling_types_are_unsupported_with_issue_eleven() {
-    for code in ["01", "03"] {
-        let run = run_with(
-            &["ruling", "get", "--id", DETAIL_ID],
-            vec![json_response(&detail_body(code))],
-        );
-        let error = failure(&run);
-        assert_eq!(run.outcome.exit_code, 2, "{code}");
-        assert_eq!(error["code"], "unsupported", "{code}");
-        assert_eq!(error["details"]["command"], "ruling get");
-        assert_eq!(error["details"]["issue"], 11, "{code}");
-        assert_eq!(
-            error["details"]["supported_values"],
-            serde_json::json!(["inquiry"])
-        );
-    }
 }
 
 #[test]
@@ -789,7 +749,13 @@ fn text_document_prints_header_lines_blank_line_and_body() {
 #[test]
 fn text_error_goes_to_stderr_as_code_message_and_hint_with_same_exit_code() {
     let run = text_run(
-        &["ruling", "search", "상속주택", "--type", "advance-ruling"],
+        &[
+            "precedent",
+            "search",
+            "부당행위계산부인",
+            "--type",
+            "tribunal",
+        ],
         vec![],
     );
     assert_eq!(run.outcome.exit_code, 2);
@@ -970,23 +936,6 @@ fn text_error_escapes_control_characters_from_arguments() {
 // ---------- 코드 리뷰: 추천 명령은 실행 가능해야 하고 힌트는 실제 원인을 말해야 한다 ----------
 
 #[test]
-fn planned_type_with_another_invalid_argument_suggests_no_command() {
-    // inquiry로 바꿔도 --limit 500 때문에 실패하므로 추천하지 않는다.
-    let run = run_offline(&[
-        "ruling",
-        "search",
-        "상속주택",
-        "--type",
-        "advance-ruling",
-        "--limit",
-        "500",
-    ]);
-    let error = failure(&run);
-    assert_eq!(error["code"], "unsupported");
-    assert_eq!(error["suggested_commands"], serde_json::json!([]));
-}
-
-#[test]
 fn filter_options_with_dates_out_of_order_suggest_no_command() {
     let run = run_offline(&[
         "ruling",
@@ -1098,12 +1047,7 @@ fn suggested_search_commands_parse_back_and_succeed() {
             "ruling", "search", " -foo", "--type", "inquiry", "--limit", "500",
         ],
         &[
-            "ruling",
-            "search",
-            "--type",
-            "advance-ruling",
-            "--",
-            "-상속",
+            "ruling", "search", "--type", "inquiry", "--limit", "500", "--", "-상속",
         ],
         &[
             "ruling",
@@ -2409,23 +2353,25 @@ fn suggested_command_omits_default_filters() {
 }
 
 #[test]
-fn planned_type_suggestion_keeps_the_filters() {
+fn clamped_limit_suggestion_keeps_the_type_and_the_filters() {
     let error = failure(&run_offline(&[
         "ruling",
         "search",
         "상속주택",
         "--type",
         "advance-ruling",
+        "--limit",
+        "500",
         "--exclude",
         "증여",
         "--tax",
         "법인세",
     ]));
-    assert_eq!(error["code"], "unsupported");
+    assert_eq!(error["code"], "invalid_argument");
     assert_eq!(
         error["suggested_commands"],
         serde_json::json!([
-            "taxsift-ingest ruling search 상속주택 --type inquiry --exclude 증여 --tax 법인세"
+            "taxsift-ingest ruling search 상속주택 --type advance-ruling --limit 50 --exclude 증여 --tax 법인세"
         ])
     );
 }

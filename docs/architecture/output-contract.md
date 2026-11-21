@@ -385,7 +385,7 @@
 | `capabilities.json` | `capabilities` | stdout | 0 | cli-spec.md에서 만든 값. `cli_version`은 예시 값. `diagnostics`는 읽기 없음(0, `none`) |
 | `cache-clear.json` | `cache clear` | stdout | 0 | 가상. 경로는 예시 값 |
 | `error-invalid-argument.json` | `ruling search 상속주택 --type inquiry --limit 500` | stderr | 2 | cli-spec.md 11절 |
-| `error-unsupported.json` | `ruling search 상속주택 --type advance-ruling` | stderr | 2 | cli-spec.md 11절 |
+| `error-unsupported.json` | `precedent search 부당행위계산부인 --type tribunal` | stderr | 2 | 실제 CLI 출력(2026-11-21, #12 전). `diagnostics`는 생략 |
 | `error-config-missing.json` | `law search 상속세` (키 없음) | stderr | 3 | cli-spec.md 8절 |
 | `error-not-found.json` | `ruling get --id 999999999999999999` | stderr | 4 | 실측(`detail-missing-id`) |
 | `error-ambiguous.json` | `ruling get --number 서면-2025-법규재산-4289` | stderr | 5 | 가상. 두 번째 후보는 만든 값이다 |

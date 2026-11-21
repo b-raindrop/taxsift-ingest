@@ -64,8 +64,8 @@ taxsift-ingest --version | -V
 | 그룹 | 값 | 원천 코드 | 자료 | 조사 근거 | 지원 상태 |
 |---|---|---|---|---|---|
 | `ruling` | `inquiry` | `02` | 질의회신 | 검색·상세 실측 | MVP |
-| `ruling` | `advance-ruling` | `01` | 사전답변 | 검색·상세 실측 | 예정(#11) |
-| `ruling` | `standard-advice` | `03` | 과세기준자문 | 검색·상세 실측 | 예정(#11) |
+| `ruling` | `advance-ruling` | `01` | 사전답변 | 검색·상세 실측(2026-11-17, 2026-11-21 재확인) | 지원(#11) |
+| `ruling` | `standard-advice` | `03` | 과세기준자문 | 검색·상세 실측(2026-11-17, 2026-11-21 재확인) | 지원(#11) |
 | `precedent` | `review` | `07` | 심사청구 | 검색·상세 실측 | 예정(#12) |
 | `precedent` | `tribunal` | `08` | 심판청구(조세심판원) | 검색·상세 실측 | 예정(#12) |
 | `precedent` | `court` | `09` | 판례(법원) | 검색·상세 실측. 상세 본문은 안내 문장뿐일 수 있다 | 예정(#12) |
@@ -81,11 +81,11 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | 명령 | MVP | 구현 이슈 | 원천 요청 | 조사 근거 |
 |---|---|---|---|---|
 | `ruling search --type inquiry` | 지원 | #6, #8 | `ASIPDI002PR01`, `dcmClCdCtl=["001_02"]` | #1 4·5절 |
-| `ruling get --id` | 지원(질의회신만) | #7, #8 | `ASIQTB002PR01` | #1 6절 |
-| `ruling get --number` | 지원(질의회신만) | #7, #8 | 문서번호로 검색한 뒤 상세 조회 | #1 7절 |
+| `ruling get --id` | 지원(해석례 세 유형) | #7, #8, #11 | `ASIQTB002PR01` | #1 6절 |
+| `ruling get --number` | 지원(해석례 세 유형) | #7, #8, #11 | 문서번호로 검색한 뒤 상세 조회 | #1 7절 |
 | `capabilities` | 지원 | #8 | 없음(네트워크를 쓰지 않음) | — |
 | `cache clear` | 지원 | #10 | 없음(캐시 파일만 지움) | — |
-| `ruling search`·`get`의 사전답변·과세기준자문 | 예정 | #11 | 위와 같음 | #1 4절 |
+| `ruling search`·`get`의 사전답변·과세기준자문 | 지원 | #11 | 질의회신과 같다. 검색은 `dcmClCdCtl=["001_01"]`·`["001_03"]` | #1 4절 |
 | `precedent search`·`get` | 예정 | #12 | 위와 같음, 컬렉션만 다름 | #1 4절 |
 | `law search` | 예정 | #19 | `lawSearch.do?target=law` | #2 5절 |
 | `law get` | 예정 | #19 | `lawService.do?target=eflaw` | #2 6·8절 |
@@ -148,7 +148,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - `ntstDcmId`로 상세를 조회한다.
 - 원천이 `dcmDVO=null`을 돌려주면 `not_found`다(#1 6절).
 - 문서가 있지만 그룹이 다르면 `type_mismatch`다. 예를 들어 `ruling get --id`로 심판청구 문서를 조회하면, 오류에 `taxsift-ingest precedent get --id <ID>`를 넣는다. 다른 그룹의 결과를 대신 출력하지 않는다.
-- 문서 유형이 그룹에 맞지만 예정 상태이면 `unsupported`다(MVP의 `ruling get`에서 사전답변·과세기준자문). ID만으로는 유형을 알 수 없으므로, 이 판정은 상세 응답을 받은 뒤에 한다.
+- 해석례 세 유형(질의회신·사전답변·과세기준자문)은 모두 그대로 출력한다. 세 유형은 상세 응답의 구조가 같다(2026-11-21 재확인: 결정유형 `ZZ`, 생산기관 `01`, HTML 본문과 회신 문장). 문서구분 코드가 3절 유형 표에 없으면 `unsupported`(`issue` `null`, `supported_values`는 해석례 세 유형)다. ID만으로는 유형을 알 수 없으므로, 이 판정은 상세 응답을 받은 뒤에 한다.
 
 ### `--number`
 
@@ -276,13 +276,16 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest ruling search "상속주택" --type inquiry` | 성공. 질의회신 최대 10건, 생산일자 내림차순 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --page 2 --limit 20 --from 2025-01-01` | 성공. 2025-01-01 이후 21~40번째 |
 | `taxsift-ingest ruling search "존재하지않는검색어" --type inquiry` | 성공. 빈 목록 |
-| `taxsift-ingest ruling get --id 010000000000017476` | 성공 또는 `type_mismatch`(질의회신이 아니면) |
+| `taxsift-ingest ruling get --id 010000000000017476` | 성공 또는 `type_mismatch`(해석례가 아니면) |
+| `taxsift-ingest ruling get --number 기준-2026-법규재산-0089` | 성공. 과세기준자문 |
 | `taxsift-ingest ruling get --number 서면-2025-법규재산-4289` | 성공. 압축형 `서면2025법규재산4289`도 같다 |
 | `taxsift-ingest ruling get --id 999999999999999999` | `not_found` |
 | `taxsift-ingest ruling get --id 010000000000017476 --number 서면-2025-법규재산-4289` | `invalid_argument`. 둘 중 하나만 |
 | `taxsift-ingest ruling search "상속주택"` | `invalid_argument`. `--type` 누락, 허용 값 안내 |
 | `taxsift-ingest ruling search "상속주택" --type tribunal` | `invalid_argument`. `tribunal`은 `precedent`의 값 |
-| `taxsift-ingest ruling search "상속주택" --type advance-ruling` | `unsupported`. #11 |
+| `taxsift-ingest ruling search "상속주택" --type advance-ruling` | 성공. 사전답변 최대 10건 |
+| `taxsift-ingest ruling search "상속주택" --type standard-advice` | 성공. 과세기준자문 최대 10건 |
+| `taxsift-ingest precedent search "부당행위계산부인" --type tribunal` | `unsupported`. #12 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --limit 500` | `invalid_argument`. 최댓값 50 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --from 2025-13-01` | `invalid_argument`. 없는 날짜 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --from 2025-12-31 --to 2025-01-01` | `invalid_argument`. 시작일이 끝일보다 늦음 |

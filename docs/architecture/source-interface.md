@@ -239,3 +239,13 @@ curl -sS -A 'taxsift-ingest-research/0.1' \
 | `search-inquiry-exclude` | 질의회신 "상속주택", `exclVcbCtl=["증여"]`, `viewCount=20`. 응답은 `body`의 첫 2행만 남겼다(`top`은 그대로, 총 3,470건) |
 | `search-inquiry-tax` | 같은 검색, `ntstTlawClCdList=["307"]`. `body`의 첫 2행만 남겼다(`top`은 그대로, 총 4,629건) |
 | `codes-tax-19387` | 세목 코드표 조회(`ACMCMA001MR01`, `cmnClsfCd=19387`). 검색 화면이 보여 주는 15개(`cdVval`이 3으로 시작하는 코드와 999)만 남기고, 항목마다 `cdVval`, `cdVvalKrnNm`, `cmnClsfCd` 세 필드만 남겼다 |
+
+2026-11-21 13:09 KST(#11)에 더한 표본이다. 요청 4회(검색 2, 상세 2)를 3초 간격으로 보냈다. 입력자 식별값(`INPT_OPTR_*`, `inptOptr*`, `*UserId`)은 검색 행 안의 유사 문서(`smlrDcmClCtl`)까지 모두 `MASKED`로 바꿨고, `wnSessionUuid`도 `MASKED`다. 그 밖의 값은 원본 그대로다.
+
+| 파일 이름 앞부분 | 내용 |
+|---|---|
+| `search-advance-ruling` | 사전답변(`001_01`) "상속주택", `viewCount=2`. 총 817건. 행의 `NTST_DCM_CL_CD`는 `01`, `LBL1_TTL`은 "사전답변" |
+| `search-standard-advice` | 과세기준자문(`001_03`) "상속주택", `viewCount=2`. 총 83건 |
+| `detail-standard-advice` | 과세기준자문 `기준-2026-법규재산-0089`(`200000000000022898`) 상세. 결정유형 `ZZ`, 생산기관 `01`, HTML 본문 78,842바이트, 관련 법령 2건, 관련 문서 1건 |
+
+같은 때 사전답변 `사전-2026-법규재산-1542`도 상세 조회했다. 구조는 `detail-advance-ruling`과 같았다(결정유형 `ZZ`, 생산기관 `01`, HTML 본문, 관련 문서 1건). 세 해석례 유형의 상세 응답 구조가 같아 유형별로 다르게 읽을 필드는 없다(cli-spec.md 7절).

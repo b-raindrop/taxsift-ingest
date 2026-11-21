@@ -3,15 +3,18 @@
 국세 관련 자료를 검색하고 원문을 조회하는 Rust CLI입니다. 실행 파일 이름은 `taxsift-ingest`입니다.
 
 - 법령(법률·시행령·시행규칙, 조문): 국가법령정보 Open API. 인증키(OC)가 필요합니다. 환경 변수 `TAXSIFT_INGEST_LAW_OC`나 `LAW_OC`, 또는 `~/.config/taxsift-ingest/config.json`의 `law.oc`에 넣습니다.
-- 예규·질의회신·심판례·판례: 국세법령정보시스템(taxlaw.nts.go.kr). 인증키가 필요 없습니다.
+- 예규·해석례(질의회신·사전답변·과세기준자문)·심판례·판례: 국세법령정보시스템(taxlaw.nts.go.kr). 인증키가 필요 없습니다.
 
 ## 사용 방법
 
-출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). 이 버전에서 실행할 수 있는 명령은 아래와 같고(`law` 명령은 국가법령정보 인증키 `TAXSIFT_INGEST_LAW_OC`·`LAW_OC`·설정 파일 `law.oc`가 있어야 하며, 없으면 요청 전에 `config_missing`(종료 코드 3)으로 끝납니다), 나머지(`precedent`, 사전답변·과세기준자문)는 문법은 받지만 `unsupported`(종료 코드 2)로 끝납니다. 지원 상태와 구현 이슈 번호는 `capabilities`에서 확인합니다.
+출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). 이 버전에서 실행할 수 있는 명령은 아래와 같고(`law` 명령은 국가법령정보 인증키 `TAXSIFT_INGEST_LAW_OC`·`LAW_OC`·설정 파일 `law.oc`가 있어야 하며, 없으면 요청 전에 `config_missing`(종료 코드 3)으로 끝납니다), 나머지(`precedent`)는 문법은 받지만 `unsupported`(종료 코드 2)로 끝납니다. 지원 상태와 구현 이슈 번호는 `capabilities`에서 확인합니다.
 
 ```bash
-# 질의회신 검색. 결과의 id를 get --id에 그대로 넣는다
+# 해석례 검색. --type은 inquiry(질의회신), advance-ruling(사전답변), standard-advice(과세기준자문) 중 하나다.
+# 결과의 id를 get --id에 그대로 넣는다
 taxsift-ingest ruling search 상속주택 --type inquiry --limit 5
+taxsift-ingest ruling search 상속주택 --type advance-ruling --limit 5
+taxsift-ingest ruling search 상속주택 --type standard-advice --limit 5
 taxsift-ingest ruling search 상속주택 --type inquiry --from 2025-01-01 --to 2025-12-31 --page 2
 
 # 필터와 정렬. --exclude(제외어)와 --tax(세목)는 여러 번 쓸 수 있고, --tax를 여러 번 주면 합집합이다.
@@ -26,6 +29,7 @@ taxsift-ingest ruling get --id 200000000000024072 --max-chars 3000 --offset 3000
 # 문서번호로 조회. 하이픈형과 압축형(서면2025법규재산4289) 모두 받는다.
 # 하나로 정할 수 없으면 첫 건을 고르지 않고 ambiguous·lookup_incomplete(종료 코드 5)와 후보의 get --id 명령을 낸다
 taxsift-ingest ruling get --number 서면-2025-법규재산-4289
+taxsift-ingest ruling get --number 기준-2026-법규재산-0089
 
 # 법령 검색. 이름이 같은 법령은 고르지 않고 모두 출력한다. 결과의 law_id(6자리)를 아래에 넣는다
 taxsift-ingest law search "상속세 및 증여세법"
