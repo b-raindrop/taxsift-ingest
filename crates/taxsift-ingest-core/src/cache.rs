@@ -158,15 +158,52 @@ fn check_plain_metadata(meta: &std::fs::Metadata) -> std::io::Result<()> {
 }
 
 /// 이미 있는 경로가 링크가 하나뿐인 일반 파일이고 다른 사용자가 바꿀 수 없는지 본다(없으면 통과).
+/// Windows는 메타데이터로 링크 수를 알 수 없어, 링크를 따라가지 않고 속성만 읽는 핸들을 열어 확인한다.
 fn check_plain_file(path: &Path) -> std::io::Result<()> {
     match std::fs::symlink_metadata(path) {
         Ok(meta) => {
             check_plain_metadata(&meta)?;
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::OpenOptionsExt;
+                let mut options = std::fs::OpenOptions::new();
+                options.access_mode(windows_sys::Win32::Storage::FileSystem::FILE_READ_ATTRIBUTES);
+                no_follow(&mut options);
+                check_handle(&options.open(path)?)?;
+            }
             check_file_acl(path)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
     }
+}
+
+/// 연 핸들이 가리키는 파일의 링크 수와 재분석 지점(심볼릭 링크·정션 등) 여부를 본다(#39). 표준 라이브러리는 Windows
+/// 링크 수를 안정 API로 주지 않아 `GetFileInformationByHandle`을 직접 부른다. Unix는 `check_plain_metadata`가 본다.
+#[cfg(windows)]
+fn check_handle(file: &File) -> std::io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, GetFileInformationByHandle,
+    };
+    // SAFETY: BY_HANDLE_FILE_INFORMATION은 정수만 담은 구조체라 0으로 채워도 된다. 핸들은 file이 살아 있는 동안 유효하다.
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let refuse = |why: &str| {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            why.to_string(),
+        ))
+    };
+    if info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return refuse("재분석 지점(링크)이라서 쓰지 않는다");
+    }
+    if info.nNumberOfLinks > 1 {
+        return refuse("하드 링크가 있는 파일이라서 쓰지 않는다");
+    }
+    Ok(())
 }
 
 /// 파일의 macOS ACL이 다른 사용자에게 쓰기를 주면 거부한다. 파일의 쓰기·덧붙이기 권한은 폴더의 이름 만들기와 같은
@@ -194,7 +231,8 @@ fn check_cache_files(path: &Path) -> std::io::Result<()> {
 
 /// 잠금·간격 파일을 연다(없으면 Unix에서 0600으로 만든다). 연 핸들이 링크가 하나뿐인 일반 파일이어야 한다.
 /// Unix에서는 `O_NOFOLLOW`로 마지막 이름이 심볼릭 링크면 열지 않고, `O_NONBLOCK`으로 FIFO에서 멈추지 않는다.
-/// 확인과 열기가 한 번의 시스템 호출이라 사이에 바꿔치기할 틈이 없다. 열기 전 검사는 그 밖의 플랫폼을 위한 것이다.
+/// Windows에서는 `FILE_FLAG_OPEN_REPARSE_POINT`로 링크 자체를 열고, 연 핸들의 속성과 링크 수를 본다.
+/// 확인과 열기(또는 연 핸들 확인)가 같은 파일을 보므로 사이에 바꿔치기할 틈이 없다.
 fn open_plain(path: &Path, read: bool) -> std::io::Result<File> {
     check_plain_file(path)?;
     let mut options = std::fs::OpenOptions::new();
@@ -204,19 +242,27 @@ fn open_plain(path: &Path, read: bool) -> std::io::Result<File> {
     no_follow(&mut options);
     let file = options.open(path)?;
     check_plain_metadata(&file.metadata()?)?;
+    #[cfg(windows)]
+    check_handle(&file)?;
     check_file_acl(path)?;
     Ok(file)
 }
 
-/// 마지막 이름이 심볼릭 링크면 열지 않고(`O_NOFOLLOW`), FIFO 같은 특수 파일에서 기다리지 않는다(`O_NONBLOCK`).
-/// 일반 파일의 읽기·쓰기에는 `O_NONBLOCK`이 영향을 주지 않는다.
+/// 마지막 이름이 링크면 따라가지 않는다. Unix는 `O_NOFOLLOW`(링크면 열지 않음)와 `O_NONBLOCK`(FIFO 같은 특수
+/// 파일에서 기다리지 않음, 일반 파일의 읽기·쓰기에는 영향 없음), Windows는 `FILE_FLAG_OPEN_REPARSE_POINT`(링크
+/// 자체를 연다. 그 핸들은 `check_handle`이 거부한다).
 fn no_follow(options: &mut std::fs::OpenOptions) {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    #[cfg(not(any(unix, windows)))]
     let _ = options;
 }
 
@@ -1220,18 +1266,13 @@ impl<T: Transport> ThrottleTransport<T> {
 
 impl<T: Transport> Transport for ThrottleTransport<T> {
     fn send(&self, request: &Request) -> Result<Response, TransportError> {
-        // Windows에서는 표준 라이브러리로 하드 링크 수를 확인할 수 없어 간격 파일을 쓰지 않는다. 간격은 이
-        // 프로세스 안에서만 지킨다(설계상 제한이라 `unavailable`로 표시하지 않는다, #39).
-        let shared_path = if cfg!(unix) {
-            match self.handle.throttle_path(self.source) {
-                Some(path) => Some(path),
-                None => {
-                    self.diagnostics.mark_unavailable();
-                    None
-                }
+        // 간격 파일을 쓸 수 없으면(캐시 위치 없음, 신뢰할 수 없는 폴더) 간격은 이 프로세스 안에서만 지킨다.
+        let shared_path = match self.handle.throttle_path(self.source) {
+            Some(path) => Some(path),
+            None => {
+                self.diagnostics.mark_unavailable();
+                None
             }
-        } else {
-            None
         };
         let lock = match shared_path {
             Some(path) => match self.lock_before(&path) {

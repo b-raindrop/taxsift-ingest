@@ -1940,34 +1940,59 @@ mod special_files {
             .expect("FIFO 잠금 파일을 열다 멈췄다");
         assert!(failed, "특수 파일은 쓰지 않고 캐시 없이 간다");
     }
+}
 
-    #[test]
-    fn a_hard_linked_throttle_file_is_not_written_and_spacing_stays_in_process() {
-        let env = Env::new();
-        std::fs::create_dir_all(env.dir.path()).unwrap();
-        let victim = env.dir.path().join("victim.txt");
-        std::fs::write(&victim, b"keep me").unwrap();
-        std::fs::hard_link(&victim, throttle_file(&env, Source::Law)).unwrap();
-        let sleeper = RecordingSleeper::new(&env.clock);
-        let t = throttled(
-            &env,
-            FakeTransport::new(vec![ok(), ok()]),
-            Source::Law,
-            Duration::from_secs(2),
-            &sleeper,
-        );
+// Windows에서도 링크 수가 1이 아닌 간격 파일은 쓰지 않는다(#39).
+#[test]
+fn a_hard_linked_throttle_file_is_not_written_and_spacing_stays_in_process() {
+    let env = Env::new();
+    std::fs::create_dir_all(env.dir.path()).unwrap();
+    let victim = env.dir.path().join("victim.txt");
+    std::fs::write(&victim, b"keep me").unwrap();
+    std::fs::hard_link(&victim, throttle_file(&env, Source::Law)).unwrap();
+    let sleeper = RecordingSleeper::new(&env.clock);
+    let t = throttled(
+        &env,
+        FakeTransport::new(vec![ok(), ok()]),
+        Source::Law,
+        Duration::from_secs(2),
+        &sleeper,
+    );
 
-        t.send(&get_request()).unwrap();
-        t.send(&get_request()).unwrap();
+    t.send(&get_request()).unwrap();
+    t.send(&get_request()).unwrap();
 
-        assert_eq!(std::fs::read(&victim).unwrap(), b"keep me");
-        assert_eq!(
-            sleeper.millis(),
-            vec![2000],
-            "간격은 프로세스 안에서 지킨다"
-        );
-        assert_eq!(env.state(), CacheState::Unavailable);
-    }
+    assert_eq!(std::fs::read(&victim).unwrap(), b"keep me");
+    assert_eq!(
+        sleeper.millis(),
+        vec![2000],
+        "간격은 프로세스 안에서 지킨다"
+    );
+    assert_eq!(env.state(), CacheState::Unavailable);
+}
+
+/// Windows의 심볼릭 링크(재분석 지점) 간격 파일은 따라가지 않는다(#39). GitHub Windows runner는 관리자라 링크를 만들 수 있다.
+#[cfg(windows)]
+#[test]
+fn a_symlinked_throttle_file_is_not_followed_on_windows() {
+    let env = Env::new();
+    std::fs::create_dir_all(env.dir.path()).unwrap();
+    let victim = env.dir.path().join("victim.txt");
+    std::fs::write(&victim, b"keep me").unwrap();
+    std::os::windows::fs::symlink_file(&victim, throttle_file(&env, Source::Law)).unwrap();
+    let sleeper = RecordingSleeper::new(&env.clock);
+    let t = throttled(
+        &env,
+        FakeTransport::new(vec![ok()]),
+        Source::Law,
+        Duration::from_secs(2),
+        &sleeper,
+    );
+
+    t.send(&get_request()).unwrap();
+
+    assert_eq!(std::fs::read(&victim).unwrap(), b"keep me");
+    assert_eq!(env.state(), CacheState::Unavailable);
 }
 
 // ========== 5회차 리뷰 ==========
