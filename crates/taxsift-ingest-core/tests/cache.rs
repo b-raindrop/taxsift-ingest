@@ -1945,15 +1945,27 @@ fn a_hard_linked_throttle_file_is_not_written_and_spacing_stays_in_process() {
     assert_eq!(env.state(), CacheState::Unavailable);
 }
 
-/// Windows의 심볼릭 링크(재분석 지점) 간격 파일은 따라가지 않는다(#39). GitHub Windows runner는 관리자라 링크를 만들 수 있다.
+/// Windows의 심볼릭 링크(재분석 지점) 간격 파일은 따라가지 않는다(#39). 링크를 만들려면 관리자 권한이나 개발자
+/// 모드가 필요하다. 그 권한이 없는 개발 PC에서는 건너뛰고, CI(`CI` 환경 변수가 있음)에서는 반드시 실행한다.
 #[cfg(windows)]
 #[test]
 fn a_symlinked_throttle_file_is_not_followed_on_windows() {
+    /// `ERROR_PRIVILEGE_NOT_HELD`
+    const PRIVILEGE_NOT_HELD: i32 = 1314;
     let env = Env::new();
     std::fs::create_dir_all(env.dir.path()).unwrap();
     let victim = env.dir.path().join("victim.txt");
     std::fs::write(&victim, b"keep me").unwrap();
-    std::os::windows::fs::symlink_file(&victim, throttle_file(&env, Source::Law)).unwrap();
+    match std::os::windows::fs::symlink_file(&victim, throttle_file(&env, Source::Law)) {
+        Ok(()) => {}
+        Err(e)
+            if e.raw_os_error() == Some(PRIVILEGE_NOT_HELD) && std::env::var_os("CI").is_none() =>
+        {
+            eprintln!("심볼릭 링크를 만들 권한이 없어 건너뛴다");
+            return;
+        }
+        Err(e) => panic!("심볼릭 링크를 만들지 못했다: {e}"),
+    }
     let sleeper = RecordingSleeper::new(&env.clock);
     let t = throttled(
         &env,
