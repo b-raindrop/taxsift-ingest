@@ -1,0 +1,140 @@
+//! 캐시 폴더와 상위 경로의 신뢰 검사(#37). 다른 로컬 사용자가 이름을 바꿔치기할 수 있는 곳의 캐시는 쓰지 않는다.
+//! 소유자·권한 검사는 Unix에서만 한다.
+#![cfg(unix)]
+
+mod support;
+
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use support::FakeClock;
+use taxsift_ingest_core::cache::{CACHE_FILE_NAME, CacheOptions, CacheStore, StoreHandle, clear};
+use taxsift_ingest_core::diagnostics::Diagnostics;
+use taxsift_ingest_core::model::Source;
+
+const T0: i64 = 1_800_000_000_000;
+
+fn chmod(path: &Path, mode: u32) {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// `parent` 아래에 소유자만 쓰는(0700) 폴더를 만든다.
+fn private_dir(parent: &Path, name: &str) -> PathBuf {
+    let dir = parent.join(name);
+    std::fs::create_dir(&dir).unwrap();
+    chmod(&dir, 0o700);
+    dir
+}
+
+fn open(cache_dir: &Path) -> bool {
+    CacheStore::open(
+        &cache_dir.join(CACHE_FILE_NAME),
+        &CacheOptions::default(),
+        &FakeClock::at(T0),
+    )
+    .is_ok()
+}
+
+fn handle(cache_dir: &Path) -> StoreHandle {
+    StoreHandle::new(
+        Some(cache_dir.join(CACHE_FILE_NAME)),
+        CacheOptions::default(),
+        Rc::new(FakeClock::at(T0)),
+        Rc::new(Diagnostics::new()),
+    )
+}
+
+#[test]
+fn a_cache_directory_writable_by_others_is_not_used() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cache = private_dir(tmp.path(), "c");
+    chmod(&cache, 0o777);
+
+    assert!(!open(&cache));
+    assert!(!cache.join(CACHE_FILE_NAME).exists());
+    assert!(handle(&cache).throttle_path(Source::Nts).is_none());
+}
+
+#[test]
+fn a_cache_directory_inside_a_parent_writable_by_others_is_not_used() {
+    let tmp = tempfile::tempdir().unwrap();
+    let shared = private_dir(tmp.path(), "shared");
+    chmod(&shared, 0o777);
+    let cache = private_dir(&shared, "c");
+
+    // 다른 사용자가 `shared` 안의 `c`를 지우고 자기 폴더나 링크로 바꿀 수 있다.
+    assert!(!open(&cache));
+    assert!(handle(&cache).throttle_path(Source::Nts).is_none());
+}
+
+#[test]
+fn a_parent_writable_by_others_with_the_sticky_bit_is_allowed() {
+    let tmp = tempfile::tempdir().unwrap();
+    // /tmp처럼 누구나 쓰지만 남의 항목은 지우거나 바꿀 수 없는 폴더.
+    let shared = private_dir(tmp.path(), "shared");
+    chmod(&shared, 0o1777);
+    let cache = private_dir(&shared, "c");
+
+    assert!(open(&cache));
+}
+
+#[test]
+fn a_symlink_in_a_trusted_ancestor_is_followed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let real = private_dir(tmp.path(), "real");
+    symlink(&real, tmp.path().join("link")).unwrap();
+
+    // macOS의 /var → /private/var처럼 다른 사용자가 바꿀 수 없는 링크는 정상 경로다.
+    assert!(open(&tmp.path().join("link").join("c")));
+    assert!(real.join("c").join(CACHE_FILE_NAME).exists());
+}
+
+#[test]
+fn a_symlink_inside_a_directory_writable_by_others_is_not_followed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let real = private_dir(tmp.path(), "real");
+    let shared = private_dir(tmp.path(), "shared");
+    symlink(&real, shared.join("link")).unwrap();
+    chmod(&shared, 0o777);
+
+    // 링크가 든 폴더를 다른 사용자가 쓸 수 있으면 링크를 바꿔 다른 곳을 가리키게 할 수 있다.
+    assert!(!open(&shared.join("link").join("c")));
+    assert!(!real.join("c").exists());
+}
+
+#[test]
+fn a_symlink_pointing_into_a_directory_writable_by_others_is_not_followed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let shared = private_dir(tmp.path(), "shared");
+    let real = private_dir(&shared, "real");
+    chmod(&shared, 0o777);
+    // 링크 자체는 안전한 곳에 있지만 가리키는 곳의 상위 폴더를 다른 사용자가 바꿀 수 있다.
+    symlink(&real, tmp.path().join("link")).unwrap();
+
+    assert!(!open(&tmp.path().join("link").join("c")));
+    assert!(!real.join("c").exists());
+}
+
+#[test]
+fn clear_refuses_a_cache_in_a_directory_writable_by_others() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cache = private_dir(tmp.path(), "c");
+    assert!(open(&cache));
+    chmod(&cache, 0o777);
+
+    assert!(clear(&cache.join(CACHE_FILE_NAME)).is_err());
+
+    assert!(cache.join(CACHE_FILE_NAME).exists());
+}
+
+#[test]
+fn a_new_cache_directory_is_created_private() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cache = tmp.path().join("a").join("b");
+
+    assert!(open(&cache));
+
+    let mode = std::fs::metadata(&cache).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o700, "{mode:o}");
+}
