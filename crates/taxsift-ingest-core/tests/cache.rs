@@ -11,8 +11,8 @@ use rusqlite::Connection;
 use serde_json::json;
 use support::{FakeClock, FakeTransport, RecordingSleeper, response, sample};
 use taxsift_ingest_core::cache::{
-    CACHE_FILE_NAME, CacheOptions, CacheStore, ClientCache, StoreHandle, ThrottleTransport,
-    cache_key, canonical_json, clear, recover,
+    CACHE_APPLICATION_ID, CACHE_FILE_NAME, CacheOptions, CacheStore, ClientCache, StoreHandle,
+    ThrottleTransport, cache_key, canonical_json, clear, recover,
 };
 use taxsift_ingest_core::diagnostics::{CacheState, Diagnostics};
 use taxsift_ingest_core::http::{Request, RunBudget, Transport, TransportError};
@@ -86,6 +86,46 @@ fn budget(env: &Env) -> Rc<RunBudget> {
 
 fn store(env: &Env) -> CacheStore {
     CacheStore::open(&env.path(), &options(), &env.clock).unwrap()
+}
+
+/// 이 캐시가 만든 파일을 망가뜨린다. 헤더(첫 쪽)는 멀쩡해서 우리 파일임은 알아보지만, 데이터 쪽이 깨져
+/// 점검(`quick_check`)에 걸린다. 망가뜨린 뒤의 파일 바이트를 돌려준다.
+fn corrupt_our_cache(env: &Env) -> Vec<u8> {
+    {
+        let store = store(env);
+        for i in 0..200 {
+            store
+                .put(&format!("key-{i}"), &[b'x'; 2000], None, T0, HOUR)
+                .unwrap();
+        }
+    }
+    let mut bytes = std::fs::read(env.path()).unwrap();
+    assert!(bytes.len() > 20_000, "{}", bytes.len());
+    for byte in bytes.iter_mut().skip(8192).take(8192) {
+        *byte = 0xFF;
+    }
+    // WAL에 남은 내용이 덮어쓰지 않도록 본 파일에 모두 반영된 상태에서 시험한다.
+    for suffix in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", env.path().display()));
+    }
+    std::fs::write(env.path(), &bytes).unwrap();
+    bytes
+}
+
+/// `corrupt_our_cache`로 망가뜨린 그 파일인지(길이와 망가뜨린 쪽). 머리말의 변경 횟수는 SQLite가 열 때 바꿀 수 있어 보지 않는다.
+fn assert_same_corrupt_file(actual: &[u8], corrupted: &[u8]) {
+    assert_eq!(actual.len(), corrupted.len());
+    assert_eq!(actual[8192..16384], corrupted[8192..16384]);
+}
+
+/// 다른 프로그램의 SQLite 파일(우리 표시 없음, 표 하나).
+fn write_foreign_database(path: &Path, rows: usize) {
+    let conn = Connection::open(path).unwrap();
+    conn.execute_batch("CREATE TABLE theirs (x BLOB);").unwrap();
+    for _ in 0..rows {
+        conn.execute("INSERT INTO theirs VALUES (?1)", [vec![7_u8; 4096]])
+            .unwrap();
+    }
 }
 
 // ---------- 저장소 ----------
@@ -165,47 +205,24 @@ fn state_persists_across_opens_of_the_same_file() {
 }
 
 #[test]
-fn garbage_file_is_moved_aside_and_the_cache_is_recreated() {
+fn a_file_that_is_not_our_database_is_left_alone_and_the_cache_is_unavailable() {
     let env = Env::new();
     std::fs::write(env.path(), b"this is not a sqlite database at all").unwrap();
 
-    let store = store(&env);
+    // 우리가 만든 파일인지 알 수 없으면 옮기거나 지우지 않는다(다른 프로그램의 파일일 수 있다).
+    assert!(CacheStore::open(&env.path(), &options(), &env.clock).is_err());
 
-    let moved = env
-        .dir
-        .path()
-        .join(format!("{CACHE_FILE_NAME}.corrupt-{T0}"));
     assert_eq!(
-        std::fs::read(&moved).unwrap(),
-        b"this is not a sqlite database at all",
-        "원본은 지우지 않고 옮겨 둔다"
+        std::fs::read(env.path()).unwrap(),
+        b"this is not a sqlite database at all"
     );
-    store.put("k", b"v", None, T0, HOUR).unwrap();
-    assert_eq!(store.get("k", T0 + 1).unwrap().unwrap().body, b"v");
+    assert!(corrupt_files(env.dir.path()).is_empty());
 }
 
 #[test]
-fn a_database_that_fails_quick_check_is_moved_aside() {
+fn our_database_that_fails_quick_check_is_moved_aside() {
     let env = Env::new();
-    {
-        let store = store(&env);
-        for i in 0..200 {
-            store
-                .put(&format!("key-{i}"), &[b'x'; 2000], None, T0, HOUR)
-                .unwrap();
-        }
-    }
-    // 첫 쪽(헤더) 뒤의 데이터 쪽을 망가뜨린다. 헤더는 멀쩡해서 열리지만 검사에는 걸린다.
-    let mut bytes = std::fs::read(env.path()).unwrap();
-    assert!(bytes.len() > 20_000, "{}", bytes.len());
-    for byte in bytes.iter_mut().skip(8192).take(8192) {
-        *byte = 0xFF;
-    }
-    // WAL에 남은 내용이 덮어쓰지 않도록 본 파일에 모두 반영된 상태에서 시험한다.
-    for suffix in ["-wal", "-shm"] {
-        let _ = std::fs::remove_file(format!("{}{suffix}", env.path().display()));
-    }
-    std::fs::write(env.path(), bytes).unwrap();
+    let corrupted = corrupt_our_cache(&env);
 
     let store = CacheStore::open(&env.path(), &options(), &env.clock).unwrap();
 
@@ -213,8 +230,36 @@ fn a_database_that_fails_quick_check_is_moved_aside() {
         .dir
         .path()
         .join(format!("{CACHE_FILE_NAME}.corrupt-{T0}"));
-    assert!(moved.exists(), "손상된 파일을 옮기지 않았다");
+    // 원본은 지우지 않고 옮겨 둔다.
+    assert_same_corrupt_file(&std::fs::read(&moved).unwrap(), &corrupted);
     assert_eq!(store.get("key-0", T0 + 1).unwrap(), None);
+}
+
+#[test]
+fn a_foreign_sqlite_database_is_never_modified() {
+    let env = Env::new();
+    write_foreign_database(&env.path(), 3);
+    let before = std::fs::read(env.path()).unwrap();
+
+    assert!(CacheStore::open(&env.path(), &options(), &env.clock).is_err());
+
+    assert_eq!(std::fs::read(env.path()).unwrap(), before);
+}
+
+#[test]
+fn a_foreign_sqlite_database_over_the_cap_is_not_deleted() {
+    let env = Env::new();
+    write_foreign_database(&env.path(), 40);
+    let before = std::fs::read(env.path()).unwrap();
+    let small = CacheOptions {
+        cap_bytes: 64 * 1024,
+        ..options()
+    };
+    assert!(before.len() as u64 > small.cap_bytes * 2);
+
+    assert!(CacheStore::open(&env.path(), &small, &env.clock).is_err());
+
+    assert_eq!(std::fs::read(env.path()).unwrap(), before);
 }
 
 #[test]
@@ -815,9 +860,21 @@ fn a_locked_cache_does_not_fail_the_command_and_is_reported_unavailable() {
 }
 
 #[test]
-fn a_garbage_cache_file_is_recovered_and_the_command_still_caches() {
-    let mut env = Env::new();
+fn a_foreign_cache_file_runs_without_cache_and_is_left_alone() {
+    let env = Env::new();
     std::fs::write(env.path(), b"garbage").unwrap();
+    let body = nts_body();
+    nts_client(&env, false, &[&body])
+        .search(&nts_search_request("상속주택"))
+        .unwrap();
+    assert_eq!(env.state(), CacheState::Unavailable);
+    assert_eq!(std::fs::read(env.path()).unwrap(), b"garbage");
+}
+
+#[test]
+fn our_corrupt_cache_is_recovered_and_the_command_still_caches() {
+    let mut env = Env::new();
+    corrupt_our_cache(&env);
     let body = nts_body();
     nts_client(&env, false, &[&body])
         .search(&nts_search_request("상속주택"))
@@ -1141,7 +1198,7 @@ fn corrupt_files(dir: &Path) -> Vec<PathBuf> {
 #[test]
 fn a_late_recovery_keeps_the_database_another_process_already_recreated() {
     let env = Env::new();
-    std::fs::write(env.path(), b"garbage").unwrap();
+    corrupt_our_cache(&env);
     let first = store(&env); // 이 프로세스가 복구한다.
     first.put("k", b"v", None, T0, DAY).unwrap();
 
@@ -1160,7 +1217,7 @@ fn a_corrupt_file_name_that_already_exists_is_not_overwritten() {
         .path()
         .join(format!("{CACHE_FILE_NAME}.corrupt-{T0}"));
     std::fs::write(&taken, b"keep me").unwrap();
-    std::fs::write(env.path(), b"garbage again").unwrap();
+    let corrupted = corrupt_our_cache(&env);
 
     let _store = store(&env);
 
@@ -1170,13 +1227,13 @@ fn a_corrupt_file_name_that_already_exists_is_not_overwritten() {
         .filter(|p| *p != taken)
         .collect();
     assert_eq!(others.len(), 1, "{others:?}");
-    assert_eq!(std::fs::read(&others[0]).unwrap(), b"garbage again");
+    assert_same_corrupt_file(&std::fs::read(&others[0]).unwrap(), &corrupted);
 }
 
 #[test]
 fn recovery_takes_the_lock_file_in_the_cache_directory() {
     let env = Env::new();
-    std::fs::write(env.path(), b"garbage").unwrap();
+    corrupt_our_cache(&env);
     let _store = store(&env);
     assert!(env.dir.path().join("cache.lock").exists());
 }
@@ -1419,8 +1476,11 @@ fn recorded_start_times_of_two_processes_keep_the_minimum_interval() {
             "시작 간격이 3초보다 짧다: {starts:?}"
         );
     }
-    // 슬롯까지만 기다리고 바로 보낸다(이중 대기가 없다): 시작 간격이 정확히 3초다.
-    assert!(starts.windows(2).all(|p| p[1] - p[0] == 3000), "{starts:?}");
+    // 다음 허용 시각은 앞 요청이 끝난 때부터 센다(요청 0.7초 + 간격 3초). 보내기 직전에 멈춰도 간격이 줄지 않는다.
+    assert!(
+        starts.windows(2).all(|p| p[1] - p[0] == 3_700),
+        "{starts:?}"
+    );
 }
 
 // ========== 2회차 리뷰 ==========
@@ -1450,7 +1510,7 @@ fn a_reservation_beyond_any_possible_run_is_treated_as_a_clock_rollback() {
 #[test]
 fn a_held_recovery_lock_makes_the_cache_unavailable_instead_of_waiting() {
     let env = Env::new();
-    std::fs::write(env.path(), b"garbage").unwrap();
+    let corrupted = corrupt_our_cache(&env);
     let lock = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -1470,12 +1530,11 @@ fn a_held_recovery_lock_makes_the_cache_unavailable_instead_of_waiting() {
         .recv_timeout(Duration::from_secs(20))
         .expect("복구 잠금을 기다리며 멈췄다");
     assert!(failed, "잠금을 못 잡으면 이번 실행은 캐시 없이 간다");
-    assert_eq!(
-        std::fs::read(env.path()).unwrap(),
-        b"garbage",
-        "남의 복구를 건드리지 않는다"
-    );
+    // 남의 복구를 건드리지 않는다: 망가진 파일이 그 자리에 그대로 있고 옮긴 파일도 없다.
+    assert_same_corrupt_file(&std::fs::read(env.path()).unwrap(), &corrupted);
+    assert!(corrupt_files(env.dir.path()).is_empty());
 }
+
 #[test]
 fn writes_stop_while_the_file_stays_over_the_cap() {
     let env = Env::new();
@@ -1510,13 +1569,14 @@ fn writes_stop_while_the_file_stays_over_the_cap() {
 }
 
 #[test]
-fn an_existing_database_without_incremental_vacuum_is_replaced_on_open() {
+fn our_database_without_incremental_vacuum_is_replaced_on_open() {
     let env = Env::new();
     {
         let old = Connection::open(env.path()).unwrap();
-        old.execute_batch(
-            "CREATE TABLE placeholder (x INTEGER); INSERT INTO placeholder VALUES (1);",
-        )
+        old.execute_batch(&format!(
+            "PRAGMA application_id = {CACHE_APPLICATION_ID};
+             CREATE TABLE placeholder (x INTEGER); INSERT INTO placeholder VALUES (1);"
+        ))
         .unwrap();
         let mode: i64 = old
             .query_row("PRAGMA auto_vacuum", [], |r| r.get(0))
@@ -1660,4 +1720,226 @@ fn expiry_is_judged_with_the_time_read_after_opening_the_cache() {
         cache.lookup("k"),
         taxsift_ingest_core::cache::Lookup::Miss
     ));
+}
+
+// ========== 4회차 리뷰 ==========
+
+/// 보내기 전에 `stall_ms`만큼 멈췄다가(시계를 읽은 뒤 실제 전송까지의 지연) 시작 시각을 적고, `latency_ms` 걸리는 전송.
+struct StallingRecorder {
+    clock: FakeClock,
+    starts: Rc<RefCell<Vec<i64>>>,
+    stall_ms: i64,
+    latency_ms: i64,
+}
+
+impl Transport for StallingRecorder {
+    fn send(
+        &self,
+        _request: &Request,
+    ) -> Result<taxsift_ingest_core::http::Response, TransportError> {
+        self.clock.advance(self.stall_ms);
+        self.starts.borrow_mut().push(self.clock.0.get());
+        self.clock.advance(self.latency_ms);
+        ok()
+    }
+}
+
+#[test]
+fn a_stall_between_reading_the_clock_and_sending_does_not_shrink_the_gap() {
+    let env = Env::new();
+    let starts = Rc::new(RefCell::new(Vec::new()));
+    let sleeper: Rc<dyn Sleeper> = Rc::new(RecordingSleeper::new(&env.clock));
+    let process = |stall_ms| {
+        throttled_with(
+            &env,
+            StallingRecorder {
+                clock: env.clock.clone(),
+                starts: Rc::clone(&starts),
+                stall_ms,
+                latency_ms: 100,
+            },
+            Source::Nts,
+            Duration::from_secs(3),
+            Rc::clone(&sleeper),
+            budget(&env),
+        )
+    };
+    let (a, b) = (process(2_000), process(0));
+
+    a.send(&get_request()).unwrap();
+    b.send(&get_request()).unwrap();
+
+    let starts = starts.borrow();
+    assert!(starts[1] - starts[0] >= 3_000, "{starts:?}");
+}
+
+/// 기다릴 때마다 단조 시계는 앞으로, 벽시계는 같은 만큼 뒤로 보내는 대기. 끝없이 돌면 멈춘다.
+struct WallGoesBack {
+    wall: FakeClock,
+    monotonic: FakeClock,
+    calls: std::cell::Cell<u32>,
+}
+
+impl Sleeper for WallGoesBack {
+    fn sleep(&self, duration: Duration) {
+        let ms = i64::try_from(duration.as_millis()).unwrap();
+        self.monotonic.advance(ms);
+        self.wall.advance(-ms);
+        self.calls.set(self.calls.get() + 1);
+        assert!(self.calls.get() < 5_000, "간격 파일 잠금을 끝없이 기다린다");
+    }
+}
+
+#[test]
+fn waiting_for_the_throttle_lock_ends_on_the_monotonic_budget_even_if_the_wall_clock_goes_back() {
+    let env = Env::new();
+    std::fs::create_dir_all(env.dir.path()).unwrap();
+    let held = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(throttle_file(&env, Source::Law))
+        .unwrap();
+    held.lock().unwrap();
+    let monotonic = FakeClock::at(0);
+    let sleeper = WallGoesBack {
+        wall: env.clock.clone(),
+        monotonic: monotonic.clone(),
+        calls: std::cell::Cell::new(0),
+    };
+    let t = throttled_with(
+        &env,
+        FakeTransport::new(vec![]),
+        Source::Law,
+        Duration::from_secs(2),
+        Rc::new(sleeper),
+        Rc::new(RunBudget::standard(Rc::new(monotonic.clone()))),
+    );
+
+    assert_eq!(t.send(&get_request()), Err(TransportError::BudgetExceeded));
+    assert!(
+        (60_000..=60_050).contains(&monotonic.0.get()),
+        "{}",
+        monotonic.0.get()
+    );
+}
+
+#[test]
+fn the_throttle_lock_is_held_until_the_request_returns() {
+    let env = Env::new();
+    let path = env.path();
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    // 다른 프로세스: 간격 0으로 보내고, 응답이 오기 전에 멈춰 있다.
+    let other = std::thread::spawn(move || {
+        struct Blocking {
+            started: std::sync::mpsc::Sender<()>,
+            release: std::sync::mpsc::Receiver<()>,
+        }
+        impl Transport for Blocking {
+            fn send(
+                &self,
+                _request: &Request,
+            ) -> Result<taxsift_ingest_core::http::Response, TransportError> {
+                self.started.send(()).unwrap();
+                self.release.recv().unwrap();
+                ok()
+            }
+        }
+        let clock = FakeClock::at(T0);
+        let diagnostics = Rc::new(Diagnostics::new());
+        let t = ThrottleTransport::new(
+            Blocking {
+                started: started_tx,
+                release: release_rx,
+            },
+            Source::Nts,
+            Duration::ZERO,
+            Rc::new(StoreHandle::new(
+                Some(path),
+                options(),
+                Rc::new(clock.clone()),
+                Rc::clone(&diagnostics),
+            )),
+            Rc::new(clock.clone()),
+            Rc::new(RecordingSleeper::new(&clock)),
+            diagnostics,
+            Rc::new(RunBudget::standard(Rc::new(clock))),
+        );
+        t.send(&get_request()).unwrap();
+    });
+    started_rx.recv().unwrap();
+
+    // 이 프로세스는 다른 프로세스의 요청이 끝날 때까지 보내지 못한다(실행 마감까지 기다린 뒤 끝낸다).
+    let sleeper = RecordingSleeper::new(&env.clock);
+    let t = throttled(
+        &env,
+        FakeTransport::new(vec![ok()]),
+        Source::Nts,
+        Duration::ZERO,
+        &sleeper,
+    );
+    let result = t.send(&get_request());
+
+    release_tx.send(()).unwrap();
+    other.join().unwrap();
+    assert_eq!(result, Err(TransportError::BudgetExceeded));
+}
+
+#[cfg(unix)]
+mod special_files {
+    use super::*;
+
+    #[test]
+    fn a_fifo_in_place_of_the_recovery_lock_is_not_opened() {
+        let env = Env::new();
+        corrupt_our_cache(&env);
+        let lock = env.dir.path().join("cache.lock");
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&lock)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let path = env.path();
+        let (done, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let result = CacheStore::open(&path, &options(), &FakeClock::at(T0));
+            let _ = done.send(result.is_err());
+        });
+
+        let failed = wait
+            .recv_timeout(Duration::from_secs(20))
+            .expect("FIFO 잠금 파일을 열다 멈췄다");
+        assert!(failed, "특수 파일은 쓰지 않고 캐시 없이 간다");
+    }
+
+    #[test]
+    fn a_hard_linked_throttle_file_is_not_written_and_spacing_stays_in_process() {
+        let env = Env::new();
+        std::fs::create_dir_all(env.dir.path()).unwrap();
+        let victim = env.dir.path().join("victim.txt");
+        std::fs::write(&victim, b"keep me").unwrap();
+        std::fs::hard_link(&victim, throttle_file(&env, Source::Law)).unwrap();
+        let sleeper = RecordingSleeper::new(&env.clock);
+        let t = throttled(
+            &env,
+            FakeTransport::new(vec![ok(), ok()]),
+            Source::Law,
+            Duration::from_secs(2),
+            &sleeper,
+        );
+
+        t.send(&get_request()).unwrap();
+        t.send(&get_request()).unwrap();
+
+        assert_eq!(std::fs::read(&victim).unwrap(), b"keep me");
+        assert_eq!(
+            sleeper.millis(),
+            vec![2000],
+            "간격은 프로세스 안에서 지킨다"
+        );
+        assert_eq!(env.state(), CacheState::Unavailable);
+    }
 }

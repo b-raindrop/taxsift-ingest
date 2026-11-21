@@ -203,13 +203,19 @@ pub fn json_only(command: &str) -> CliError {
 }
 
 /// 캐시를 읽지 않는 명령에 `--no-cache`를 줬다. 아무 일도 하지 않는 옵션은 무시하지 않고 거절한다.
+/// 인자가 없는 명령(`cache clear`, `capabilities`)만 고친 명령을 추천한다. 인자가 있는 명령(법령)은
+/// 원래 인자를 다시 만들 수 없어 반쪽짜리 명령을 추천하지 않는다.
 pub fn no_cache_unused(command: &str) -> CliError {
+    let runnable_without_args = matches!(command, "cache clear" | "capabilities");
     CliError {
         code: "invalid_argument",
         message: format!("{command}에는 --no-cache를 쓸 수 없다."),
         hint: "--no-cache는 캐시를 읽는 국세 명령(ruling, precedent)에서만 캐시를 건너뛴다. 법령(law)은 캐시하지 않아 늘 원천에서 읽는다. 이 명령에서는 빼고 다시 실행한다."
             .to_string(),
-        suggested_commands: vec![format!("taxsift-ingest {command}")],
+        suggested_commands: runnable_without_args
+            .then(|| format!("taxsift-ingest {command}"))
+            .into_iter()
+            .collect(),
         details: json!({"argument": "--no-cache", "value": null}),
     }
 }
@@ -384,9 +390,13 @@ pub fn from_core(error: &Error, command: &str) -> CliError {
         Error::Network { system, reason } => simple(
             error,
             "network",
-            match reason {
-                TransportError::BudgetExceeded => {
+            match (reason, system) {
+                (TransportError::BudgetExceeded, Source::Nts) => {
                     "이미 받은 결과는 캐시에 남아 있다. 같은 명령을 다시 실행하면 더 적은 요청으로 끝난다."
+                }
+                // 법령은 캐시하지 않으므로 다시 실행하면 처음부터 다시 요청한다.
+                (TransportError::BudgetExceeded, Source::Law) => {
+                    "한 번의 실행에서 요청 한도를 다 썼다. 잠시 뒤 같은 명령을 다시 실행한다(법령은 캐시하지 않아 처음부터 다시 요청한다)."
                 }
                 _ => "네트워크 연결을 확인하고 잠시 뒤 다시 실행한다.",
             },

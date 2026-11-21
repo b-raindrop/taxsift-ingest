@@ -244,21 +244,18 @@ fn no_cache_directory_at_all_reports_unavailable() {
 }
 
 #[test]
-fn corrupt_cache_file_is_moved_aside_and_the_run_succeeds() {
+fn a_cache_file_that_is_not_ours_is_left_alone_and_the_run_succeeds_without_cache() {
     let rig = Rig::new();
     std::fs::write(rig.setup.cache_file(), b"definitely not sqlite").unwrap();
 
     let value = success(&rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]));
 
-    assert_eq!(diagnostics(&value), (1, 0, "miss"));
-    let moved: Vec<_> = std::fs::read_dir(rig.setup.cache_dir.as_ref().unwrap())
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|name| name.starts_with("cache.sqlite3.corrupt-"))
-        .collect();
-    assert_eq!(moved.len(), 1, "{moved:?}");
-    rig.setup.set_unix(NOW + 60);
-    assert_eq!(diagnostics(&success(&rig.nts(&SEARCH, vec![]))).2, "hit");
+    // 우리 캐시인지 알 수 없는 파일은 옮기거나 지우지 않는다(다른 프로그램의 파일일 수 있다).
+    assert_eq!(diagnostics(&value), (1, 0, "unavailable"));
+    assert_eq!(
+        std::fs::read(rig.setup.cache_file()).unwrap(),
+        b"definitely not sqlite"
+    );
 }
 
 #[test]
@@ -590,6 +587,36 @@ fn no_cache_is_rejected_where_nothing_is_read() {
 }
 
 #[test]
+fn no_cache_on_a_law_command_names_that_command_and_suggests_nothing_unrelated() {
+    for (args, name) in [
+        (&["--no-cache", "law", "search", "상속세"][..], "law search"),
+        (
+            &["law", "get", "--law-id", "001561", "--no-cache"][..],
+            "law get",
+        ),
+        (
+            &[
+                "law",
+                "article",
+                "--law-id",
+                "001561",
+                "--article",
+                "1",
+                "--no-cache",
+            ][..],
+            "law article",
+        ),
+    ] {
+        let error = failure(&run_offline(args));
+        let message = error["message"].as_str().unwrap();
+        assert!(message.contains(name), "{args:?}: {message}");
+        assert!(!message.contains("capabilities"), "{args:?}: {message}");
+        // 인자를 다시 만들어 줄 수 없으므로(검색어, 법령ID) 반쪽짜리 명령을 추천하지 않는다.
+        assert_eq!(error["suggested_commands"], json!([]), "{args:?}");
+    }
+}
+
+#[test]
 fn cache_without_a_subcommand_is_invalid_argument() {
     let run = run_offline(&["cache"]);
     assert_eq!(failure(&run)["code"], "invalid_argument");
@@ -713,4 +740,28 @@ fn a_symlinked_cache_file_is_not_used_by_a_search() {
 
     assert_eq!(diagnostics(&success(&run)), (1, 0, "unavailable"));
     assert_eq!(std::fs::read(&target).unwrap(), b"keep");
+}
+
+#[test]
+fn a_law_budget_exceeded_hint_does_not_promise_cached_progress() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut setup = Setup::new(Some(dir.path().to_path_buf()), NOW);
+    // 현행 전문 요청이 61초 걸려 시행본 목록 요청은 예산을 넘어 보내지 못한다.
+    setup.request_latency_ms = 61_000;
+    let run = run_setup(
+        &["law", "get", "--law-id", "001561"],
+        vec![],
+        vec![
+            json_response(&sample("law-samples/get-eflaw-id.response.json")),
+            json_response(&law_fixture("eflaw-list-001561.json")),
+        ],
+        sentinel_oc,
+        &setup,
+    );
+    let error = failure(&run);
+    assert_eq!(error["details"]["reason"], "budget_exceeded");
+    let hint = error["hint"].as_str().unwrap();
+    // 법령은 캐시하지 않으므로 다시 실행해도 받은 것을 재사용하지 못한다. 그렇게 약속하지 않는다.
+    assert!(!hint.contains("캐시에 남아"), "{hint}");
+    assert!(!hint.contains("더 적은 요청"), "{hint}");
 }

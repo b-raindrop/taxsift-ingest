@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension, params};
 use serde_json::Value;
 
 use crate::diagnostics::{Diagnostics, NetworkRead};
@@ -24,6 +24,9 @@ use crate::runtime::{Clock, Sleeper};
 pub const CACHE_FILE_NAME: &str = "cache.sqlite3";
 /// 저장 형식 버전. 키의 첫 칸이라 올리면 이전 항목이 모두 다른 키가 되어 쓰이지 않는다.
 pub const CACHE_FORMAT_VERSION: u32 = 1;
+/// 이 캐시가 만든 SQLite 파일 표시(`PRAGMA application_id`, "TSIC"). 이 표시가 있거나 표가 하나도 없는 빈
+/// 파일만 우리 캐시로 보고 옮기거나 지운다. 다른 프로그램의 파일은 건드리지 않는다.
+pub const CACHE_APPLICATION_ID: i32 = 0x5453_4943;
 pub const DEFAULT_CAP_BYTES: u64 = 200 * 1024 * 1024;
 pub const DEFAULT_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -124,6 +127,63 @@ fn check_no_symlinks(path: &Path) -> std::io::Result<()> {
     }
 }
 
+/// 링크가 하나뿐인 일반 파일인지. 심볼릭 링크, FIFO 같은 특수 파일, 하드 링크는 거부한다. 특수 파일은 여는 데서
+/// 멈출 수 있고(FIFO), 하드 링크는 쓰기가 다른 이름의 파일에 닿는다.
+fn check_plain_metadata(meta: &std::fs::Metadata) -> std::io::Result<()> {
+    let refuse = |why: &str| {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            why.to_string(),
+        ))
+    };
+    if !meta.file_type().is_file() {
+        return refuse("일반 파일이 아니라서 쓰지 않는다");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.nlink() > 1 {
+            return refuse("하드 링크가 있는 파일이라서 쓰지 않는다");
+        }
+    }
+    Ok(())
+}
+
+/// 이미 있는 경로가 링크가 하나뿐인 일반 파일인지 본다(없으면 통과).
+fn check_plain_file(path: &Path) -> std::io::Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => check_plain_metadata(&meta),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+/// 캐시 파일과 WAL·SHM이 심볼릭 링크·특수 파일·하드 링크가 아닌지 본다.
+fn check_cache_files(path: &Path) -> std::io::Result<()> {
+    check_no_symlinks(path)?;
+    [
+        path.to_path_buf(),
+        sidecar(path, "-wal"),
+        sidecar(path, "-shm"),
+    ]
+    .iter()
+    .try_for_each(|p| check_plain_file(p))
+}
+
+/// 잠금·간격 파일을 연다(없으면 만든다). 열기 전과 연 뒤(열린 핸들) 모두 링크가 하나뿐인 일반 파일이어야 한다.
+/// 확인과 열기 사이에 바뀌는 경우는 #37에서 다룬다.
+fn open_plain(path: &Path, read: bool) -> std::io::Result<File> {
+    check_plain_file(path)?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(read)
+        .write(true)
+        .open(path)?;
+    check_plain_metadata(&file.metadata()?)?;
+    Ok(file)
+}
+
 /// 캐시 폴더가 없으면 만든다. Unix에서는 소유자만 접근하게(0700) 한다.
 fn create_cache_dir(dir: &Path) -> std::io::Result<()> {
     if dir.exists() {
@@ -152,7 +212,7 @@ impl CacheStore {
             check_no_symlinks(path).map_err(io_error)?;
         }
         create_cache_dir(dir).map_err(io_error)?;
-        check_no_symlinks(path).map_err(io_error)?;
+        check_cache_files(path).map_err(io_error)?;
         match Self::try_open(path, options) {
             Ok(store) => Ok(store),
             Err(OpenFailure::Other(error)) => Err(error),
@@ -161,13 +221,8 @@ impl CacheStore {
     }
 
     fn try_open(path: &Path, options: &CacheOptions) -> Result<Self, OpenFailure> {
-        // 상한을 크게 넘은 파일은 열어 점검하지 않는다. 점검 시간을 파일 크기(상한)에 묶는다.
-        let on_disk = [path.to_path_buf(), sidecar(path, "-wal")]
-            .iter()
-            .map(|p| std::fs::metadata(p).map_or(0, |m| m.len()))
-            .sum::<u64>();
-        if on_disk > options.cap_bytes / 100 * REPLACE_ABOVE_PERCENT {
-            return Err(OpenFailure::Outdated);
+        if std::fs::metadata(path).is_ok_and(|m| m.len() > 0) {
+            Self::identify(path, options)?;
         }
         let conn = Connection::open(path)?;
         conn.busy_timeout(options.busy_timeout)?;
@@ -183,6 +238,10 @@ impl CacheStore {
         let check: String = conn.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
         if check != "ok" {
             return Err(OpenFailure::Corrupt);
+        }
+        let application_id: i32 = conn.query_row("PRAGMA application_id", [], |row| row.get(0))?;
+        if application_id != CACHE_APPLICATION_ID {
+            conn.execute_batch(&format!("PRAGMA application_id = {CACHE_APPLICATION_ID}"))?;
         }
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS entries (
@@ -200,6 +259,43 @@ impl CacheStore {
             path: path.to_path_buf(),
             cap_bytes: options.cap_bytes,
         })
+    }
+
+    /// 이미 있는 파일을 읽기 전용으로 열어 우리 캐시인지 확인한다. 우리 표시가 있거나 표가 하나도 없는 빈
+    /// SQLite 파일만 우리 것으로 본다. 그 밖의 파일(SQLite가 아니거나 다른 프로그램의 데이터베이스)은
+    /// 옮기지도 지우지도 않고 이번 실행은 캐시 없이 간다. 우리 파일이 상한을 크게 넘었으면 점검(`quick_check`,
+    /// 파일 크기에 비례)하지 않고 새로 만든다. 열기 시간이 상한 크기에 묶인다.
+    fn identify(path: &Path, options: &CacheOptions) -> Result<(), OpenFailure> {
+        let foreign = |why: &str| {
+            OpenFailure::Other(CacheError(format!(
+                "우리 캐시 파일이 아니어서 건드리지 않는다({why}): {}",
+                path.display()
+            )))
+        };
+        let conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(|_| foreign("열 수 없다"))?;
+        conn.busy_timeout(options.busy_timeout)
+            .map_err(|_| foreign("열 수 없다"))?;
+        let application_id: i32 = conn
+            .query_row("PRAGMA application_id", [], |row| row.get(0))
+            .map_err(|_| foreign("SQLite 파일이 아니다"))?;
+        let tables: i64 = conn
+            .query_row("SELECT COUNT(*) FROM sqlite_master", [], |row| row.get(0))
+            .map_err(|_| foreign("SQLite 파일이 아니다"))?;
+        if application_id != CACHE_APPLICATION_ID && !(application_id == 0 && tables == 0) {
+            return Err(foreign("다른 프로그램의 데이터베이스다"));
+        }
+        let on_disk = [path.to_path_buf(), sidecar(path, "-wal")]
+            .iter()
+            .map(|p| std::fs::metadata(p).map_or(0, |m| m.len()))
+            .sum::<u64>();
+        if on_disk > options.cap_bytes / 100 * REPLACE_ABOVE_PERCENT {
+            return Err(OpenFailure::Outdated);
+        }
+        Ok(())
     }
 
     /// 만료되지 않은 항목. 만료 시각 정각부터는 쓰지 않는다(낡은 값을 대신 쓰지 않는다).
@@ -346,17 +442,8 @@ pub fn recover(
     options: &CacheOptions,
     clock: &dyn Clock,
 ) -> Result<CacheStore, CacheError> {
-    check_no_symlinks(path).map_err(io_error)?;
-    let lock_path = dir_of(path).join(LOCK_FILE_NAME);
-    if is_symlink(&lock_path) {
-        return Err(CacheError("잠금 파일이 심볼릭 링크다".to_string()));
-    }
-    let lock = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&lock_path)
-        .map_err(io_error)?;
+    check_cache_files(path).map_err(io_error)?;
+    let lock = open_plain(&dir_of(path).join(LOCK_FILE_NAME), false).map_err(io_error)?;
     // 다른 프로세스가 복구 중이면 기다리지 않는다. 이번 실행은 캐시 없이 간다(실행 시간 한도 밖에서 멈추지 않게).
     match lock.try_lock() {
         Ok(()) => {}
@@ -782,13 +869,10 @@ impl<T: Transport> ThrottleTransport<T> {
 
 impl<T: Transport> Transport for ThrottleTransport<T> {
     fn send(&self, request: &Request) -> Result<Response, TransportError> {
-        // 실행 시간 예산(단조 시계)의 남은 시간을 지금의 벽시계 시각에 더해 마감으로 쓴다.
-        let remaining = i64::try_from(self.budget.remaining_ms()).unwrap_or(i64::MAX);
-        let deadline = self.clock.now_ms().saturating_add(remaining);
         let lock = match self.handle.throttle_path(self.source) {
-            Some(path) => match self.lock_before(&path, deadline) {
+            Some(path) => match self.lock_before(&path) {
                 Ok(Some(file)) => Some(file),
-                // 마감까지 다른 프로세스가 잠금을 놓지 않았다.
+                // 실행 마감까지 다른 프로세스가 잠금을 놓지 않았다.
                 Ok(None) => return Err(TransportError::BudgetExceeded),
                 Err(_) => {
                     self.diagnostics.mark_unavailable();
@@ -800,7 +884,10 @@ impl<T: Transport> Transport for ThrottleTransport<T> {
                 None
             }
         };
+        // 실행 시간 예산(단조 시계)의 남은 시간을 잠금을 잡은 뒤의 벽시계 시각에 더해 마감으로 쓴다.
         let now = self.clock.now_ms();
+        let remaining = i64::try_from(self.budget.remaining_ms()).unwrap_or(i64::MAX);
+        let deadline = now.saturating_add(remaining);
         // 어떤 실행도 자기 마감(시작 + 실행 예산) 뒤로 다음 허용 시각을 미루지 않는다. 지금 + 예산 + 간격보다
         // 먼 값은 시계가 뒤로 돌아갔거나 손상된 기록이므로 버리고 지금부터 다시 센다.
         let horizon = now
@@ -827,15 +914,8 @@ impl<T: Transport> Transport for ThrottleTransport<T> {
             return Err(TransportError::BudgetExceeded);
         }
         let started = self.clock.now_ms();
-        let next = started.saturating_add(self.interval_ms);
-        self.local_next_ms.set(next);
-        if let Some(file) = &lock
-            && write_next_allowed(file, next).is_err()
-        {
-            self.diagnostics.mark_unavailable();
-        }
-        // 다음 허용 시각을 적었으니 놓는다. 다른 프로세스는 이 시각부터 센다.
-        drop(lock);
+        // 보내기 전에도 적어 둔다. 전송 중에 이 프로세스가 죽으면 잠금이 풀리고 다음 프로세스는 이 값부터 센다.
+        self.set_next_allowed(lock.as_ref(), started.saturating_add(self.interval_ms));
         // 남은 실행 시간이 전송 기본 제한 시간보다 짧으면 그만큼만 기다리게 한다.
         let remaining = Duration::from_millis(self.budget.remaining_ms().max(1));
         let mut timed = request.clone();
@@ -843,35 +923,44 @@ impl<T: Transport> Transport for ThrottleTransport<T> {
             timed.timeout = Some(timed.timeout.map_or(remaining, |t| t.min(remaining)));
         }
         self.diagnostics.record_sent(started);
-        self.inner.send(&timed)
+        // 응답이 올 때까지 잠금을 쥔다. 시각을 읽은 뒤 실제 전송까지 멈춘 프로세스가 있어도 다른 프로세스는 그 전송이
+        // 끝나기 전에 보내지 못하고, 다음 허용 시각을 끝난 시각부터 세므로 실제 시작 사이가 간격보다 짧아지지 않는다.
+        let result = self.inner.send(&timed);
+        self.set_next_allowed(
+            lock.as_ref(),
+            self.clock.now_ms().saturating_add(self.interval_ms),
+        );
+        drop(lock);
+        result
     }
 }
 
 impl<T> ThrottleTransport<T> {
-    /// 간격 파일을 열어 배타 잠금을 잡는다. 다른 프로세스가 잡고 있으면 마감까지만 기다리고, 그때까지 못 잡으면
-    /// `Ok(None)`. 파일이 심볼릭 링크이거나 열 수 없으면 오류(이 프로세스 안의 간격으로 대신한다).
-    fn lock_before(&self, path: &Path, deadline: i64) -> std::io::Result<Option<File>> {
-        if is_symlink(path) {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "간격 파일이 심볼릭 링크다",
-            ));
-        }
-        let file = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(path)?;
+    /// 간격 파일을 열어 배타 잠금을 잡는다. 다른 프로세스가 잡고 있으면 실행 시간 예산(단조 시계)이 끝날 때까지만
+    /// 기다리고, 그때까지 못 잡으면 `Ok(None)`. 파일이 심볼릭 링크·특수 파일·하드 링크이거나 열 수 없으면 오류
+    /// (이 프로세스 안의 간격으로 대신한다).
+    fn lock_before(&self, path: &Path) -> std::io::Result<Option<File>> {
+        let file = open_plain(path, true)?;
         loop {
             match file.try_lock() {
                 Ok(()) => return Ok(Some(file)),
-                Err(std::fs::TryLockError::WouldBlock) if self.clock.now_ms() < deadline => {
-                    self.sleeper.sleep(THROTTLE_LOCK_POLL);
+                Err(std::fs::TryLockError::WouldBlock) if !self.budget.expired() => {
+                    let left = Duration::from_millis(self.budget.remaining_ms().max(1));
+                    self.sleeper.sleep(THROTTLE_LOCK_POLL.min(left));
                 }
                 Err(std::fs::TryLockError::WouldBlock) => return Ok(None),
                 Err(std::fs::TryLockError::Error(error)) => return Err(error),
             }
+        }
+    }
+
+    /// 이 프로세스와 (잠금을 잡았으면) 간격 파일에 다음 허용 시각을 적는다.
+    fn set_next_allowed(&self, lock: Option<&File>, next_ms: i64) {
+        self.local_next_ms.set(next_ms);
+        if let Some(file) = lock
+            && write_next_allowed(file, next_ms).is_err()
+        {
+            self.diagnostics.mark_unavailable();
         }
     }
 }

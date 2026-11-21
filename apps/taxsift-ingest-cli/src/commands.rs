@@ -116,11 +116,24 @@ pub fn execute(cli: &Cli, ctx: &Context, session: &Session) -> Result<Value, Cli
     }
 }
 
-/// JSON만 내는 명령의 이름(오류 문구와 추천 명령에 쓴다).
+/// 명령의 이름(오류 문구와 추천 명령에 쓴다). `--no-cache`를 받지 않는 명령과 JSON만 내는 명령에서 쓴다.
 fn command_name(command: &Command) -> &'static str {
     match command {
         Command::Cache { .. } => "cache clear",
-        _ => "capabilities",
+        Command::Capabilities => "capabilities",
+        Command::Law { command } => match command {
+            LawCommand::Search(_) => "law search",
+            LawCommand::Get(_) => "law get",
+            LawCommand::Article(_) => "law article",
+        },
+        Command::Ruling { command } => match command {
+            RulingCommand::Search(_) => "ruling search",
+            RulingCommand::Get(_) => "ruling get",
+        },
+        Command::Precedent { command } => match command {
+            PrecedentCommand::Search(_) => "precedent search",
+            PrecedentCommand::Get(_) => "precedent get",
+        },
     }
 }
 
