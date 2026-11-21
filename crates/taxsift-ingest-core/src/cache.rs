@@ -1287,7 +1287,7 @@ impl<T: Transport> Transport for ThrottleTransport<T> {
         }
         // 보내기 전에 "시작 + 이 요청의 제한 시간 + 간격"을 적어 둔다. 전송 중에 이 프로세스가 죽으면 잠금이 풀리고
         // 끝난 시각은 남지 않으므로, 다음 프로세스는 이 요청이 끝날 수 있는 가장 늦은 때부터 센다. 이 기록 뒤
-        // 실제 전송까지 그보다 오래 멈췄다가 죽는 경우는 남는다(#40).
+        // 실제 전송까지 그보다 오래 멈췄다가 죽는 경우는 받아들인 위험이다(cli-spec 12절 한계, #40).
         let send_timeout =
             i64::try_from(timed.timeout.unwrap_or(DEFAULT_TIMEOUT).as_millis()).unwrap_or(i64::MAX);
         self.set_next_allowed(
