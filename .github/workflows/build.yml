@@ -66,7 +66,8 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: 테스트
-        run: cargo test --workspace --locked
+        # 한 테스트 파일이 실패해도 나머지를 모두 돌려 실패 목록을 한 번에 본다.
+        run: cargo test --workspace --locked --no-fail-fast
 
       - name: 배포용 빌드
         env:
