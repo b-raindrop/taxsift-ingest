@@ -1,7 +1,8 @@
 """Windows 실행 파일(PE)이 직접 가져오는 DLL 이름을 출력한다(#14).
 
 Git Bash의 `ldd`는 시스템 DLL이 끌어오는 DLL까지 따라가고 api-ms-win-* 이름을 풀지 못해 오탐하거나 실패한다.
-배포 파일이 무엇에 기대는지는 실행 파일의 가져오기 표(import table)에 적힌 이름만 보면 된다.
+배포 파일이 무엇에 기대는지는 실행 파일의 가져오기 표(import table)에 적힌 이름만 보면 된다. 지연 로드 가져오기
+(데이터 디렉터리 13번)는 보지 않는다. Rust MSVC 기본 빌드는 지연 로드를 쓰지 않는다.
 
 사용: python packaging/pe_imports.py <exe>
 """

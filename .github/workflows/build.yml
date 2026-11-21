@@ -100,7 +100,13 @@ jobs:
               ;;
             Windows)
               # 실행 파일의 가져오기 표에 적힌 DLL만 본다(ldd는 시스템 DLL의 의존성까지 따라가 오탐한다).
-              python packaging/pe_imports.py "$bin" | tee libs.txt
+              # Windows의 Python은 줄 끝을 CRLF로 쓰므로 CR을 지운다.
+              python packaging/pe_imports.py "$bin" | tr -d '\r' | tee libs.txt
+              # Rust Windows 실행 파일은 늘 kernel32.dll을 가져온다. 없으면 표를 잘못 읽은 것이라 검사를 믿을 수 없다.
+              if ! grep -qix 'kernel32.dll' libs.txt; then
+                echo "가져오기 표를 읽지 못했다" >&2
+                exit 1
+              fi
               # crt-static이면 Visual C++·유니버설 C 런타임 DLL을 가져오지 않는다.
               if grep -iE 'vcruntime|msvcp|ucrtbase|api-ms-win-crt' libs.txt; then
                 echo "C 런타임 DLL에 의존한다" >&2
