@@ -4,7 +4,7 @@
 
 mod support;
 
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -202,5 +202,53 @@ fn a_cache_path_ending_in_dot_dot_is_judged_by_the_directory_it_lands_in() {
 
 #[test]
 fn the_root_directory_is_not_a_cache_directory() {
+    // root로 실행하면 `/`는 현재 사용자 소유의 0755 폴더라 기준에 맞는다. 현재 사용자는 새로 만든 폴더의 소유자다.
+    let tmp = tempfile::tempdir().unwrap();
+    if std::fs::metadata(tmp.path()).unwrap().uid() == 0 {
+        return;
+    }
     assert!(handle(Path::new("/")).throttle_path(Source::Nts).is_none());
+}
+
+/// macOS ACL 항목을 붙인다(`chmod +a`). ACL은 mode 비트와 따로 다른 사용자에게 쓰기를 줄 수 있다.
+#[cfg(target_os = "macos")]
+fn add_acl(path: &Path, entry: &str) {
+    let status = std::process::Command::new("/bin/chmod")
+        .arg("+a")
+        .arg(entry)
+        .arg(path)
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_cache_directory_whose_acl_lets_others_add_files_is_not_trusted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cache = private_dir(tmp.path(), "cache");
+    add_acl(&cache, "group:everyone allow add_file");
+
+    assert!(!open(&cache));
+    assert!(handle(&cache).throttle_path(Source::Nts).is_none());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_parent_whose_acl_lets_others_delete_entries_is_not_trusted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let parent = private_dir(tmp.path(), "parent");
+    add_acl(&parent, "group:everyone allow delete_child");
+
+    assert!(!open(&parent.join("cache")));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_deny_only_acl_like_the_home_folder_is_trusted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let parent = private_dir(tmp.path(), "parent");
+    add_acl(&parent, "group:everyone deny delete");
+
+    assert!(open(&parent.join("cache")));
 }

@@ -227,6 +227,8 @@ fn current_uid() -> u32 {
 ///   macOS의 /var → /private/var 같은 링크는 그대로 따라간다.
 /// - 캐시 폴더: 마지막 구성요소가 링크면 거부한다. 경로를 다 푼 뒤 실제로 도착한 폴더(`..`나 `/`로 끝나는 경로
 ///   포함)는 현재 사용자 소유이고 그룹·다른 사용자가 쓸 수 없어야 한다.
+/// - macOS에서는 거치는 폴더와 캐시 폴더의 ACL도 본다(`acl_lets_others_change`). 리눅스 POSIX ACL은 mask가 그룹
+///   권한 비트에 나타나므로 mode 검사로 충분하다.
 /// - `create`이면 없는 구성요소를 하나씩 0700으로 만든다. `mkdir`은 이미 있는 이름(링크 포함)을 따라가지 않으므로,
 ///   다른 사용자가 그 사이에 이름을 먼저 만들었으면 만든 뒤의 검사에서 거부된다.
 ///
@@ -250,13 +252,15 @@ fn walk_dir(dir: &Path, create: bool) -> std::io::Result<()> {
             .collect()
     }
     let me = current_uid();
-    let others_cannot_change = |meta: &std::fs::Metadata| {
+    let others_cannot_change = |path: &Path, meta: &std::fs::Metadata| -> std::io::Result<bool> {
         let shared = meta.mode() & 0o022 != 0;
         let sticky = meta.mode() & 0o1000 != 0;
-        (meta.uid() == me || meta.uid() == 0) && (!shared || sticky)
+        Ok((meta.uid() == me || meta.uid() == 0)
+            && (!shared || sticky)
+            && !acl_lets_others_change(path)?)
     };
     let mut current = PathBuf::from("/");
-    if !others_cannot_change(&std::fs::metadata(&current)?) {
+    if !others_cannot_change(&current, &std::fs::metadata(&current)?)? {
         return refuse(&current, "다른 사용자가 바꿀 수 있는 상위 폴더다");
     }
     let mut pending: VecDeque<OsString> = parts(&std::path::absolute(dir)?).into();
@@ -305,7 +309,7 @@ fn walk_dir(dir: &Path, create: bool) -> std::io::Result<()> {
         if !meta.is_dir() {
             return refuse(&next, "폴더가 아니다");
         }
-        if !others_cannot_change(&meta) {
+        if !others_cannot_change(&next, &meta)? {
             return refuse(&next, "다른 사용자가 바꿀 수 있는 상위 폴더다");
         }
         current = next;
@@ -315,10 +319,84 @@ fn walk_dir(dir: &Path, create: bool) -> std::io::Result<()> {
     if meta.uid() != me {
         return refuse(&current, "캐시 폴더의 소유자가 현재 사용자가 아니다");
     }
-    if meta.mode() & 0o022 != 0 {
+    if meta.mode() & 0o022 != 0 || acl_lets_others_change(&current)? {
         return refuse(&current, "그룹이나 다른 사용자가 쓸 수 있는 캐시 폴더다");
     }
     Ok(())
+}
+
+/// 폴더의 macOS ACL에 이름을 만들거나 지우거나 권한·소유자를 바꾸는 권한을 주는 허용 항목이 있는지 본다. ACL은
+/// mode 비트와 따로 다른 사용자에게 이런 권한을 줄 수 있다. 홈 폴더의 `group:everyone deny delete`처럼 거부
+/// 항목만 있으면 문제없다. 허용 항목은 누구에게 주는지 따지지 않고 거부한다(자기 자신에게 준 항목도). 상속 전용
+/// 항목도 그 안에 새로 만드는 파일에 붙으므로 똑같이 본다. 항목을 읽지 못하면 바꿀 수 있다고 본다.
+#[cfg(target_os = "macos")]
+fn acl_lets_others_change(path: &Path) -> std::io::Result<bool> {
+    use std::ffi::{CString, c_char, c_int, c_void};
+    use std::os::unix::ffi::OsStrExt;
+    // 값은 macOS SDK의 sys/acl.h를 따른다.
+    const ACL_TYPE_EXTENDED: c_int = 0x0000_0100;
+    const ACL_FIRST_ENTRY: c_int = 0;
+    const ACL_NEXT_ENTRY: c_int = -1;
+    const ACL_EXTENDED_ALLOW: c_int = 1;
+    const CHANGING: [c_int; 6] = [
+        1 << 2,  // ACL_ADD_FILE
+        1 << 4,  // ACL_DELETE
+        1 << 5,  // ACL_ADD_SUBDIRECTORY
+        1 << 6,  // ACL_DELETE_CHILD
+        1 << 12, // ACL_WRITE_SECURITY
+        1 << 13, // ACL_CHANGE_OWNER
+    ];
+    unsafe extern "C" {
+        fn acl_get_link_np(path: *const c_char, kind: c_int) -> *mut c_void;
+        fn acl_get_entry(acl: *mut c_void, entry_id: c_int, entry: *mut *mut c_void) -> c_int;
+        fn acl_get_tag_type(entry: *mut c_void, tag: *mut c_int) -> c_int;
+        fn acl_get_permset(entry: *mut c_void, permset: *mut *mut c_void) -> c_int;
+        fn acl_get_perm_np(permset: *mut c_void, perm: c_int) -> c_int;
+        fn acl_free(object: *mut c_void) -> c_int;
+    }
+    let c_path = CString::new(path.as_os_str().as_bytes())?;
+    // SAFETY: c_path는 NUL로 끝나는 문자열이고 호출 동안 살아 있다. 링크를 따라가지 않는다.
+    let acl = unsafe { acl_get_link_np(c_path.as_ptr(), ACL_TYPE_EXTENDED) };
+    if acl.is_null() {
+        let error = std::io::Error::last_os_error();
+        // ACL이 없으면 ENOENT다.
+        return match error.raw_os_error() {
+            Some(libc::ENOENT) => Ok(false),
+            _ => Err(error),
+        };
+    }
+    let mut changing = false;
+    let mut entry_id = ACL_FIRST_ENTRY;
+    let mut entry = std::ptr::null_mut();
+    // SAFETY: acl은 위에서 받은 유효한 ACL이고 아래 acl_free 전까지만 쓴다. entry·permset은 acl 안을 가리킨다.
+    unsafe {
+        while acl_get_entry(acl, entry_id, &mut entry) == 0 {
+            entry_id = ACL_NEXT_ENTRY;
+            let mut tag = 0;
+            let mut permset = std::ptr::null_mut();
+            if acl_get_tag_type(entry, &mut tag) != 0 || acl_get_permset(entry, &mut permset) != 0 {
+                changing = true;
+                break;
+            }
+            // acl_get_perm_np는 있으면 1, 없으면 0, 오류면 -1이다. 오류도 있다고 본다.
+            if tag == ACL_EXTENDED_ALLOW
+                && CHANGING
+                    .iter()
+                    .any(|&perm| acl_get_perm_np(permset, perm) != 0)
+            {
+                changing = true;
+                break;
+            }
+        }
+        acl_free(acl);
+    }
+    Ok(changing)
+}
+
+/// 다른 Unix에서는 ACL을 보지 않는다. 리눅스 POSIX ACL은 mask가 그룹 권한 비트에 나타나 mode 검사에 걸린다.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn acl_lets_others_change(_path: &Path) -> std::io::Result<bool> {
+    Ok(false)
 }
 
 /// Unix가 아니면 소유자·권한(ACL)을 검사하지 않는다. 캐시 폴더가 심볼릭 링크인지만 본다.
