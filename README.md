@@ -91,6 +91,34 @@ taxsift-ingest ruling search 상속주택 --type inquiry --format text
 
 모든 JSON 출력의 마지막 필드 `diagnostics`에 이번 실행의 요청 수, 재시도 수, 캐시 사용(`hit`, `miss`, `partial`, `bypass`, `unavailable`, `none`), 경과 시간(ms)이 들어 있습니다. 캐시에서 읽은 결과의 `retrieved_at`은 지금이 아니라 원천에서 처음 받은 시각입니다. 일시적인 네트워크 오류와 HTTP 429·5xx는 최대 3회 시도하고, 한 번의 실행은 네트워크 시도 30회 또는 60초를 넘기면 `network`(`budget_exceeded`)로 끝납니다. 자세한 규칙은 [CLI 명세](docs/architecture/cli-spec.md) 12절에 있습니다.
 
+## 배포 파일로 설치
+
+GitHub Actions의 `build` 워크플로가 main에 올라간 커밋마다 운영체제별 배포 파일을 만듭니다. 저장소 Actions 탭에서 해당 실행을 열고 Artifacts에서 내려받습니다(저장소 접근 권한이 필요하고 30일 동안 보관합니다). PR에서도 같은 이름의 아티팩트가 만들어지므로, 내려받기 전에 그 실행의 이벤트가 `main`에 대한 push이고 커밋이 믿을 수 있는 것인지 확인합니다. 내려받은 zip 안에 압축 파일과 SHA-256 체크섬 파일이 있습니다.
+
+| 대상 | 압축 파일 | 실행 조건 |
+|---|---|---|
+| Linux x86_64 | `taxsift-ingest-<버전>-x86_64-unknown-linux-gnu.tar.gz` | glibc 2.35 이상(Ubuntu 22.04 이상) |
+| macOS Apple Silicon | `taxsift-ingest-<버전>-aarch64-apple-darwin.tar.gz` | macOS 11 이상 |
+| Windows x86_64 | `taxsift-ingest-<버전>-x86_64-pc-windows-msvc.zip` | Windows 10 이상. Visual C++ 재배포 패키지가 없어도 됩니다 |
+
+압축 파일에는 실행 파일, 이 README, `THIRD_PARTY_NOTICES.md`(참고한 프로젝트의 고지), `THIRD_PARTY_LICENSES.txt`(실행 파일에 들어간 Rust crate의 라이선스 전문)가 들어 있습니다. SQLite도 실행 파일에 들어 있어 따로 설치하지 않습니다.
+
+체크섬은 압축 파일과 같은 아티팩트에 들어 있으므로 내려받는 동안 파일이 깨지지 않았는지만 확인합니다. 누가 만들었는지나 안전한지는 증명하지 않습니다. 출처는 위처럼 실행의 이벤트와 커밋으로 판단합니다.
+
+```bash
+# 체크섬 확인(macOS는 shasum -a 256 -c)
+sha256sum -c taxsift-ingest-0.1.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf taxsift-ingest-0.1.0-x86_64-unknown-linux-gnu.tar.gz
+./taxsift-ingest-0.1.0-x86_64-unknown-linux-gnu/taxsift-ingest --version
+```
+
+배포 파일은 코드 서명을 하지 않습니다. 아래 경고 해제는 위에서 실행과 커밋을 확인한 파일에만 합니다.
+
+- macOS: Finder로 압축을 풀면 브라우저가 붙인 격리 표시가 실행 파일에도 옮겨져 Gatekeeper가 막습니다. 그때는 `xattr -d com.apple.quarantine taxsift-ingest-<버전>-aarch64-apple-darwin/taxsift-ingest`로 지웁니다. 위처럼 터미널에서 `tar`로 풀면 격리 표시가 옮겨지지 않습니다.
+- Windows: SmartScreen 경고가 나오면 "추가 정보 → 실행"을 고릅니다. PowerShell에서 체크섬은 `(Get-FileHash <zip> -Algorithm SHA256).Hash -eq (Get-Content <zip>.sha256).Split()[0]`이 `True`인지로 확인합니다.
+
+이 밖의 운영체제·CPU(Intel Mac, Linux ARM, musl 등)는 아래 "빌드와 테스트"대로 직접 빌드합니다.
+
 ## 빌드와 테스트
 
 [rustup](https://rustup.rs/)이 필요합니다. 저장소의 `rust-toolchain.toml`이 Rust 1.100.0을 지정하므로, 처음 `cargo`를 실행할 때 그 버전이 자동으로 설치됩니다.
