@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use support::FakeClock;
-use taxsift_ingest_core::cache::{CACHE_FILE_NAME, CacheOptions, CacheStore, StoreHandle, clear};
+use taxsift_ingest_core::cache::{
+    CACHE_FILE_NAME, CacheOptions, CacheStore, StoreHandle, clear, recover,
+};
 use taxsift_ingest_core::diagnostics::Diagnostics;
 use taxsift_ingest_core::model::Source;
 
@@ -114,6 +116,51 @@ fn a_symlink_pointing_into_a_directory_writable_by_others_is_not_followed() {
 
     assert!(!open(&tmp.path().join("link").join("c")));
     assert!(!real.join("c").exists());
+}
+
+#[test]
+fn a_symlink_chain_passing_through_a_directory_writable_by_others_is_not_followed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let real = private_dir(tmp.path(), "real");
+    let shared = private_dir(tmp.path(), "shared");
+    // link1(안전한 곳) → shared/link2(다른 사용자가 바꿀 수 있는 곳) → real(안전한 곳).
+    symlink(&real, shared.join("link2")).unwrap();
+    chmod(&shared, 0o777);
+    symlink(shared.join("link2"), tmp.path().join("link1")).unwrap();
+
+    // 처음 경로와 최종 경로는 모두 안전하지만, 중간의 link2는 다른 사용자가 바꿀 수 있다.
+    assert!(!open(&tmp.path().join("link1").join("c")));
+    assert!(!real.join("c").exists());
+}
+
+#[test]
+fn my_own_symlink_in_a_sticky_directory_is_followed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let real = private_dir(tmp.path(), "real");
+    let sticky = private_dir(tmp.path(), "sticky");
+    symlink(&real, sticky.join("link")).unwrap();
+    chmod(&sticky, 0o1777);
+
+    // sticky 폴더 안의 링크는 소유자만 바꿀 수 있다. 내 링크면 다른 사용자가 바꿀 수 없다.
+    assert!(open(&sticky.join("link").join("c")));
+}
+
+#[test]
+fn recover_refuses_a_cache_in_a_directory_writable_by_others() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cache = private_dir(tmp.path(), "c");
+    assert!(open(&cache));
+    chmod(&cache, 0o777);
+
+    assert!(
+        recover(
+            &cache.join(CACHE_FILE_NAME),
+            &CacheOptions::default(),
+            &FakeClock::at(T0),
+        )
+        .is_err()
+    );
+    assert!(!cache.join("cache.lock").exists());
 }
 
 #[test]

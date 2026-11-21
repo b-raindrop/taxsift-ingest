@@ -195,27 +195,6 @@ fn no_follow(options: &mut std::fs::OpenOptions) {
     let _ = options;
 }
 
-/// 캐시 폴더가 없으면 만든다. Unix에서는 소유자만 접근하게(0700) 한다.
-/// 만들기 전에 이미 있는 가장 가까운 상위 폴더와 그 위를 `check_ancestors`로 본다. 다른 사용자가 바꿀 수 있는
-/// 곳(그 사용자의 링크가 가리키는 곳 포함)에는 폴더를 만들지 않는다.
-fn create_cache_dir(dir: &Path) -> std::io::Result<()> {
-    if dir.exists() || is_symlink(dir) {
-        return Ok(());
-    }
-    let absolute = std::path::absolute(dir)?;
-    if let Some(existing) = absolute.ancestors().skip(1).find(|a| a.exists()) {
-        check_ancestors(existing, true)?;
-    }
-    let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    builder.create(dir)
-}
-
 fn refuse(place: &Path, why: &str) -> std::io::Result<()> {
     Err(std::io::Error::new(
         std::io::ErrorKind::PermissionDenied,
@@ -223,27 +202,14 @@ fn refuse(place: &Path, why: &str) -> std::io::Result<()> {
     ))
 }
 
-/// 캐시 폴더와 그 경로를 다른 로컬 사용자가 바꿔치기할 수 없는지 본다(#37).
-///
-/// - 캐시 폴더: 심볼릭 링크가 아닌 폴더이고, 현재 사용자 소유이며, 그룹·다른 사용자가 쓸 수 없어야 한다.
-/// - 상위 폴더: `check_ancestors`.
-///
-/// 이 조건이면 다른 사용자는 캐시 폴더와 그 안의 이름을 만들거나 바꿀 수 없다. 검사와 열기 사이의 틈(TOCTOU)은
-/// 같은 사용자의 프로세스만 이용할 수 있고, 같은 사용자는 이미 캐시 파일을 바로 고칠 수 있으므로 위협으로 보지 않는다.
-#[cfg(unix)]
+/// 캐시 폴더를 (없으면 만들어) 다른 로컬 사용자가 바꿔치기할 수 없는 곳인지 확인한다(#37).
+fn ensure_trusted_dir(dir: &Path) -> std::io::Result<()> {
+    walk_dir(dir, true)
+}
+
+/// 이미 있는 캐시 폴더가 다른 로컬 사용자가 바꿔치기할 수 없는 곳인지 확인한다(#37). 없으면 `NotFound`.
 fn check_trusted_dir(dir: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::MetadataExt;
-    let meta = std::fs::symlink_metadata(dir)?;
-    if !meta.file_type().is_dir() {
-        return refuse(dir, "캐시 폴더가 폴더가 아니다(심볼릭 링크 포함)");
-    }
-    if meta.uid() != current_uid() {
-        return refuse(dir, "캐시 폴더의 소유자가 현재 사용자가 아니다");
-    }
-    if meta.mode() & 0o022 != 0 {
-        return refuse(dir, "그룹이나 다른 사용자가 쓸 수 있는 캐시 폴더다");
-    }
-    check_ancestors(dir, false)
+    walk_dir(dir, false)
 }
 
 #[cfg(unix)]
@@ -252,49 +218,128 @@ fn current_uid() -> u32 {
     unsafe { libc::geteuid() }
 }
 
-/// 원래 경로의 상위 폴더(링크를 따라간 실제 폴더)와 링크를 모두 푼 실제 경로의 상위 폴더가 root나 현재 사용자
-/// 소유이고, 그룹·다른 사용자가 쓸 수 있으면 sticky 비트(/tmp처럼 남의 항목을 지우거나 바꿀 수 없음)가 있는지 본다.
-/// 링크가 든 폴더도 원래 경로의 상위 폴더이므로 함께 검사된다. 그래서 macOS의 /var → /private/var 같은 링크는
-/// 따라가고, 다른 사용자가 쓸 수 있는 폴더 안의 링크는 거부한다. `include_self`면 `dir` 자신도 같은 기준으로 본다.
+/// 경로를 `/`부터 구성요소 하나씩 따라간다. 링크는 커널에 맡기지 않고 직접 풀어, 거치는 모든 폴더와 링크를 본다.
+///
+/// - 거치는 폴더: root나 현재 사용자 소유이고, 그룹·다른 사용자가 쓸 수 있으면 sticky 비트(/tmp처럼 남의 항목을
+///   지우거나 바꿀 수 없음)가 있어야 한다.
+/// - 거치는 링크: 링크 자체가 root나 현재 사용자 소유여야 한다(sticky 폴더 안의 링크는 소유자가 바꿀 수 있다).
+///   링크가 든 폴더는 앞에서 본 폴더다. 링크 대상도 같은 방식으로 따라가므로 이어진 링크의 중간도 검사된다.
+///   macOS의 /var → /private/var 같은 링크는 그대로 따라간다.
+/// - 캐시 폴더(마지막 구성요소): 링크가 아닌 폴더이고, 현재 사용자 소유이며, 그룹·다른 사용자가 쓸 수 없어야 한다.
+/// - `create`이면 없는 구성요소를 하나씩 0700으로 만든다. `mkdir`은 이미 있는 이름(링크 포함)을 따라가지 않으므로,
+///   다른 사용자가 그 사이에 이름을 먼저 만들었으면 만든 뒤의 검사에서 거부된다.
+///
+/// 이렇게 확인한 경로는 어느 구성요소도 다른 사용자가 바꿀 수 없으므로, 확인한 뒤 같은 경로로 여는 사이에 다른
+/// 사용자가 끼어들 틈이 없다. 같은 사용자의 프로세스는 캐시 파일을 바로 고칠 수도 있으므로 위협으로 보지 않는다.
 #[cfg(unix)]
-fn check_ancestors(dir: &Path, include_self: bool) -> std::io::Result<()> {
-    use std::os::unix::fs::MetadataExt;
+fn walk_dir(dir: &Path, create: bool) -> std::io::Result<()> {
+    use std::collections::VecDeque;
+    use std::ffi::OsString;
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    use std::path::Component;
+    /// 리눅스 커널의 링크 해석 한도와 같다.
+    const MAX_LINKS: usize = 40;
+    fn parts(path: &Path) -> Vec<OsString> {
+        path.components()
+            .filter_map(|c| match c {
+                Component::Normal(name) => Some(name.to_os_string()),
+                Component::ParentDir => Some(OsString::from("..")),
+                _ => None,
+            })
+            .collect()
+    }
     let me = current_uid();
-    let skip = usize::from(!include_self);
-    let absolute = std::path::absolute(dir)?;
-    let canonical = std::fs::canonicalize(dir)?;
-    for ancestor in absolute
-        .ancestors()
-        .skip(skip)
-        .chain(canonical.ancestors().skip(skip))
-    {
-        let meta = std::fs::metadata(ancestor)?;
+    let others_cannot_change = |meta: &std::fs::Metadata| {
         let shared = meta.mode() & 0o022 != 0;
         let sticky = meta.mode() & 0o1000 != 0;
-        if (meta.uid() != me && meta.uid() != 0) || (shared && !sticky) {
-            return refuse(ancestor, "다른 사용자가 바꿀 수 있는 상위 폴더다");
+        (meta.uid() == me || meta.uid() == 0) && (!shared || sticky)
+    };
+    let mut current = PathBuf::from("/");
+    if !others_cannot_change(&std::fs::metadata(&current)?) {
+        return refuse(&current, "다른 사용자가 바꿀 수 있는 상위 폴더다");
+    }
+    let mut pending: VecDeque<OsString> = parts(&std::path::absolute(dir)?).into();
+    let mut links = 0;
+    while let Some(part) = pending.pop_front() {
+        if part == ".." {
+            // `current`는 링크를 모두 푼 실제 폴더이므로 한 단계 위가 곧 `..`이다.
+            current.pop();
+            continue;
         }
+        let next = current.join(&part);
+        let last = pending.is_empty();
+        let meta = match std::fs::symlink_metadata(&next) {
+            Ok(meta) => meta,
+            Err(e) if create && e.kind() == std::io::ErrorKind::NotFound => {
+                match std::fs::DirBuilder::new().mode(0o700).create(&next) {
+                    Ok(()) => {}
+                    // 다른 프로세스가 먼저 만들었다. 무엇이 생겼는지 아래에서 다시 본다.
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(e) => return Err(e),
+                }
+                std::fs::symlink_metadata(&next)?
+            }
+            Err(e) => return Err(e),
+        };
+        if meta.file_type().is_symlink() {
+            if last {
+                return refuse(&next, "캐시 폴더가 심볼릭 링크다");
+            }
+            links += 1;
+            if links > MAX_LINKS {
+                return refuse(&next, "링크가 너무 많이 이어진다");
+            }
+            if meta.uid() != me && meta.uid() != 0 {
+                return refuse(&next, "다른 사용자가 소유한 링크다");
+            }
+            let target = std::fs::read_link(&next)?;
+            if target.is_absolute() {
+                current = PathBuf::from("/");
+            }
+            for part in parts(&target).into_iter().rev() {
+                pending.push_front(part);
+            }
+            continue;
+        }
+        if !meta.is_dir() {
+            return refuse(&next, "폴더가 아니다");
+        }
+        if last {
+            if meta.uid() != me {
+                return refuse(&next, "캐시 폴더의 소유자가 현재 사용자가 아니다");
+            }
+            if meta.mode() & 0o022 != 0 {
+                return refuse(&next, "그룹이나 다른 사용자가 쓸 수 있는 캐시 폴더다");
+            }
+        } else if !others_cannot_change(&meta) {
+            return refuse(&next, "다른 사용자가 바꿀 수 있는 상위 폴더다");
+        }
+        current = next;
     }
     Ok(())
 }
 
-/// Unix가 아니면 소유자·권한을 검사하지 않는다(Windows의 ACL 검사는 하지 않는다). 폴더가 심볼릭 링크인지만 본다.
+/// Unix가 아니면 소유자·권한(ACL)을 검사하지 않는다. 캐시 폴더가 심볼릭 링크인지만 본다.
 #[cfg(not(unix))]
-fn check_trusted_dir(dir: &Path) -> std::io::Result<()> {
+fn walk_dir(dir: &Path, create: bool) -> std::io::Result<()> {
     if is_symlink(dir) {
         return refuse(dir, "캐시 폴더가 심볼릭 링크다");
     }
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn check_ancestors(_dir: &Path, _include_self: bool) -> std::io::Result<()> {
+    if create {
+        std::fs::create_dir_all(dir)?;
+    }
+    if !dir.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("캐시 폴더가 없다: {}", dir.display()),
+        ));
+    }
     Ok(())
 }
 
 /// SQLite에 넘길 경로와 플래그. Unix에서는 폴더 경로의 링크를 모두 푼 실제 경로를 넘기고 `SQLITE_OPEN_NOFOLLOW`를
 /// 켠다. SQLite는 이 플래그가 있으면 경로 어디에든 링크가 있으면 열지 않는다(macOS의 /var도 링크다). 폴더는
-/// `check_trusted_dir`로 이미 확인했으므로, 실제 경로로 바꾸면 이 플래그가 막는 것은 캐시 파일 이름 자체의 링크다.
+/// `check_trusted_dir`·`ensure_trusted_dir`로 이미 확인했으므로, 실제 경로로 바꾸면 이 플래그가 막는 것은 캐시 파일 이름 자체의 링크다.
 fn sqlite_target(path: &Path) -> std::io::Result<(PathBuf, OpenFlags)> {
     #[cfg(unix)]
     {
@@ -317,9 +362,7 @@ impl CacheStore {
         clock: &dyn Clock,
     ) -> Result<Self, CacheError> {
         let dir = dir_of(path);
-        // 이미 있는 링크 폴더는 `create_cache_dir`가 건드리지 않고 `check_trusted_dir`가 거부한다.
-        create_cache_dir(dir).map_err(io_error)?;
-        check_trusted_dir(dir).map_err(io_error)?;
+        ensure_trusted_dir(dir).map_err(io_error)?;
         check_cache_files(path).map_err(io_error)?;
         match Self::try_open(path, options) {
             Ok(store) => Ok(store),
@@ -538,6 +581,7 @@ pub fn recover(
     options: &CacheOptions,
     clock: &dyn Clock,
 ) -> Result<CacheStore, CacheError> {
+    check_trusted_dir(dir_of(path)).map_err(io_error)?;
     check_cache_files(path).map_err(io_error)?;
     let lock = open_plain(&dir_of(path).join(LOCK_FILE_NAME), false).map_err(io_error)?;
     // 다른 프로세스가 복구 중이면 기다리지 않는다. 이번 실행은 캐시 없이 간다(실행 시간 한도 밖에서 멈추지 않게).
@@ -595,7 +639,8 @@ fn remove_database(path: &Path) -> Result<(), CacheError> {
 /// 손상된 파일을 `<이름>.corrupt-<unix_ms>`로 옮기고 WAL·SHM은 지운다. 같은 이름이 이미 있으면
 /// 덮어쓰지 않고 `-1`, `-2`…를 붙인다. 원본은 조사할 수 있게 남긴다. 복구 잠금 안에서만 부른다.
 /// 새 이름은 하드 링크로 만든 뒤 원래 이름을 지운다. 하드 링크는 이름이 이미 있으면 실패하므로, 있는지 확인과
-/// 만들기 사이에 다른 프로세스가 같은 이름을 만들어도 덮어쓰지 않는다.
+/// 만들기 사이에 다른 프로세스가 같은 이름을 만들어도 덮어쓰지 않는다. 하드 링크를 지원하지 않는 파일시스템에서는
+/// 이름이 비어 있는지 확인한 뒤 이름을 바꾼다. 이 폴더는 신뢰 검사를 통과해 다른 사용자가 이름을 만들 수 없다.
 fn move_aside(path: &Path, now_ms: i64) -> Result<(), CacheError> {
     let base = sidecar(path, &format!(".corrupt-{now_ms}"));
     let mut moved = false;
@@ -613,7 +658,17 @@ fn move_aside(path: &Path, now_ms: i64) -> Result<(), CacheError> {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             // 다른 프로세스가 이미 옮겼다.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
-            Err(e) => return Err(io_error(e)),
+            Err(_) if std::fs::symlink_metadata(&candidate).is_err() => {
+                match std::fs::rename(path, &candidate) {
+                    Ok(()) => {
+                        remove_sidecars(path);
+                        return Ok(());
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+                    Err(e) => return Err(io_error(e)),
+                }
+            }
+            Err(_) => {}
         }
     }
     if !moved && path.exists() {
@@ -624,10 +679,14 @@ fn move_aside(path: &Path, now_ms: i64) -> Result<(), CacheError> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(io_error(e)),
     }
+    remove_sidecars(path);
+    Ok(())
+}
+
+fn remove_sidecars(path: &Path) {
     for suffix in ["-wal", "-shm"] {
         let _ = std::fs::remove_file(sidecar(path, suffix));
     }
-    Ok(())
 }
 
 /// 이미 있는 파일 머리말에 우리 표시가 있는지 본다. SQLite로 열지 않고 첫 72바이트만 읽는다(SQLite는 읽기 전용으로
@@ -820,12 +879,11 @@ impl StoreHandle {
     }
 
     /// 원천별 간격 파일 경로. 캐시 위치가 없거나, 캐시 폴더를 만들 수 없거나, 다른 사용자가 바꿀 수 있는
-    /// 곳(심볼릭 링크 폴더 포함, `check_trusted_dir`)이면 `None`.
+    /// 곳(심볼릭 링크 폴더 포함, `ensure_trusted_dir`)이면 `None`.
     /// 법령처럼 캐시하지 않는 원천도 간격은 이 파일로 지키므로 캐시 파일을 열지 않고 폴더만 만든다.
     pub fn throttle_path(&self, source: Source) -> Option<PathBuf> {
         let dir = dir_of(self.path.as_deref()?);
-        create_cache_dir(dir).ok()?;
-        check_trusted_dir(dir).ok()?;
+        ensure_trusted_dir(dir).ok()?;
         Some(dir.join(format!("throttle-{}.lock", source.as_str())))
     }
 }
