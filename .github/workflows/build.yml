@@ -11,13 +11,16 @@ on:
 permissions:
   contents: read
 
+# PR은 새 push가 오면 앞 실행을 멈춘다. main은 커밋마다 배포 파일을 남기도록 멈추지 않는다.
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: "0"
+  # Windows 러너의 Python이 한글 메시지를 cp1252로 쓰다 멈추지 않게 한다.
+  PYTHONUTF8: "1"
 
 jobs:
   build:
@@ -68,6 +71,8 @@ jobs:
       - name: 배포용 빌드
         env:
           RUSTFLAGS: ${{ matrix.rustflags }}
+          # README의 "macOS 11 이상"과 맞춘다(cc로 빌드하는 SQLite 등 C 코드도 따른다).
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
         run: cargo build --release --locked --target "${{ matrix.target }}" -p taxsift-ingest-cli
 
       - name: 실행 확인
@@ -87,12 +92,17 @@ jobs:
               ;;
             macOS)
               otool -L "$bin" | tee libs.txt
-              vtool -show-build "$bin"
+              vtool -show-build "$bin" | tee build.txt
+              if ! grep -qE '^ *minos 11\.0$' build.txt; then
+                echo "최소 macOS 버전이 11.0이 아니다" >&2
+                exit 1
+              fi
               ;;
             Windows)
-              ldd "$bin" | tee libs.txt
-              # crt-static이면 Visual C++ 런타임 DLL을 찾지 않는다.
-              if grep -iE 'vcruntime|msvcp|ucrtbase' libs.txt; then
+              # 실행 파일의 가져오기 표에 적힌 DLL만 본다(ldd는 시스템 DLL의 의존성까지 따라가 오탐한다).
+              python packaging/pe_imports.py "$bin" | tee libs.txt
+              # crt-static이면 Visual C++·유니버설 C 런타임 DLL을 가져오지 않는다.
+              if grep -iE 'vcruntime|msvcp|ucrtbase|api-ms-win-crt' libs.txt; then
                 echo "C 런타임 DLL에 의존한다" >&2
                 exit 1
               fi
@@ -136,4 +146,5 @@ jobs:
             dist/*.zip
             dist/*.sha256
           if-no-files-found: error
-          retention-days: 30
+          # PR 실행의 파일은 검토용이라 짧게 둔다. 배포에 쓰는 것은 main push 실행의 파일이다.
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 30 }}

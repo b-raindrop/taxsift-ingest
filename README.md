@@ -114,8 +114,8 @@ tar -xzf taxsift-ingest-0.1.0-x86_64-unknown-linux-gnu.tar.gz
 
 배포 파일은 코드 서명을 하지 않습니다. 아래 경고 해제는 위에서 실행과 커밋을 확인한 파일에만 합니다.
 
-- macOS: 브라우저로 내려받은 파일은 Gatekeeper가 막습니다. `xattr -d com.apple.quarantine taxsift-ingest`로 격리 표시를 지웁니다.
-- Windows: SmartScreen 경고가 나오면 "추가 정보 → 실행"을 고릅니다. PowerShell에서는 `Get-FileHash -Algorithm SHA256 <파일>`로 체크섬을 확인합니다.
+- macOS: Finder로 압축을 풀면 브라우저가 붙인 격리 표시가 실행 파일에도 옮겨져 Gatekeeper가 막습니다. 그때는 `xattr -d com.apple.quarantine taxsift-ingest-<버전>-aarch64-apple-darwin/taxsift-ingest`로 지웁니다. 위처럼 터미널에서 `tar`로 풀면 격리 표시가 옮겨지지 않습니다.
+- Windows: SmartScreen 경고가 나오면 "추가 정보 → 실행"을 고릅니다. PowerShell에서 체크섬은 `(Get-FileHash <zip> -Algorithm SHA256).Hash -eq (Get-Content <zip>.sha256).Split()[0]`이 `True`인지로 확인합니다.
 
 이 밖의 운영체제·CPU(Intel Mac, Linux ARM, musl 등)는 아래 "빌드와 테스트"대로 직접 빌드합니다.
 
