@@ -2,6 +2,7 @@
 
 use std::time::{Duration, UNIX_EPOCH};
 
+use clap::ValueEnum;
 use serde_json::{Value, json};
 use taxsift_ingest_core::Error;
 use taxsift_ingest_core::cache::{self, CACHE_FILE_NAME};
@@ -199,7 +200,6 @@ fn ruling_get(args: &GetArgs, env: &Env) -> Result<Value, CliError> {
 
 fn ruling_search(args: &RulingSearchArgs, env: &Env) -> Result<Value, CliError> {
     let nts_type = nts_type(args.nts_type);
-    check_search_supported(args, nts_type)?;
     let fail = |e: &Error| {
         let mut error = errors::from_core(e, "ruling search");
         exclude_count_range(&mut error, e, args.filters.exclude.len());
@@ -257,20 +257,19 @@ fn search_request(args: &RulingSearchArgs, nts_type: NtsType) -> SearchRequest {
 }
 
 /// 상세 응답의 문서가 `ruling get`으로 돌려줄 수 있는 문서인지 판정한다(cli-spec.md 7절 `--id`).
+/// 해석례 유형은 모두 지원한다. 유형 표에 없는 문서구분 코드는 `unsupported`, 다른 그룹은 `type_mismatch`다.
 fn check_ruling_document(document: &Document) -> Result<(), CliError> {
-    let unsupported = |issue: Option<u32>, message: String| {
-        errors::unsupported_argument(
+    let (Some(group), Some(document_type)) = (document.group, document.nts_type) else {
+        let ruling_types: Vec<&str> = RulingType::value_variants()
+            .iter()
+            .map(|t| nts_type(*t).as_str())
+            .collect();
+        return Err(errors::unsupported_argument(
             "ruling get",
             "--id",
             &document.id,
-            issue,
-            &[NtsType::Inquiry.as_str()],
-            message,
-        )
-    };
-    let (Some(group), Some(nts_type)) = (document.group, document.nts_type) else {
-        return Err(unsupported(
             None,
+            &ruling_types,
             format!(
                 "문서 {}의 문서구분 코드 {}는 유형 표에 없어 지원하지 않는다.",
                 document.id, document.type_code
@@ -278,37 +277,7 @@ fn check_ruling_document(document: &Document) -> Result<(), CliError> {
         ));
     };
     if group != Group::Ruling {
-        return Err(errors::type_mismatch(document, group, nts_type));
-    }
-    match spec::type_status(nts_type) {
-        spec::Status::Supported => Ok(()),
-        spec::Status::Planned(issue) => Err(unsupported(
-            Some(issue),
-            format!(
-                "문서 {}의 유형 {}은(는) 아직 지원하지 않는다.",
-                document.id,
-                nts_type.name()
-            ),
-        )),
-    }
-}
-
-/// 예정 상태인 유형을 요청 전에 거절한다.
-fn check_search_supported(args: &RulingSearchArgs, nts_type: NtsType) -> Result<(), CliError> {
-    if let Some(issue) = spec::type_status(nts_type).issue() {
-        let mut error = errors::unsupported_argument(
-            "ruling search",
-            "--type",
-            nts_type.as_str(),
-            Some(issue),
-            &[NtsType::Inquiry.as_str()],
-            format!("--type {}은(는) 아직 지원하지 않는다.", nts_type.as_str()),
-        );
-        // inquiry로 바꾼 명령은 나머지 인자도 통과할 때만 추천한다.
-        error
-            .suggested_commands
-            .extend(validated_command(&search_request(args, NtsType::Inquiry)));
-        return Err(error);
+        return Err(errors::type_mismatch(document, group, document_type));
     }
     Ok(())
 }

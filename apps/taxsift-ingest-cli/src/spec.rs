@@ -71,8 +71,7 @@ pub fn command_status(command: &str) -> Status {
 
 pub fn type_status(nts_type: NtsType) -> Status {
     match nts_type {
-        NtsType::Inquiry => Status::Supported,
-        NtsType::AdvanceRuling | NtsType::StandardAdvice => Status::Planned(11),
+        NtsType::Inquiry | NtsType::AdvanceRuling | NtsType::StandardAdvice => Status::Supported,
         NtsType::Review | NtsType::Tribunal | NtsType::Court => Status::Planned(12),
     }
 }
