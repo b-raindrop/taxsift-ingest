@@ -7,6 +7,8 @@
 
 ## 사용 방법
 
+준비(설치, 인증키)부터 법령·해석례·판례를 이어서 조회하는 대표 절차와 에이전트용 판단 규칙은 [조회 가이드](docs/knowledge/cli-workflow.md)에 있습니다.
+
 출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). `law` 명령은 국가법령정보 인증키 `TAXSIFT_INGEST_LAW_OC`·`LAW_OC`·설정 파일 `law.oc`가 있어야 하며, 없으면 요청 전에 `config_missing`(종료 코드 3)으로 끝납니다. 국세 명령(`ruling`, `precedent`)은 키가 필요 없습니다.
 
 ```bash
