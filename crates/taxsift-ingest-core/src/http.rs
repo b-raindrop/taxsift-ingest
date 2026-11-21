@@ -1,8 +1,12 @@
 //! HTTP 전송. 원천 모듈(`nts`, `law`)은 [`Transport`]만 알고, 실제 구현은 주입받는다.
 //! 응답 상태 판정은 원천 모듈이 한다. 여기서는 2xx가 아닌 상태도 [`Response`]로 돌려준다.
 
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use crate::diagnostics::Diagnostics;
+use crate::runtime::{Clock, Jitter, Sleeper};
 
 /// 기본 timeout(D-12).
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -22,6 +26,8 @@ pub struct Request {
     pub query: Vec<(String, String)>,
     pub form: Vec<(String, String)>,
     pub headers: Vec<(String, String)>,
+    /// 이 요청만의 전체 제한 시간. `None`이면 전송의 기본값을 쓴다. 남은 실행 시간이 기본값보다 짧을 때 줄인다.
+    pub timeout: Option<Duration>,
 }
 
 /// 인증키 파라미터 이름. 국가법령정보 API가 쓴다.
@@ -49,6 +55,7 @@ impl std::fmt::Debug for Request {
             .field("query", &masked(&self.query))
             .field("form", &masked(&self.form))
             .field("headers", &self.headers)
+            .field("timeout", &self.timeout)
             .finish()
     }
 }
@@ -69,7 +76,13 @@ impl Request {
             query: Vec::new(),
             form: Vec::new(),
             headers: Vec::new(),
+            timeout: None,
         }
+    }
+
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = Some(timeout);
+        self
     }
 
     pub fn query(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
@@ -95,6 +108,8 @@ pub struct Response {
     /// `Content-Type` 헤더 값. 없으면 `None`.
     pub content_type: Option<String>,
     pub body: Vec<u8>,
+    /// `Retry-After` 헤더 값 그대로. 재시도 대기를 정하는 데만 쓴다. 비밀이 아니다.
+    pub retry_after: Option<String>,
 }
 
 impl std::fmt::Debug for Response {
@@ -102,6 +117,7 @@ impl std::fmt::Debug for Response {
         f.debug_struct("Response")
             .field("status", &self.status)
             .field("content_type", &self.content_type)
+            .field("retry_after", &self.retry_after)
             .field("body_len", &self.body.len())
             .finish()
     }
@@ -133,10 +149,208 @@ pub enum TransportError {
     Connect,
     #[error("TLS 오류")]
     Tls,
+    /// 실행 한 번의 요청 한도(횟수나 시간)를 넘겼다. 요청을 보내지 않았다.
+    #[error("요청 한도 초과")]
+    BudgetExceeded,
 }
 
 pub trait Transport {
     fn send(&self, request: &Request) -> Result<Response, TransportError>;
+}
+
+/// 실행 한 번에 보낼 수 있는 네트워크 시도(재시도 포함)의 최대 횟수.
+pub const MAX_ATTEMPTS_PER_RUN: u32 = 30;
+/// 실행 한 번의 최대 경과 시간.
+pub const RUN_WALL_BUDGET_MS: u64 = 60_000;
+
+/// 요청 하나의 최대 시도 횟수(처음 시도 포함).
+const MAX_ATTEMPTS: u32 = 3;
+/// 재시도 대기의 기준. 시도마다 두 배가 된다.
+const BACKOFF_BASE_MS: u64 = 1_000;
+/// 한 번에 기다릴 수 있는 최대 시간. 넘으면 재시도하지 않는다.
+const MAX_RETRY_WAIT_MS: u64 = 30_000;
+
+/// 실행 한 번의 요청 예산. 두 원천의 전송이 하나를 함께 쓴다.
+pub struct RunBudget {
+    clock: Rc<dyn Clock>,
+    started_ms: i64,
+    max_attempts: u32,
+    max_wall_ms: u64,
+    attempts: Cell<u32>,
+}
+
+impl RunBudget {
+    pub fn new(clock: Rc<dyn Clock>, max_attempts: u32, max_wall_ms: u64) -> Self {
+        let started_ms = clock.now_ms();
+        Self {
+            clock,
+            started_ms,
+            max_attempts,
+            max_wall_ms,
+            attempts: Cell::new(0),
+        }
+    }
+
+    pub fn standard(clock: Rc<dyn Clock>) -> Self {
+        Self::new(clock, MAX_ATTEMPTS_PER_RUN, RUN_WALL_BUDGET_MS)
+    }
+
+    /// 남은 시간(밀리초).
+    pub fn remaining_ms(&self) -> u64 {
+        self.max_wall_ms.saturating_sub(self.elapsed_ms())
+    }
+
+    /// 시간 예산을 넘겼는지.
+    pub fn expired(&self) -> bool {
+        self.elapsed_ms() > self.max_wall_ms
+    }
+
+    fn elapsed_ms(&self) -> u64 {
+        u64::try_from(self.clock.now_ms().saturating_sub(self.started_ms)).unwrap_or(0)
+    }
+
+    /// 시도를 하나 더 할 횟수가 남았는지. 세지는 않는다.
+    pub fn has_attempts_left(&self) -> bool {
+        self.attempts.get() < self.max_attempts
+    }
+
+    /// 시도 하나를 시작해도 되는지 확인하고, 되면 센다. 시간은 한도를 넘어야(초과) 거절한다.
+    fn admit(&self) -> bool {
+        if self.attempts.get() >= self.max_attempts || self.expired() {
+            return false;
+        }
+        self.attempts.set(self.attempts.get() + 1);
+        true
+    }
+}
+
+/// 시도마다 예산을 확인하고 센다. 한도를 넘으면 요청을 보내지 않고 `BudgetExceeded`를 돌려준다.
+pub struct BudgetTransport<T> {
+    inner: T,
+    budget: Rc<RunBudget>,
+    diagnostics: Rc<Diagnostics>,
+}
+
+impl<T: Transport> BudgetTransport<T> {
+    pub fn new(inner: T, budget: Rc<RunBudget>, diagnostics: Rc<Diagnostics>) -> Self {
+        Self {
+            inner,
+            budget,
+            diagnostics,
+        }
+    }
+}
+
+impl<T: Transport> Transport for BudgetTransport<T> {
+    fn send(&self, request: &Request) -> Result<Response, TransportError> {
+        if !self.budget.admit() {
+            return Err(TransportError::BudgetExceeded);
+        }
+        let result = self.inner.send(request);
+        // 안쪽(간격 래퍼)이 마감을 넘겨 보내지 못한 시도는 요청으로 세지 않는다.
+        if !matches!(result, Err(TransportError::BudgetExceeded)) {
+            self.diagnostics.record_request();
+        }
+        result
+    }
+}
+
+/// 일시적인 실패를 지수 백오프로 다시 시도한다.
+pub struct RetryTransport<T> {
+    inner: T,
+    sleeper: Rc<dyn Sleeper>,
+    jitter: Rc<dyn Jitter>,
+    budget: Rc<RunBudget>,
+    diagnostics: Rc<Diagnostics>,
+}
+
+impl<T: Transport> RetryTransport<T> {
+    pub fn new(
+        inner: T,
+        sleeper: Rc<dyn Sleeper>,
+        jitter: Rc<dyn Jitter>,
+        budget: Rc<RunBudget>,
+        diagnostics: Rc<Diagnostics>,
+    ) -> Self {
+        Self {
+            inner,
+            sleeper,
+            jitter,
+            budget,
+            diagnostics,
+        }
+    }
+    /// 실패한 `attempt`번째 시도 뒤 기다릴 시간(밀리초). 다시 시도하지 않을 결과면 `None`.
+    fn wait_after(&self, result: &Result<Response, TransportError>, attempt: u32) -> Option<u64> {
+        match result {
+            Err(TransportError::Timeout | TransportError::Connect) => Some(self.backoff(attempt)),
+            Err(TransportError::Tls | TransportError::BudgetExceeded) => None,
+            Ok(response) if is_retryable_status(response.status) => Some(
+                response
+                    .retry_after
+                    .as_deref()
+                    .and_then(retry_after_ms)
+                    .unwrap_or_else(|| self.backoff(attempt)),
+            ),
+            Ok(_) => None,
+        }
+    }
+
+    /// 1초에서 시작해 시도마다 두 배가 되는 상한 안의 무작위 대기(full jitter).
+    fn backoff(&self, attempt: u32) -> u64 {
+        let ceiling = BACKOFF_BASE_MS << (attempt - 1).min(16);
+        self.jitter.up_to(ceiling)
+    }
+}
+
+impl<T: Transport> Transport for RetryTransport<T> {
+    fn send(&self, request: &Request) -> Result<Response, TransportError> {
+        let mut attempt = 1;
+        loop {
+            let result = self.inner.send(request);
+            // 예산이 승인해 실제로 나간 재시도만 센다. 예산이 거절한 시도는 세지 않는다.
+            if attempt > 1 && !matches!(result, Err(TransportError::BudgetExceeded)) {
+                self.diagnostics.record_retry();
+            }
+            if attempt >= MAX_ATTEMPTS {
+                return result;
+            }
+            let Some(wait_ms) = self.wait_after(&result, attempt) else {
+                return result;
+            };
+            // 한도보다 길거나 남은 실행 시간보다 길면 기다리지 않고 마지막 결과를 돌려준다.
+            if wait_ms > MAX_RETRY_WAIT_MS || wait_ms > self.budget.remaining_ms() {
+                return result;
+            }
+            // 보낼 수 없는 재시도를 위해 기다리지 않는다. 시도 횟수가 남았는지 먼저 본다.
+            if !self.budget.has_attempts_left() {
+                return Err(TransportError::BudgetExceeded);
+            }
+            if wait_ms > 0 {
+                self.sleeper.sleep(Duration::from_millis(wait_ms));
+            }
+            attempt += 1;
+        }
+    }
+}
+
+fn is_retryable_status(status: u16) -> bool {
+    matches!(status, 429 | 500 | 502 | 503 | 504)
+}
+
+/// `Retry-After`의 delta-seconds 형식(숫자만)을 밀리초로. HTTP-date 같은 다른 형식은 `None`이라 무시한다.
+/// 숫자가 u64를 넘으면 한도를 넘는 값으로 취급한다.
+fn retry_after_ms(value: &str) -> Option<u64> {
+    let digits = value.trim();
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(
+        digits
+            .parse::<u64>()
+            .unwrap_or(u64::MAX)
+            .saturating_mul(1000),
+    )
 }
 
 /// 모든 요청의 User-Agent. 브라우저를 흉내 내지 않는다(cli-spec.md 2절).
@@ -146,31 +360,25 @@ pub const USER_AGENT: &str = concat!(
     " (+https://github.com/b-raindrop/taxsift-ingest)"
 );
 
-/// `ureq` 기반 실제 전송. 한 인스턴스에서 앞 요청이 끝난 뒤 `min_interval`이 지나야 다음 요청을 보낸다.
+/// `ureq` 기반 실제 전송. 요청 간격은 이 전송이 아니라 앞에 놓인 `cache::ThrottleTransport`가 맡는다.
+/// 여기서 따로 기다리면 예약한 슬롯 뒤에 대기가 겹치고, 그 대기는 요청 제한 시간(남은 실행 시간)에도 들지 않는다.
 pub struct UreqTransport {
     agent: ureq::Agent,
-    min_interval: Duration,
-    last_finished: Mutex<Option<Instant>>,
 }
 
 impl UreqTransport {
     /// 운영용 전송. HTTPS 주소만 허용하고(인증키를 query로 보내므로 평문 HTTP로 새지 않게 한다),
     /// 프록시는 `HTTPS_PROXY` 같은 환경 변수를 따른다.
-    pub fn new(timeout: Duration, min_interval: Duration) -> Self {
-        Self::build(timeout, min_interval, ureq::Proxy::try_from_env(), true)
+    pub fn new(timeout: Duration) -> Self {
+        Self::build(timeout, ureq::Proxy::try_from_env(), true)
     }
 
     /// localhost 모의 서버용 전송. 프록시 환경 변수를 무시하고 평문 HTTP를 허용한다.
-    pub fn without_proxy(timeout: Duration, min_interval: Duration) -> Self {
-        Self::build(timeout, min_interval, None, false)
+    pub fn without_proxy(timeout: Duration) -> Self {
+        Self::build(timeout, None, false)
     }
 
-    fn build(
-        timeout: Duration,
-        min_interval: Duration,
-        proxy: Option<ureq::Proxy>,
-        https_only: bool,
-    ) -> Self {
+    fn build(timeout: Duration, proxy: Option<ureq::Proxy>, https_only: bool) -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(timeout))
             .user_agent(USER_AGENT)
@@ -181,11 +389,7 @@ impl UreqTransport {
             .https_only(https_only)
             .build()
             .into();
-        Self {
-            agent,
-            min_interval,
-            last_finished: Mutex::new(None),
-        }
+        Self { agent }
     }
 
     fn call(&self, request: &Request) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
@@ -198,6 +402,9 @@ impl UreqTransport {
                 for (k, v) in &request.headers {
                     builder = builder.header(k, v);
                 }
+                if let Some(timeout) = request.timeout {
+                    builder = builder.config().timeout_global(Some(timeout)).build();
+                }
                 builder.call()
             }
             Method::PostForm => {
@@ -208,6 +415,9 @@ impl UreqTransport {
                 for (k, v) in &request.headers {
                     builder = builder.header(k, v);
                 }
+                if let Some(timeout) = request.timeout {
+                    builder = builder.config().timeout_global(Some(timeout)).build();
+                }
                 builder.send_form(request.form.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             }
         }
@@ -216,33 +426,28 @@ impl UreqTransport {
 
 impl Transport for UreqTransport {
     fn send(&self, request: &Request) -> Result<Response, TransportError> {
-        // 간격을 지키는 동안 다른 요청이 끼어들지 않도록 요청이 끝날 때까지 잠근다.
-        let mut last_finished = self
-            .last_finished
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(last) = *last_finished {
-            let elapsed = last.elapsed();
-            if elapsed < self.min_interval {
-                std::thread::sleep(self.min_interval - elapsed);
-            }
-        }
-        let result = self.call(request).and_then(|mut response| {
-            let status = response.status().as_u16();
-            let content_type = response
-                .headers()
-                .get("content-type")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_string);
-            let body = response.body_mut().read_to_vec()?;
-            Ok(Response {
-                status,
-                content_type,
-                body,
+        self.call(request)
+            .and_then(|mut response| {
+                let status = response.status().as_u16();
+                let content_type = response
+                    .headers()
+                    .get("content-type")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string);
+                let retry_after = response
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string);
+                let body = response.body_mut().read_to_vec()?;
+                Ok(Response {
+                    status,
+                    content_type,
+                    body,
+                    retry_after,
+                })
             })
-        });
-        *last_finished = Some(Instant::now());
-        result.map_err(transport_error)
+            .map_err(transport_error)
     }
 }
 

@@ -11,14 +11,17 @@ use crate::spec::{self, Status};
 use crate::{SCHEMA_VERSION, cli};
 
 /// clap이 자동으로 만들거나 전역으로 따로 보여 주는 인자. 명령별 목록에서 뺀다.
-const GLOBAL_ARG_IDS: [&str; 3] = ["help", "version", "format"];
+const GLOBAL_ARG_IDS: [&str; 4] = ["help", "version", "format", "no_cache"];
 
 pub fn build() -> Value {
     let root = cli::command();
-    let format = root
-        .get_arguments()
-        .find(|arg| arg.get_id() == "format")
-        .map(|arg| argument("", arg, Status::Supported));
+    let global = |id: &str| {
+        root.get_arguments()
+            .find(|arg| arg.get_id() == id)
+            .map(|arg| argument("", arg, Status::Supported))
+    };
+    let format = global("format");
+    let no_cache = global("no_cache");
     let flag = |name: &str| {
         argument_json(
             name,
@@ -49,7 +52,7 @@ pub fn build() -> Value {
         "schema_version": SCHEMA_VERSION,
         "kind": "capabilities",
         "cli_version": env!("CARGO_PKG_VERSION"),
-        "global_arguments": [format, Some(flag("--help")), Some(flag("--version"))],
+        "global_arguments": [format, no_cache, Some(flag("--help")), Some(flag("--version"))],
         "commands": commands,
         "types": NTS_TYPES.iter().map(|&t| type_entry(t)).collect::<Vec<_>>(),
         "errors": spec::ERRORS
@@ -61,7 +64,16 @@ pub fn build() -> Value {
                 "env": spec::LAW_OC_ENV,
                 "file": spec::LAW_OC_FILE,
                 "file_key": spec::LAW_OC_FILE_KEY,
-            }
+            },
+            "cache_dir": {
+                "env": spec::CACHE_DIR_ENV,
+                "defaults": {
+                    "macos": spec::CACHE_DIR_DEFAULT_MACOS,
+                    "linux": spec::CACHE_DIR_DEFAULT_LINUX,
+                    "windows": spec::CACHE_DIR_DEFAULT_WINDOWS,
+                },
+                "file_name": taxsift_ingest_core::cache::CACHE_FILE_NAME,
+            },
         },
     })
 }
@@ -114,12 +126,16 @@ fn arg_name(arg: &Arg) -> String {
 
 fn argument(command: &str, arg: &Arg, status: Status) -> Value {
     let name = arg_name(arg);
-    let values: Vec<String> = arg
-        .get_possible_values()
-        .iter()
-        .filter(|v| !v.is_hide_set())
-        .map(|v| v.get_name().to_string())
-        .collect();
+    // 값을 받지 않는 플래그는 clap이 `true`·`false`를 허용 값으로 돌려주지만 값이 없는 인자다.
+    let values: Vec<String> = if arg.get_action().takes_values() {
+        arg.get_possible_values()
+            .iter()
+            .filter(|v| !v.is_hide_set())
+            .map(|v| v.get_name().to_string())
+            .collect()
+    } else {
+        Vec::new()
+    };
     let parser_type = arg.get_value_parser().type_id();
     let integer = parser_type == TypeId::of::<u32>() || parser_type == TypeId::of::<usize>();
     let kind = if arg.is_positional() {
@@ -143,6 +159,7 @@ fn argument(command: &str, arg: &Arg, status: Status) -> Value {
     let default = arg
         .get_default_values()
         .first()
+        .filter(|_| kind != "flag")
         .map(|v| v.to_string_lossy().into_owned())
         .map(|v| match v.parse::<i64>() {
             Ok(number) if integer => json!(number),

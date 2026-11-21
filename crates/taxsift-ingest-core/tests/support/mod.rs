@@ -11,7 +11,12 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 
 use serde_json::{Value, json};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::Duration;
+
 use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
+use taxsift_ingest_core::runtime::{Clock, Jitter, Sleeper};
 
 /// 정해 둔 응답을 차례로 돌려주고 받은 요청을 기록하는 가짜 전송(small 테스트용).
 pub struct FakeTransport {
@@ -48,6 +53,89 @@ pub fn response(status: u16, content_type: Option<&str>, body: &str) -> Response
         status,
         content_type: content_type.map(str::to_string),
         body: body.as_bytes().to_vec(),
+        retry_after: None,
+    }
+}
+
+/// `Retry-After` 헤더가 붙은 응답.
+pub fn response_retry_after(status: u16, retry_after: &str) -> Response {
+    Response {
+        retry_after: Some(retry_after.to_string()),
+        ..response(status, Some("text/plain"), "")
+    }
+}
+
+/// 손으로 움직이는 시계. 대기도 이 시계를 앞으로 보낸다.
+#[derive(Clone)]
+pub struct FakeClock(pub Rc<Cell<i64>>);
+
+impl FakeClock {
+    pub fn at(ms: i64) -> Self {
+        Self(Rc::new(Cell::new(ms)))
+    }
+
+    pub fn advance(&self, ms: i64) {
+        self.0.set(self.0.get() + ms);
+    }
+}
+
+impl Clock for FakeClock {
+    fn now_ms(&self) -> i64 {
+        self.0.get()
+    }
+}
+
+/// 실제로 자지 않고 요청받은 길이를 기록하고 가짜 시계를 그만큼 보낸다.
+#[derive(Clone)]
+pub struct RecordingSleeper {
+    pub slept: Rc<RefCell<Vec<Duration>>>,
+    clock: FakeClock,
+}
+
+impl RecordingSleeper {
+    pub fn new(clock: &FakeClock) -> Self {
+        Self {
+            slept: Rc::new(RefCell::new(Vec::new())),
+            clock: clock.clone(),
+        }
+    }
+
+    pub fn millis(&self) -> Vec<u128> {
+        self.slept
+            .borrow()
+            .iter()
+            .map(Duration::as_millis)
+            .collect()
+    }
+}
+
+impl Sleeper for RecordingSleeper {
+    fn sleep(&self, duration: Duration) {
+        self.slept.borrow_mut().push(duration);
+        self.clock
+            .advance(i64::try_from(duration.as_millis()).unwrap());
+    }
+}
+
+/// 정해 둔 비율로 난수를 돌려주는 가짜. `fraction`은 0.0~1.0이고 받은 상한을 기록한다.
+pub struct FixedJitter {
+    pub fraction: f64,
+    pub maxes: RefCell<Vec<u64>>,
+}
+
+impl FixedJitter {
+    pub fn new(fraction: f64) -> Self {
+        Self {
+            fraction,
+            maxes: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl Jitter for FixedJitter {
+    fn up_to(&self, max: u64) -> u64 {
+        self.maxes.borrow_mut().push(max);
+        (max as f64 * self.fraction) as u64
     }
 }
 

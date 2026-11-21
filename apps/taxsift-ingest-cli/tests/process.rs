@@ -84,3 +84,53 @@ fn text_format_error_exits_with_same_code_and_text_on_stderr() {
     let stderr = String::from_utf8(assert.get_output().stderr.clone()).unwrap();
     assert!(stderr.starts_with("오류(invalid_argument): "), "{stderr}");
 }
+
+#[test]
+fn cache_clear_uses_the_cache_dir_env_var_and_removes_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("cache.sqlite3");
+
+    // 파일이 없으면 지운 것이 없다.
+    let assert = cli()
+        .env("TAXSIFT_INGEST_CACHE_DIR", dir.path())
+        .args(["cache", "clear"])
+        .assert()
+        .success()
+        .stderr("");
+    let value: Value =
+        serde_json::from_slice(&assert.get_output().stdout).expect("stdout은 JSON이어야 한다");
+    assert_matches_schema(&value);
+    assert_eq!(value["kind"], "cache_result");
+    assert_eq!(value["path"], file.display().to_string());
+    assert_eq!(value["removed"], false);
+
+    // 캐시 파일을 만들어 두면 지우고 알린다(우리 표시가 없는 파일은 지우지 않는다).
+    drop(
+        taxsift_ingest_core::cache::CacheStore::open(
+            &file,
+            &taxsift_ingest_core::cache::CacheOptions::default(),
+            &taxsift_ingest_core::runtime::SystemClock,
+        )
+        .unwrap(),
+    );
+    let assert = cli()
+        .env("TAXSIFT_INGEST_CACHE_DIR", dir.path())
+        .args(["cache", "clear"])
+        .assert()
+        .success();
+    let value: Value = serde_json::from_slice(&assert.get_output().stdout).unwrap();
+    assert_eq!(value["removed"], true);
+    assert!(!file.exists());
+}
+
+#[test]
+fn commands_that_read_no_source_do_not_create_the_cache_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("cache-home");
+    cli()
+        .env("TAXSIFT_INGEST_CACHE_DIR", &target)
+        .arg("capabilities")
+        .assert()
+        .success();
+    assert!(!target.exists());
+}

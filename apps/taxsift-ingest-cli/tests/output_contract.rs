@@ -28,6 +28,7 @@ fn branch_for_kind(kind: &str) -> Option<&'static str> {
         "law_document" => "law_document_result",
         "law_article" => "law_article_result",
         "capabilities" => "capabilities",
+        "cache_result" => "cache_result",
         "error" => "error_result",
         _ => return None,
     })
@@ -192,11 +193,11 @@ fn schema_requires_the_new_search_request_fields() {
 }
 
 #[test]
-fn every_example_declares_schema_version_one_point_one() {
+fn every_example_declares_schema_version_one_point_two() {
     for entry in fs::read_dir(docs_dir().join("output-examples")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|x| x == "json") {
-            assert_eq!(load(&path)["schema_version"], "1.1", "{}", path.display());
+            assert_eq!(load(&path)["schema_version"], "1.2", "{}", path.display());
         }
     }
 }
@@ -246,4 +247,186 @@ fn schema_still_validates_new_field_values_in_a_one_point_zero_labelled_document
     let mut doc = search_output_1_0();
     doc["request"]["tax"] = json!(["income"]);
     assert!(!violations(&doc).is_empty());
+}
+
+// ---------- 1.2: diagnostics, cache_result, budget_exceeded ----------
+
+fn diagnostics(cache: &str) -> Value {
+    json!({"requests": 1, "retries": 0, "cache": cache, "elapsed_ms": 12})
+}
+
+#[test]
+fn schema_accepts_diagnostics_on_success_and_error_documents() {
+    for name in [
+        "search-inquiry.json",
+        "document-inquiry-truncated.json",
+        "law-search.json",
+        "law-document-truncated.json",
+        "law-article.json",
+        "capabilities.json",
+        "error-network.json",
+        "error-not-found.json",
+    ] {
+        let mut doc = example(name);
+        doc["diagnostics"] = diagnostics("miss");
+        let errors = violations(&doc);
+        assert!(errors.is_empty(), "{name}: {errors:?}");
+    }
+}
+
+#[test]
+fn schema_accepts_every_cache_state() {
+    for cache in ["hit", "miss", "partial", "bypass", "unavailable", "none"] {
+        let mut doc = example("search-inquiry.json");
+        doc["diagnostics"] = diagnostics(cache);
+        assert!(violations(&doc).is_empty(), "{cache}");
+    }
+}
+
+#[test]
+fn schema_rejects_malformed_diagnostics() {
+    let cases = [
+        ("cache", json!("stale")),
+        ("requests", json!(-1)),
+        ("retries", json!("1")),
+        ("elapsed_ms", json!(1.5)),
+    ];
+    for (field, value) in cases {
+        let mut doc = example("search-inquiry.json");
+        doc["diagnostics"] = diagnostics("miss");
+        doc["diagnostics"][field] = value.clone();
+        assert!(!violations(&doc).is_empty(), "{field}={value}가 통과했다");
+    }
+    for field in ["requests", "retries", "cache", "elapsed_ms"] {
+        let mut doc = example("search-inquiry.json");
+        doc["diagnostics"] = diagnostics("miss");
+        doc["diagnostics"].as_object_mut().unwrap().remove(field);
+        assert!(!violations(&doc).is_empty(), "{field} 없이 통과했다");
+    }
+    let mut doc = example("search-inquiry.json");
+    doc["diagnostics"] = diagnostics("miss");
+    doc["diagnostics"]["extra"] = json!(1);
+    assert!(!violations(&doc).is_empty(), "알 수 없는 키가 통과했다");
+}
+
+#[test]
+fn the_examples_show_diagnostics_on_a_success_and_an_error_document() {
+    for name in [
+        "search-inquiry.json",
+        "error-network.json",
+        "cache-clear.json",
+        "capabilities.json",
+    ] {
+        assert!(
+            example(name).get("diagnostics").is_some(),
+            "{name}에 diagnostics가 없다"
+        );
+    }
+}
+
+#[test]
+fn schema_accepts_the_cache_clear_example_and_pins_its_fields() {
+    let doc = example("cache-clear.json");
+    assert_eq!(doc["kind"], "cache_result");
+    assert_eq!(doc["action"], "clear");
+    assert!(violations(&doc).is_empty(), "{:?}", violations(&doc));
+
+    let mut unresolved = doc.clone();
+    unresolved["path"] = Value::Null;
+    unresolved["removed"] = json!(false);
+    assert!(violations(&unresolved).is_empty());
+
+    for (field, value) in [
+        ("action", json!("purge")),
+        ("removed", json!("yes")),
+        ("path", json!(5)),
+        ("extra", json!(1)),
+    ] {
+        let mut bad = doc.clone();
+        bad[field] = value.clone();
+        assert!(!violations(&bad).is_empty(), "{field}={value}가 통과했다");
+    }
+    for field in ["action", "path", "removed"] {
+        let mut bad = doc.clone();
+        bad.as_object_mut().unwrap().remove(field);
+        assert!(!violations(&bad).is_empty(), "{field} 없이 통과했다");
+    }
+}
+
+#[test]
+fn schema_accepts_budget_exceeded_as_a_network_reason_and_rejects_unknown_ones() {
+    let mut doc = example("error-network.json");
+    doc["error"]["details"]["reason"] = json!("budget_exceeded");
+    assert!(violations(&doc).is_empty(), "{:?}", violations(&doc));
+    for reason in ["timeout", "connect", "tls"] {
+        doc["error"]["details"]["reason"] = json!(reason);
+        assert!(violations(&doc).is_empty(), "{reason}");
+    }
+    doc["error"]["details"]["reason"] = json!("retry_exhausted");
+    assert!(!violations(&doc).is_empty());
+}
+
+#[test]
+fn schema_requires_the_cache_dir_config_from_one_point_two_on() {
+    let doc = example("capabilities.json");
+    assert!(
+        doc["config"]["cache_dir"].is_object(),
+        "예시에 cache_dir가 있어야 한다"
+    );
+    assert!(violations(&doc).is_empty(), "{:?}", violations(&doc));
+    let mut without = doc.clone();
+    without["config"]
+        .as_object_mut()
+        .unwrap()
+        .remove("cache_dir");
+    assert!(
+        !violations(&without).is_empty(),
+        "1.2에서 cache_dir 없이 통과했다"
+    );
+    for old in ["1.0", "1.1"] {
+        let mut legacy = without.clone();
+        legacy["schema_version"] = json!(old);
+        assert!(
+            violations(&legacy).is_empty(),
+            "{old}: {:?}",
+            violations(&legacy)
+        );
+    }
+}
+
+#[test]
+fn schema_rejects_a_malformed_cache_dir_config() {
+    let mut doc = example("capabilities.json");
+    doc["config"]["cache_dir"]["extra"] = json!(1);
+    assert!(!violations(&doc).is_empty());
+    let mut doc = example("capabilities.json");
+    doc["config"]["cache_dir"]["env"] = json!("TAXSIFT_INGEST_CACHE_DIR");
+    assert!(!violations(&doc).is_empty());
+}
+
+#[test]
+fn schema_still_accepts_one_point_zero_and_one_point_one_documents_without_diagnostics() {
+    for name in [
+        "search-inquiry.json",
+        "search-empty.json",
+        "document-inquiry-truncated.json",
+        "law-search.json",
+        "law-article.json",
+        "error-network.json",
+        "error-source-format.json",
+    ] {
+        for version in ["1.0", "1.1"] {
+            let mut doc = example(name);
+            doc.as_object_mut().unwrap().remove("diagnostics");
+            doc["schema_version"] = json!(version);
+            if doc["kind"] == "search_result" && version == "1.0" {
+                let request = doc["request"].as_object_mut().unwrap();
+                for field in ["exclude", "tax", "date_field"] {
+                    request.remove(field);
+                }
+            }
+            let errors = violations(&doc);
+            assert!(errors.is_empty(), "{name} {version}: {errors:?}");
+        }
+    }
 }

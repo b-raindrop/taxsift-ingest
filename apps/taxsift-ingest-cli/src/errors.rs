@@ -191,14 +191,58 @@ pub fn from_clap(error: &clap::Error) -> CliError {
     }
 }
 
-/// `capabilities --format text`. 기계가 읽는 JSON만 낸다(cli-spec.md 10절).
-pub fn capabilities_text() -> CliError {
+/// JSON만 내는 명령(`capabilities`, `cache clear`)에 `--format text`를 줬다(cli-spec.md 10절).
+pub fn json_only(command: &str) -> CliError {
     CliError {
         code: "invalid_argument",
-        message: "capabilities는 --format text를 지원하지 않는다.".to_string(),
+        message: format!("{command}는 --format text를 지원하지 않는다."),
         hint: "--format을 빼거나 json으로 준다. 사람이 읽는 설명은 --help가 맡는다.".to_string(),
-        suggested_commands: vec!["taxsift-ingest capabilities".to_string()],
+        suggested_commands: vec![format!("taxsift-ingest {command}")],
         details: json!({"argument": "--format", "value": "text", "allowed_values": ["json"]}),
+    }
+}
+
+/// 캐시를 읽지 않는 명령에 `--no-cache`를 줬다. 아무 일도 하지 않는 옵션은 무시하지 않고 거절한다.
+/// 인자가 없는 명령(`cache clear`, `capabilities`)만 고친 명령을 추천한다. 인자가 있는 명령(법령)은
+/// 원래 인자를 다시 만들 수 없어 반쪽짜리 명령을 추천하지 않는다.
+pub fn no_cache_unused(command: &str) -> CliError {
+    let runnable_without_args = matches!(command, "cache clear" | "capabilities");
+    CliError {
+        code: "invalid_argument",
+        message: format!("{command}에는 --no-cache를 쓸 수 없다."),
+        hint: "--no-cache는 캐시를 읽는 국세 명령(ruling, precedent)에서만 캐시를 건너뛴다. 법령(law)은 캐시하지 않아 늘 원천에서 읽는다. 이 명령에서는 빼고 다시 실행한다."
+            .to_string(),
+        suggested_commands: runnable_without_args
+            .then(|| format!("taxsift-ingest {command}"))
+            .into_iter()
+            .collect(),
+        details: json!({"argument": "--no-cache", "value": null}),
+    }
+}
+
+/// 캐시 파일이 있는데 지우지 못했다(권한 등). 사용자가 정한 캐시 위치의 문제이므로 설정 오류로 알린다.
+pub fn cache_unremovable(path: &std::path::Path, kind: std::io::ErrorKind) -> CliError {
+    // 우리 표시가 없는 파일: 다른 프로그램의 파일일 수 있어 지우지 않았다.
+    let (message, hint) = if kind == std::io::ErrorKind::InvalidData {
+        (
+            format!(
+                "taxsift-ingest 캐시가 아니어서 지우지 않았다: {}.",
+                path.display()
+            ),
+            "캐시 위치(TAXSIFT_INGEST_CACHE_DIR)가 맞는지 확인한다. 이 파일이 필요 없다는 것을 확인했으면 직접 지운다.",
+        )
+    } else {
+        (
+            format!("캐시 파일을 지우지 못했다: {}({kind:?}).", path.display()),
+            "파일 권한을 확인하거나 TAXSIFT_INGEST_CACHE_DIR로 다른 폴더를 준다.",
+        )
+    };
+    CliError {
+        code: "config_missing",
+        message,
+        hint: hint.to_string(),
+        suggested_commands: Vec::new(),
+        details: json!({"sources_checked": [path.display().to_string()]}),
     }
 }
 
@@ -361,13 +405,23 @@ pub fn from_core(error: &Error, command: &str) -> CliError {
         Error::Network { system, reason } => simple(
             error,
             "network",
-            "네트워크 연결을 확인하고 잠시 뒤 다시 실행한다.",
+            match (reason, system) {
+                (TransportError::BudgetExceeded, Source::Nts) => {
+                    "이미 받은 결과는 캐시에 남아 있다. 같은 명령을 다시 실행하면 더 적은 요청으로 끝난다."
+                }
+                // 법령은 캐시하지 않으므로 다시 실행하면 처음부터 다시 요청한다.
+                (TransportError::BudgetExceeded, Source::Law) => {
+                    "한 번의 실행에서 요청 한도를 다 썼다. 잠시 뒤 같은 명령을 다시 실행한다(법령은 캐시하지 않아 처음부터 다시 요청한다)."
+                }
+                _ => "네트워크 연결을 확인하고 잠시 뒤 다시 실행한다.",
+            },
             json!({
                 "source": system.as_str(),
                 "reason": match reason {
                     TransportError::Timeout => "timeout",
                     TransportError::Connect => "connect",
                     TransportError::Tls => "tls",
+                    TransportError::BudgetExceeded => "budget_exceeded",
                 },
             }),
         ),
