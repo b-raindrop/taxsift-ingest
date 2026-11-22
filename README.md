@@ -75,7 +75,7 @@ taxsift-ingest ruling search 상속주택 --type inquiry --format text
 | 7 | `source_error`, `source_format` |
 | 8 | `network` |
 
-국세법령정보시스템 요청은 3초, 법령 요청은 2초 간격을 둡니다(앞 요청이 끝난 때부터). macOS·Linux에서는 같은 캐시 폴더를 쓰는 별도 프로세스끼리도 이 간격이 지켜집니다(`TAXSIFT_INGEST_CACHE_DIR`을 다르게 주면 따로 계산합니다). Windows에서는 한 프로세스 안에서만 지킵니다(#39).
+국세법령정보시스템 요청은 3초, 법령 요청은 2초 간격을 둡니다(앞 요청이 끝난 때부터). 같은 캐시 폴더를 쓰는 별도 프로세스끼리도 이 간격이 지켜집니다(`TAXSIFT_INGEST_CACHE_DIR`을 다르게 주면 따로 계산합니다).
 
 ## 캐시
 

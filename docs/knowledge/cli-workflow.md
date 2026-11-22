@@ -31,7 +31,7 @@
 
 ### 설치
 
-배포용 실행 파일은 아직 없다(#14). 저장소를 받아 소스에서 설치한다.
+운영체제별 배포 파일은 [README](../../README.md)의 "배포 파일로 설치"에 있다(#14). 여기서는 저장소를 받아 소스에서 설치한다.
 
 먼저 [rustup](https://rustup.rs/)을 설치한다. 저장소의 `rust-toolchain.toml`이 Rust 1.100.0을 지정하므로, 저장소 폴더에서 처음 `cargo`를 실행하면 그 버전이 자동으로 설치된다.
 
@@ -230,6 +230,6 @@ taxsift-ingest precedent get --number 조심2026서2119
 ## 7. 확인하지 못한 것
 
 - `ambiguous`, `lookup_incomplete`, `source_error`, `source_format`, `network`, `unsupported`는 이번에 실제 원천으로 재현하지 않았다. 자동 테스트로만 확인했다.
-- Windows와 Linux에서는 실행하지 않았다. Windows에서는 별도 프로세스 사이의 요청 간격을 지키지 않는다(#39).
-- 배포 실행 파일로 설치하는 절차는 없다(#14).
+- 이 가이드의 실측은 macOS에서만 했다. Windows와 Linux는 CI(GitHub Actions)의 자동 테스트와 실행 확인만 거쳤다.
+- 배포 실행 파일로 설치하는 절차는 README의 "배포 파일로 설치"에 있다(#14). 이 가이드의 실측은 소스 설치로 했다.
 - 국세법령정보시스템이 원문 화면(`url`)을 브라우저에서 보여 주는지는 확인하지 않았다.
