@@ -126,7 +126,7 @@ jobs:
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
           name="taxsift-ingest-${version}-${{ matrix.target }}"
           mkdir -p "dist/$name"
-          cp "target/${{ matrix.target }}/release/${{ matrix.exe }}" README.md THIRD_PARTY_NOTICES.md "dist/$name/"
+          cp "target/${{ matrix.target }}/release/${{ matrix.exe }}" README.md LICENSE.md THIRD_PARTY_NOTICES.md "dist/$name/"
           if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
           "$py" packaging/third_party_licenses.py "${{ matrix.target }}" "dist/$name/THIRD_PARTY_LICENSES.txt"
           cd dist
