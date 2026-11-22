@@ -98,8 +98,6 @@ fn elapsed_and_retrieved_at_follow_the_clock_when_nothing_was_read() {
     assert_eq!(session.snapshot().cache, CacheState::None);
 }
 
-// Windows는 아직 간격 파일 경로를 보지 않아 캐시 위치가 없어도 `unavailable`이 되지 않는다(#39에서 이 cfg를 지운다).
-#[cfg(unix)]
 #[test]
 fn no_cache_path_reports_unavailable_through_the_client_cache() {
     let clock = FakeClock::at(T0);
