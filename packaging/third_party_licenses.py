@@ -1,19 +1,33 @@
 """배포 파일에 넣을 의존성 라이선스 고지를 만든다(#14).
 
 `cargo metadata`로 실행 파일 `taxsift-ingest`에 실제로 들어가는 의존성(대상 플랫폼의 일반 의존성)만 고르고,
-crate마다 이름·버전·라이선스 표기·저장소와 crate 폴더의 라이선스 파일 전문을 적는다.
-빌드 스크립트·개발용 의존성은 실행 파일에 들어가지 않으므로 넣지 않는다.
+crate마다 이름·버전·라이선스 표기·저장소, crate 폴더의 라이선스 파일 전문, 소스 파일 머리에 있는 저작권 표시를
+적는다. 빌드 스크립트·개발용 의존성은 실행 파일에 들어가지 않으므로 넣지 않는다.
+
+소스 파일의 저작권 표시도 모으는 이유: ring·aws-lc처럼 C 코드를 함께 빌드하는 crate는 파일마다 다른 저작권자
+(예: ring의 crypto/fipsmodule/aes/aes_nohw.c, "Copyright (c) 2019, Google Inc.")와 "모든 사본에 이 표시를
+넣으라"는 조건을 파일 머리에 둔다. 라이선스 파일만 모으면 그 표시가 빠진다.
 
 사용: python3 packaging/third_party_licenses.py <target-triple> <출력 파일>
 """
 
 import json
 import os
+import re
 import subprocess
 import sys
 
 ROOT_PACKAGE = "taxsift-ingest-cli"
 LICENSE_PREFIXES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE")
+SOURCE_SUFFIXES = (".rs", ".c", ".h", ".cc", ".cpp", ".inl", ".S", ".s", ".asm", ".pl", ".go")
+# 실행 파일에 들어가지 않는 폴더.
+SKIPPED_DIRS = {"target", "tests", "benches", "examples", "fuzz"}
+# 파일 머리의 저작권 표시만 본다.
+HEADER_LINES = 80
+# 주석 기호를 떼고 "Copyright" 뒤에 (c)·©·ⓒ나 연도가 오는 줄만 저작권 표시로 본다
+# ("COPYRIGHT HOLDERS BE LIABLE" 같은 면책 문구는 제외된다).
+COPYRIGHT = re.compile(r"^Copyright\s*(\([cC]\)|©|ⓒ|\d)")
+COMMENT_PREFIX = re.compile(r"^[\s/*#;!-]*")
 
 
 def shipped_packages(target):
@@ -63,6 +77,25 @@ def license_files(package):
     return sorted(found)
 
 
+def copyright_statements(package):
+    """crate 소스 파일 머리의 저작권 표시를 중복 없이 모은다."""
+    folder = os.path.dirname(package["manifest_path"])
+    found = set()
+    for current, dirs, files in os.walk(folder):
+        dirs[:] = sorted(
+            d for d in dirs if not d.startswith(".") and d not in SKIPPED_DIRS
+        )
+        for name in files:
+            if not name.endswith(SOURCE_SUFFIXES):
+                continue
+            with open(os.path.join(current, name), encoding="utf-8", errors="replace") as handle:
+                for _, line in zip(range(HEADER_LINES), handle):
+                    text = COMMENT_PREFIX.sub("", line).strip().rstrip("*/").strip()
+                    if COPYRIGHT.match(text):
+                        found.add(text)
+    return sorted(found)
+
+
 def main():
     target, output = sys.argv[1], sys.argv[2]
     packages = shipped_packages(target)
@@ -89,6 +122,12 @@ def main():
             lines.append("-" * 78)
             with open(path, encoding="utf-8", errors="replace") as handle:
                 lines.append(handle.read().rstrip())
+        statements = copyright_statements(package)
+        if statements:
+            lines.append("-" * 78)
+            lines.append("소스 파일 머리의 저작권 표시(각 조건 전문은 위 라이선스 파일에 있다)")
+            lines.append("-" * 78)
+            lines.extend(statements)
         lines.append("")
     with open(output, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(lines) + "\n")

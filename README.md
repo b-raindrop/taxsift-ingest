@@ -147,12 +147,12 @@ Windows에서는 인증키 설정 파일이 `%APPDATA%\taxsift-ingest\config.jso
 
 아래는 이해를 돕는 요약입니다. 효력이 있는 것은 `LICENSE.md`의 영문 원문입니다.
 
-- 비상업 목적이면 사용, 수정, 재배포할 수 있습니다. 재배포할 때는 받는 사람에게 `LICENSE.md`(또는 그 URL)와 위 `Required Notice:` 줄을 함께 줘야 합니다.
+- 비상업 목적이면 사용, 수정, 재배포할 수 있습니다. 재배포할 때는 받는 사람에게 `LICENSE.md`(또는 그 URL)와 `LICENSE.md` 첫 줄의 `Required Notice:` 줄을 함께 줘야 합니다.
 - 개인의 공부·연구·취미·실험처럼 상업적 활용을 예정하지 않은 사용은 허용됩니다.
-- 상업 목적의 사용은 허용되지 않습니다. 유료·무료를 가리지 않는 상용 서비스에 넣는 것, SI·용역·컨설팅처럼 이 도구를 써서 하는 사업, 영리 회사의 업무에 쓰는 것이 여기에 해당합니다.
+- 상업 목적의 사용은 허용되지 않습니다. 허용 여부는 누가 쓰는지가 아니라 사용 목적으로 판단합니다. 유료·무료를 가리지 않는 상용 서비스에 넣는 것, SI·용역·컨설팅처럼 이 도구를 써서 하는 사업, 영리 활동이나 수익을 위한 업무에 쓰는 것은 상업 목적에 해당합니다.
 - 라이선스 원문의 "Noncommercial Organizations" 조항에 따라 자선단체, 교육기관, 공공 연구기관, 공공 안전·보건 기관, 환경 보호 기관, 정부기관은 재원과 상관없이 쓸 수 있습니다.
 - 소프트웨어는 있는 그대로 제공되며, 법이 허용하는 한 보증과 책임이 없습니다.
 
 상업적 이용은 이 라이선스로 허락되지 않습니다. 필요하면 저작권자(GitHub [@b-raindrop](https://github.com/b-raindrop))와 별도 계약을 맺어야 합니다.
 
-이 라이선스는 소프트웨어에만 적용됩니다. 도구가 가져오는 자료의 이용 조건은 각 원천을 따릅니다. 법제처 국가법령정보의 이용 조건은 [법령 원천 문서](docs/architecture/law-interface.md) 2절에 있습니다. 국세법령정보시스템은 이용약관을 확인하지 못했습니다([국세 원천 문서](docs/architecture/source-interface.md) "자동 조회와 재이용 조건"). 의존 라이브러리는 각자의 라이선스를 따르며 배포 파일의 `THIRD_PARTY_LICENSES.txt`에 전문이 있습니다.
+이 라이선스는 소프트웨어에만 적용됩니다. 도구가 가져오는 자료의 이용 조건은 각 원천을 따릅니다. 법제처 국가법령정보의 이용 조건은 [법령 원천 문서](https://github.com/b-raindrop/taxsift-ingest/blob/main/docs/architecture/law-interface.md) 2절에 있습니다. 국세법령정보시스템은 이용약관을 확인하지 못했습니다([국세 원천 문서](https://github.com/b-raindrop/taxsift-ingest/blob/main/docs/architecture/source-interface.md) "자동 조회와 재이용 조건"). 의존 라이브러리는 각자의 라이선스를 따르며 배포 파일의 `THIRD_PARTY_LICENSES.txt`에 전문이 있습니다.
