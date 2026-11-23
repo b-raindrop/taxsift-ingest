@@ -180,7 +180,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://open.assembly.go.kr/portal/
 
 ## 10. 표본
 
-`assembly-samples/`에 요청 파일(`*.request.json`)과 응답 파일을 함께 둔다. 요청 파일은 `law-samples/`와 같은 형식이다. 열린국회정보 호출은 키를 보내지 않았으므로 가릴 값이 없다. 국가법령정보 응답의 `OC` 값은 `***`로 바꿨고 남은 개수가 0임을 확인했다. JSON 응답은 들여쓰기만 다시 했다. 요청 시각은 모두 2026-11-23(KST)이다.
+`assembly-samples/`에 요청 파일(`*.request.json`)과 응답 파일을 함께 둔다. 요청 파일은 `law-samples/`와 같은 형식이다. 열린국회정보 호출은 키를 보내지 않았으므로 가릴 값이 없다. 국가법령정보 응답의 `OC` 값은 `***`로 바꿨고 남은 개수가 0임을 확인했다. JSON 응답은 들여쓰기만 다시 했고, `robots-likms`는 줄 끝 공백만 지웠다. 요청 시각은 모두 2026-11-23(KST)이다.
 
 | 파일 이름 앞부분 | 내용 |
 |---|---|
