@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.3",
+  "schema_version": "1.4",
   "kind": "document",
   "source": "taxlaw.nts.go.kr",
   "request": {
@@ -8,7 +8,9 @@
     "id": "200000000000024072",
     "number": null,
     "max_chars": 20000,
-    "offset": 0
+    "offset": 0,
+    "related_offset": 0,
+    "related_limit": 20
   },
   "retrieved_at": "2026-11-17T14:30:00Z",
   "document": {
@@ -37,7 +39,10 @@
     ],
     "related_documents": {
       "total": 1,
+      "offset": 0,
+      "returned": 1,
       "truncated": false,
+      "next_offset": null,
       "items": [
         {
           "id": "200000000000024072",

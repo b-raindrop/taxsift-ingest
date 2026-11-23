@@ -405,7 +405,7 @@ fn get_by_id_success_prints_document_with_filled_request() {
         value["request"],
         serde_json::json!({
             "group": "ruling", "by": "id", "id": DETAIL_ID, "number": null,
-            "max_chars": 20000, "offset": 0
+            "max_chars": 20000, "offset": 0, "related_offset": 0, "related_limit": 20
         })
     );
     assert_eq!(value["document"]["id"], DETAIL_ID);
@@ -529,6 +529,52 @@ fn get_max_chars_zero_is_invalid_argument_before_any_request() {
     assert_eq!(error["details"]["argument"], "--max-chars");
     assert_eq!(error["details"]["min"], 1);
     assert_eq!(error["details"]["max"], 200000);
+}
+
+#[test]
+fn get_related_limit_out_of_range_is_invalid_argument_before_any_request() {
+    for limit in ["0", "1001"] {
+        let run = run_offline(&["ruling", "get", "--id", DETAIL_ID, "--related-limit", limit]);
+        let error = failure(&run);
+        assert_eq!(run.outcome.exit_code, 2);
+        assert_eq!(error["code"], "invalid_argument");
+        assert_eq!(error["details"]["argument"], "--related-limit");
+        assert_eq!(error["details"]["value"], limit);
+        assert_eq!(error["details"]["min"], 1);
+        assert_eq!(error["details"]["max"], 1000);
+    }
+}
+
+#[test]
+fn ruling_get_related_page_is_echoed_and_selects_the_items() {
+    // 질의회신 표본의 관련 문서 1건을 세 번 되풀이해 3건으로 만든다.
+    let mut body: serde_json::Value = serde_json::from_str(&detail_body("02")).unwrap();
+    let rows = &mut body["data"]["ASIQTB002PR01"]["trilPsagList"];
+    let row = rows[0].clone();
+    *rows = serde_json::json!([row, row, row]);
+    let run = run_with(
+        &[
+            "ruling",
+            "get",
+            "--id",
+            DETAIL_ID,
+            "--related-offset",
+            "1",
+            "--related-limit",
+            "1",
+        ],
+        vec![json_response(&body.to_string())],
+    );
+    let value = success(&run);
+    assert_eq!(value["request"]["related_offset"], 1);
+    assert_eq!(value["request"]["related_limit"], 1);
+    let related = &value["document"]["related_documents"];
+    assert_eq!(related["total"], 3);
+    assert_eq!(related["offset"], 1);
+    assert_eq!(related["returned"], 1);
+    assert_eq!(related["truncated"], true);
+    assert_eq!(related["next_offset"], 2);
+    assert_eq!(related["items"].as_array().unwrap().len(), 1);
 }
 
 #[test]
@@ -2252,7 +2298,7 @@ fn ruling_search_has_no_planned_arguments_and_exposes_filter_limits() {
 }
 
 #[test]
-fn schema_version_is_one_point_three_in_every_output_kind() {
+fn schema_version_is_one_point_four_in_every_output_kind() {
     let search = success(&run_with(
         &["ruling", "search", "상속주택", "--type", "inquiry"],
         vec![json_response(&inquiry_page1())],
@@ -2269,7 +2315,7 @@ fn schema_version_is_one_point_three_in_every_output_kind() {
         ("capabilities", &caps),
         ("error", &error),
     ] {
-        assert_eq!(value["schema_version"], "1.3", "{kind}");
+        assert_eq!(value["schema_version"], "1.4", "{kind}");
     }
 }
 

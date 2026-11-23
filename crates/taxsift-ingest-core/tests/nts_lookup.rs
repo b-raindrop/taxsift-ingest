@@ -7,7 +7,7 @@ use std::rc::Rc;
 use serde_json::{Value, json};
 use support::{FakeTransport, assert_matches_schema_def, response, sample};
 use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
-use taxsift_ingest_core::nts::{BASE_URL, Group, NtsClient};
+use taxsift_ingest_core::nts::{BASE_URL, Group, NtsClient, RelatedPage};
 use taxsift_ingest_core::{Error, FormatReason, NotFoundTarget};
 
 /// 요청 기록을 테스트가 들여다볼 수 있게 `FakeTransport`를 공유하는 전송.
@@ -46,7 +46,7 @@ fn param_data(request: &Request) -> Value {
 fn blank_number_is_rejected_without_a_request() {
     let (client, fake) = client(vec![]);
     let error = client
-        .get_by_number(Group::Ruling, "  \t ", 1000, 0)
+        .get_by_number(Group::Ruling, "  \t ", 1000, 0, RelatedPage::default())
         .unwrap_err();
     assert!(
         matches!(
@@ -66,13 +66,46 @@ fn max_chars_out_of_range_is_rejected_without_a_request() {
     for max_chars in [0, 200_001] {
         let (client, fake) = client(vec![]);
         let error = client
-            .get_by_number(Group::Ruling, "서면-2025-법규재산-4289", max_chars, 0)
+            .get_by_number(
+                Group::Ruling,
+                "서면-2025-법규재산-4289",
+                max_chars,
+                0,
+                RelatedPage::default(),
+            )
             .unwrap_err();
         assert!(
             matches!(
                 &error,
                 Error::InvalidArgument {
                     argument: "--max-chars",
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+        assert!(fake.requests.borrow().is_empty());
+    }
+}
+
+#[test]
+fn related_limit_out_of_range_is_rejected_without_a_request() {
+    for limit in [0, 1001] {
+        let (client, fake) = client(vec![]);
+        let error = client
+            .get_by_number(
+                Group::Ruling,
+                "서면-2025-법규재산-4289",
+                1000,
+                0,
+                RelatedPage { offset: 0, limit },
+            )
+            .unwrap_err();
+        assert!(
+            matches!(
+                &error,
+                Error::InvalidArgument {
+                    argument: "--related-limit",
                     ..
                 }
             ),
@@ -131,7 +164,7 @@ fn single_exact_match_in_complete_collection_returns_that_document() {
         detail_body(),
     ]);
     let document = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap();
     assert_eq!(document.id, DETAIL_ID);
     assert_eq!(document.document_number, NUMBER);
@@ -151,7 +184,13 @@ fn search_request_has_no_type_filter_and_asks_for_fifty_rows_from_the_first_page
         detail_body(),
     ]);
     client
-        .get_by_number(Group::Ruling, &format!("  {NUMBER}\t"), 1000, 0)
+        .get_by_number(
+            Group::Ruling,
+            &format!("  {NUMBER}\t"),
+            1000,
+            0,
+            RelatedPage::default(),
+        )
         .unwrap();
     let requests = fake.requests.borrow();
     assert_eq!(requests[0].url, format!("{BASE_URL}/action.do"));
@@ -197,7 +236,9 @@ fn hyphenated_compact_and_spaced_input_find_the_same_document() {
             "source-samples/search-inquiry-docno-{sample_name}.response.json"
         ));
         let (client, _) = client(vec![search, detail_body_with_id(SAMPLE_ID)]);
-        let document = client.get_by_number(Group::Ruling, input, 1000, 0).unwrap();
+        let document = client
+            .get_by_number(Group::Ruling, input, 1000, 0, RelatedPage::default())
+            .unwrap();
         assert_eq!(document.id, SAMPLE_ID, "입력 {input:?}");
     }
 }
@@ -214,7 +255,13 @@ fn rows_with_a_different_number_are_not_counted_as_matches() {
         detail_body_with_id(SAMPLE_ID),
     ]);
     let document = client
-        .get_by_number(Group::Ruling, SAMPLE_NUMBER, 1000, 0)
+        .get_by_number(
+            Group::Ruling,
+            SAMPLE_NUMBER,
+            1000,
+            0,
+            RelatedPage::default(),
+        )
         .unwrap();
     assert_eq!(document.id, SAMPLE_ID);
 }
@@ -230,7 +277,7 @@ fn two_exact_matches_in_the_group_are_ambiguous_and_none_is_picked() {
         row("200000000000000002", NUMBER, "03"),
     ])]);
     let error = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err();
     let Error::Ambiguous {
         number,
@@ -268,7 +315,7 @@ fn no_match_in_the_group_but_matches_in_the_other_group_is_type_mismatch() {
         ]),
     ]);
     let error = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err();
     let Error::TypeMismatch {
         expected_group,
@@ -305,7 +352,7 @@ fn no_match_in_either_complete_collection_is_not_found_with_the_number() {
         search_body(vec![]),
     ]);
     let error = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err();
     assert!(
         matches!(
@@ -326,7 +373,7 @@ fn full_first_page_makes_a_second_request_and_a_short_second_page_completes_the_
         search_body(vec![row("200000000000000002", NUMBER, "02")]),
     ]);
     let error = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err();
     let Error::Ambiguous {
         complete,
@@ -362,7 +409,7 @@ fn same_document_repeated_on_the_second_page_counts_as_one_match() {
     ]);
 
     let document = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap();
 
     assert_eq!(document.id, DETAIL_ID);
@@ -390,7 +437,7 @@ fn two_matches_in_a_collection_that_hit_the_limit_are_ambiguous_but_not_complete
         full_page(vec![row("200000000000000002", NUMBER, "02")]),
     ]);
     let error = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err();
     let Error::Ambiguous {
         complete,
@@ -412,7 +459,7 @@ fn single_match_in_a_collection_that_hit_the_limit_is_lookup_incomplete_with_tha
         full_page(vec![]),
     ]);
     let error = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err();
     let Error::LookupIncomplete {
         number,
@@ -433,7 +480,7 @@ fn no_match_in_a_collection_that_hit_the_limit_is_lookup_incomplete_without_chec
  {
     let (client, fake) = client(vec![full_page(vec![]), full_page(vec![])]);
     let error = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err();
     let Error::LookupIncomplete {
         checked,
@@ -456,7 +503,7 @@ fn no_match_in_the_group_and_the_other_collection_hit_the_limit_is_lookup_incomp
         full_page(vec![]),
     ]);
     let error = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err();
     let Error::LookupIncomplete {
         checked,
@@ -482,7 +529,7 @@ fn match_in_the_other_group_is_type_mismatch_even_if_that_collection_hit_the_lim
         full_page(vec![]),
     ]);
     let error = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err();
     assert!(
         matches!(&error, Error::TypeMismatch { candidates, .. } if candidates.len() == 1),
@@ -499,7 +546,7 @@ fn a_lookup_sends_at_most_four_searches_and_one_detail_request() {
         full_page(vec![]),
         full_page(vec![]),
     ]);
-    let _ = client.get_by_number(Group::Ruling, NUMBER, 1000, 0);
+    let _ = client.get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default());
     assert_eq!(fake.requests.borrow().len(), 4);
 }
 
@@ -511,7 +558,7 @@ fn a_unique_match_found_after_two_searches_sends_one_detail_request() {
         detail_body(),
     ]);
     client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap();
     let requests = fake.requests.borrow();
     let actions: Vec<_> = requests.iter().map(|r| form_value(r, "actionId")).collect();
@@ -521,7 +568,7 @@ fn a_unique_match_found_after_two_searches_sends_one_detail_request() {
 fn expect_unexpected_structure(bodies: Vec<String>) {
     let (client, _) = client(bodies);
     let error = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err();
     assert!(
         matches!(
@@ -572,7 +619,13 @@ fn candidate_serializes_like_the_contract_example_and_unknown_code_has_null_type
         row("200000000000000009", "서면-2025-법규재산-4289", "04"),
     ])]);
     let Error::Ambiguous { candidates, .. } = client
-        .get_by_number(Group::Ruling, "서면-2025-법규재산-4289", 1000, 0)
+        .get_by_number(
+            Group::Ruling,
+            "서면-2025-법규재산-4289",
+            1000,
+            0,
+            RelatedPage::default(),
+        )
         .unwrap_err()
     else {
         panic!("Ambiguous가 아니다");
@@ -595,7 +648,7 @@ fn ambiguous_details_match_the_schema() {
         complete,
         candidates,
     } = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err()
     else {
         panic!("Ambiguous가 아니다");
@@ -615,7 +668,7 @@ fn type_mismatch_details_match_the_schema() {
         actual_group,
         candidates,
     } = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err()
     else {
         panic!("TypeMismatch가 아니다");
@@ -640,7 +693,7 @@ fn lookup_incomplete_details_match_the_schema_and_name_collections() {
         checked,
         candidates,
     } = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err()
     else {
         panic!("LookupIncomplete가 아니다");
@@ -665,7 +718,7 @@ fn page_with_more_rows_than_requested_is_source_format_error() {
     let (client, _fake) = client(vec![search_body(rows)]);
 
     let error = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err();
 
     assert!(
@@ -689,7 +742,7 @@ fn duplicate_row_in_a_full_page_still_asks_for_the_next_page() {
     let (client, fake) = client(vec![search_body(first), search_body(vec![]), detail_body()]);
 
     let document = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap();
 
     assert_eq!(document.id, DETAIL_ID);
@@ -707,7 +760,7 @@ fn duplicate_row_in_one_page_counts_as_one_match() {
     ]);
 
     let document = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap();
 
     assert_eq!(document.id, DETAIL_ID);
@@ -724,7 +777,7 @@ fn checked_rows_count_what_the_source_sent_including_duplicates() {
     let (client, _fake) = client(vec![page(), page()]);
 
     let error = client
-        .get_by_number(Group::Ruling, NUMBER, 1000, 0)
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
         .unwrap_err();
 
     let Error::LookupIncomplete { checked, .. } = error else {

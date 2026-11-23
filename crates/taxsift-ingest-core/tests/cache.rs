@@ -17,7 +17,9 @@ use taxsift_ingest_core::cache::{
 use taxsift_ingest_core::diagnostics::{CacheState, Diagnostics};
 use taxsift_ingest_core::http::{Request, RunBudget, Transport, TransportError};
 use taxsift_ingest_core::model::Source;
-use taxsift_ingest_core::nts::{BASE_URL, Group, NtsClient, NtsType, SearchRequest, Sort};
+use taxsift_ingest_core::nts::{
+    BASE_URL, Group, NtsClient, NtsType, RelatedPage, SearchRequest, Sort,
+};
 use taxsift_ingest_core::runtime::Sleeper;
 use taxsift_ingest_core::{Error, FormatReason};
 
@@ -636,19 +638,23 @@ fn nts_detail_cache_lives_seven_days() {
     let body = sample("source-samples/detail-advance-ruling.response.json");
     let id = "200000000000024111";
     nts_client(&env, false, &[&body])
-        .get_by_id(id, 20_000, 0)
+        .get_by_id(id, 20_000, 0, RelatedPage::default())
         .unwrap();
 
     env.next_run();
     env.clock.advance(7 * DAY - 1);
     let still = nts_client(&env, false, &[]);
-    still.get_by_id(id, 20_000, 0).unwrap();
+    still
+        .get_by_id(id, 20_000, 0, RelatedPage::default())
+        .unwrap();
     assert_eq!(env.state(), CacheState::Hit);
 
     env.next_run();
     env.clock.advance(1);
     let expired = nts_client(&env, false, &[&body]);
-    expired.get_by_id(id, 20_000, 0).unwrap();
+    expired
+        .get_by_id(id, 20_000, 0, RelatedPage::default())
+        .unwrap();
     assert_eq!(sent(&expired), 1);
 }
 
@@ -657,13 +663,15 @@ fn nts_detail_is_not_cached_under_the_one_hour_search_ttl() {
     let mut env = Env::new();
     let body = sample("source-samples/detail-advance-ruling.response.json");
     nts_client(&env, false, &[&body])
-        .get_by_id("200000000000024111", 20_000, 0)
+        .get_by_id("200000000000024111", 20_000, 0, RelatedPage::default())
         .unwrap();
 
     env.next_run();
     env.clock.advance(2 * HOUR);
     let later = nts_client(&env, false, &[]);
-    later.get_by_id("200000000000024111", 20_000, 0).unwrap();
+    later
+        .get_by_id("200000000000024111", 20_000, 0, RelatedPage::default())
+        .unwrap();
     assert_eq!(env.state(), CacheState::Hit, "상세는 7일");
 }
 
@@ -779,12 +787,17 @@ fn nts_detail_for_a_missing_document_is_not_cached() {
     let mut env = Env::new();
     let missing = sample("source-samples/detail-missing-id.response.json");
     let id = "999999999999999999";
-    let first = nts_client(&env, false, &[&missing]).get_by_id(id, 20_000, 0);
+    let first =
+        nts_client(&env, false, &[&missing]).get_by_id(id, 20_000, 0, RelatedPage::default());
     assert!(matches!(first, Err(Error::NotFound { .. })), "{first:?}");
 
     env.next_run();
     let again = nts_client(&env, false, &[&missing]);
-    assert!(again.get_by_id(id, 20_000, 0).is_err());
+    assert!(
+        again
+            .get_by_id(id, 20_000, 0, RelatedPage::default())
+            .is_err()
+    );
     assert_eq!(sent(&again), 1, "없다는 응답을 저장하지 않는다");
 }
 
@@ -993,12 +1006,16 @@ fn nts_detail_that_fails_to_parse_is_not_cached() {
     let bad = r#"{"status":"SUCCESS","data":{"ASIQTB002PR01":{"dcmDVO":{"ntstDcmId":"1"}}}}"#;
     assert!(
         nts_client(&env, false, &[bad])
-            .get_by_id("1", 20_000, 0)
+            .get_by_id("1", 20_000, 0, RelatedPage::default())
             .is_err()
     );
     env.next_run();
     let again = nts_client(&env, false, &[bad]);
-    assert!(again.get_by_id("1", 20_000, 0).is_err());
+    assert!(
+        again
+            .get_by_id("1", 20_000, 0, RelatedPage::default())
+            .is_err()
+    );
     assert_eq!(sent(&again), 1);
 }
 

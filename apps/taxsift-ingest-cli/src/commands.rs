@@ -11,8 +11,8 @@ use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
 use taxsift_ingest_core::law::{self, LawClient};
 use taxsift_ingest_core::model::{FullText, Source};
 use taxsift_ingest_core::nts::{
-    self, BASE_URL, DateField, Document, Group, NtsClient, NtsType, SearchRequest, Sort,
-    TaxCategory,
+    self, BASE_URL, DateField, Document, Group, NtsClient, NtsType, RelatedPage, SearchRequest,
+    Sort, TaxCategory,
 };
 use taxsift_ingest_core::session::Session;
 
@@ -186,9 +186,13 @@ fn cache_clear(env: &Env) -> Result<Value, CliError> {
 fn nts_get(args: &GetArgs, group: Group, env: &Env) -> Result<Value, CliError> {
     let command = format!("{} get", errors::group_name(group));
     // clap의 ArgGroup이 --id와 --number 중 정확히 하나만 받게 한다.
+    let related = RelatedPage {
+        offset: args.related_offset,
+        limit: args.related_limit,
+    };
     let (document, by) = match (&args.id, &args.number) {
         (_, Some(number)) => (
-            client(env).get_by_number(group, number, args.max_chars, args.offset),
+            client(env).get_by_number(group, number, args.max_chars, args.offset, related),
             "number",
         ),
         (id, None) => (
@@ -196,6 +200,7 @@ fn nts_get(args: &GetArgs, group: Group, env: &Env) -> Result<Value, CliError> {
                 id.as_deref().unwrap_or_default(),
                 args.max_chars,
                 args.offset,
+                related,
             ),
             "id",
         ),
@@ -211,6 +216,8 @@ fn nts_get(args: &GetArgs, group: Group, env: &Env) -> Result<Value, CliError> {
             "number": args.number,
             "max_chars": args.max_chars,
             "offset": args.offset,
+            "related_offset": args.related_offset,
+            "related_limit": args.related_limit,
         }),
         env,
     );

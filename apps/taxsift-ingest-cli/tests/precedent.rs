@@ -289,3 +289,116 @@ fn an_empty_precedent_search_is_an_empty_list() {
     assert_eq!(output["items"], json!([]));
     assert_eq!(output["pagination"]["total"], 0);
 }
+
+/// `detail-review` 표본(심사청구 `심사-양도-2025-0010`)의 관련 문서 행. 원본 1,826건 가운데 앞 25건만 남긴 표본이다.
+fn review_related_rows() -> Vec<Value> {
+    let body: Value =
+        serde_json::from_str(&sample("source-samples/detail-review.response.json")).unwrap();
+    body["data"]["ASIQTB002PR01"]["trilPsagList"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+#[test]
+fn precedent_get_by_id_returns_the_requested_related_page() {
+    let rows = review_related_rows();
+    assert_eq!(rows.len(), 25);
+    let run = run_with(
+        &[
+            "precedent",
+            "get",
+            "--id",
+            "200000000000024078",
+            "--max-chars",
+            "10",
+            "--related-offset",
+            "20",
+            "--related-limit",
+            "10",
+        ],
+        vec![json_response(&sample(
+            "source-samples/detail-review.response.json",
+        ))],
+    );
+    let output = success(&run);
+    assert_eq!(output["request"]["related_offset"], 20);
+    assert_eq!(output["request"]["related_limit"], 10);
+    let related = &output["document"]["related_documents"];
+    assert_eq!(
+        (
+            &related["total"],
+            &related["offset"],
+            &related["returned"],
+            &related["truncated"],
+            &related["next_offset"]
+        ),
+        (
+            &json!(25),
+            &json!(20),
+            &json!(5),
+            &json!(false),
+            &Value::Null
+        )
+    );
+    let ids: Vec<&Value> = related["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| &item["id"])
+        .collect();
+    let expected: Vec<&Value> = rows[20..].iter().map(|row| &row["ntstDcmId"]).collect();
+    assert_eq!(ids, expected);
+}
+
+#[test]
+fn precedent_get_by_number_applies_the_related_page() {
+    let run = run_with(
+        &[
+            "precedent",
+            "get",
+            "--number",
+            "심사-양도-2025-0010",
+            "--max-chars",
+            "10",
+            "--related-offset",
+            "24",
+        ],
+        vec![
+            json_response(&sample("source-samples/search-review.response.json")),
+            json_response(&sample("source-samples/detail-review.response.json")),
+        ],
+    );
+    let output = success(&run);
+    assert_eq!(output["request"]["by"], "number");
+    assert_eq!(output["request"]["related_offset"], 24);
+    let related = &output["document"]["related_documents"];
+    assert_eq!(related["returned"], 1);
+    assert_eq!(
+        related["items"][0]["id"],
+        review_related_rows()[24]["ntstDcmId"]
+    );
+}
+
+#[test]
+fn related_offset_at_the_total_is_invalid_argument_after_the_response() {
+    let run = run_with(
+        &[
+            "precedent",
+            "get",
+            "--id",
+            "200000000000024078",
+            "--related-offset",
+            "25",
+        ],
+        vec![json_response(&sample(
+            "source-samples/detail-review.response.json",
+        ))],
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 2);
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(error["details"]["argument"], "--related-offset");
+    assert_eq!(error["details"]["value"], "25");
+    assert_eq!(run.requests.borrow().len(), 1);
+}

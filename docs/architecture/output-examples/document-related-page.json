@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.4",
+  "kind": "document",
+  "source": "taxlaw.nts.go.kr",
+  "request": {
+    "group": "precedent",
+    "by": "number",
+    "id": null,
+    "number": "심사-양도-2025-0010",
+    "max_chars": 200,
+    "offset": 0,
+    "related_offset": 20,
+    "related_limit": 5
+  },
+  "retrieved_at": "2026-11-23T02:12:58Z",
+  "document": {
+    "id": "200000000000024078",
+    "document_number": "심사-양도-2025-0010",
+    "group": "precedent",
+    "type": "review",
+    "type_code": "07",
+    "type_name": "심사청구",
+    "title": "①과세전적부심사 청구의 기회를 부당하게 박탈한 무효사유가 있다는 청구주장의 당부 ②(쟁점① 기각 시) 청구인 주식의 양도시기는 청구인과 C 간 2007.3.14.자 매매계약에 따라, C의 주권인수 및 사용수익일인 2007.3.14. 또는 대금청산일인 2007.11.22.이므로 부과제척기간이 경과하였다는 청구주장의 당부",
+    "summary": "①과세전적부심사 청구의 기회를 부당하게 박탈한 무효사유가 없음 ②청구인 주식의 양도시기는 청구인과 C 간 2007.3.14.자 매매계약에 따른 C의 주권인수 및 사용수익일인 2007.3.14. 또는 대금청산일인 2007.11.22.이 아니라 청구인이 쟁점법인에게 청구인 주식을 대물변제한 2016.8.13.이므로 부과제척기간이 경과하지 않음 ③ 양도시기를 2016.8.13.으로 본다 하더라도 양도가액은 당초 2007.3.14.자 매매계약상의 272억원이라는 청구주장이나 ‘시가가 불분명한 특수관계거래’에 해당하여 상속세 및 증여세법상 보충적 평가액이 적용되어야 한다는 청구주장은 이유 없음",
+    "conclusion": {
+      "status": "notice_only",
+      "text": "결정내용은 붙임과 같습니다."
+    },
+    "tax_category": { "code": "307", "name": "양도소득세" },
+    "decision_type_code": "05",
+    "decision_type_name": "기각",
+    "instance": { "code": "ZZ", "name": "해당없음" },
+    "producing_org": { "code": "01", "name": "국세청" },
+    "produced_date": { "value": "2026-08-19", "raw": "20260819" },
+    "registered_at": { "value": "2026-10-29T15:01:03", "raw": "20261029150103" },
+    "related_laws": [
+      { "name": "국세기본법 제26조의2" }
+    ],
+    "related_documents": {
+      "total": 1826,
+      "offset": 20,
+      "returned": 5,
+      "truncated": true,
+      "next_offset": 25,
+      "items": [
+        {
+          "id": "010000000000214684",
+          "document_number": "기준-2015-법령해석기본-0018",
+          "produced_date": { "value": "2015-03-20", "raw": "20150320" },
+          "instance": { "code": "ZZ", "name": "해당없음" }
+        },
+        {
+          "id": "010000000000214690",
+          "document_number": "기준-2015-법령해석재산-0121",
+          "produced_date": { "value": "2015-09-01", "raw": "20150901" },
+          "instance": { "code": "ZZ", "name": "해당없음" }
+        },
+        {
+          "id": "010000000000194804",
+          "document_number": "기준-2015-법령해석법인-0043",
+          "produced_date": { "value": "2016-01-26", "raw": "20160126" },
+          "instance": { "code": "ZZ", "name": "해당없음" }
+        },
+        {
+          "id": "010000000000214767",
+          "document_number": "기준-2016-법령해석기본-0036",
+          "produced_date": { "value": "2016-03-23", "raw": "20160323" },
+          "instance": { "code": "ZZ", "name": "해당없음" }
+        },
+        {
+          "id": "010000000000215137",
+          "document_number": "기준-2015-법령해석법인-0292",
+          "produced_date": { "value": "2016-06-03", "raw": "20160603" },
+          "instance": { "code": "ZZ", "name": "해당없음" }
+        }
+      ]
+    },
+    "attachments": null,
+    "full_text": {
+      "status": "provided",
+      "format": "text",
+      "text": "주 문\n이 건 심사청구는 기각결정합니다.\n이 유\n1.처분개요\n가.사실관계\n1) 청구인의 주식취득\n청구인은 A㈜(이하 “쟁점법인”이라 한다)의 대주주로서 2005.11.25. 14만주(70%)를 출자 취득하고, 2007.5.30. 그 외 주주로부터 2만주(10%)를 매매 취득하여 총 16만주(80%)를 보유하고 있었고, 청구인의 동생 B은 2007.5.30.",
+      "offset": 0,
+      "returned_chars": 200,
+      "total_chars": 63897,
+      "truncated": true,
+      "next_offset": 200
+    },
+    "url": "https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=200000000000024078"
+  },
+  "diagnostics": {
+    "requests": 2,
+    "retries": 0,
+    "cache": "miss",
+    "elapsed_ms": 18845
+  }
+}

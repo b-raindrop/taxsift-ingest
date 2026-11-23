@@ -175,6 +175,29 @@ fn detail_cache_survives_search_ttl_and_uses_the_stored_time() {
 }
 
 #[test]
+fn the_next_related_page_is_served_from_the_cached_detail_without_a_request() {
+    let rig = Rig::new();
+    let id = "200000000000024078";
+    let review = sample("source-samples/detail-review.response.json");
+    let first = success(&rig.nts(
+        &["precedent", "get", "--id", id],
+        vec![json_response(&review)],
+    ));
+    assert_eq!(first["document"]["related_documents"]["next_offset"], 20);
+
+    rig.setup.set_unix(NOW + 60);
+    let run = rig.nts(
+        &["precedent", "get", "--id", id, "--related-offset", "20"],
+        vec![],
+    );
+    let second = success(&run);
+    assert_eq!(diagnostics(&second), (0, 0, "hit"));
+    assert!(run.requests.borrow().is_empty());
+    assert_eq!(second["document"]["related_documents"]["offset"], 20);
+    assert_eq!(second["document"]["related_documents"]["returned"], 5);
+}
+
+#[test]
 fn no_cache_skips_the_read_reports_bypass_and_still_writes() {
     let rig = Rig::new();
     success(&rig.nts(&SEARCH, vec![json_response(&inquiry_page1())]));
@@ -734,10 +757,10 @@ fn capabilities_lists_no_cache_cache_clear_and_the_cache_dir_config() {
 }
 
 #[test]
-fn schema_version_is_one_point_three_in_the_new_kinds() {
+fn schema_version_is_one_point_four_in_the_new_kinds() {
     let rig = Rig::new();
     let clear = success(&rig.nts(&["cache", "clear"], vec![]));
-    assert_eq!(clear["schema_version"], "1.3");
+    assert_eq!(clear["schema_version"], "1.4");
 }
 
 #[test]

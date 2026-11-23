@@ -170,10 +170,12 @@ curl -sS -A 'taxsift-ingest-research/0.1' \
 | `dcmDVO.frsRgtDtm` | 등록일시 |
 | `dcmHwpEditorDVOList[]` | 본문 파일. `dcmFleTy="html"` 항목의 `dcmFleByte`가 본문 HTML이다. `"hwp"` 항목의 `dcmFleByte`는 이번 표본 6건 모두 빈 값이었다 |
 | `dcmRltnStttList[]` | 관련 법령(`ntstTextNm`, `bsafRfkNo1`, `bsafRfkNo2`) |
-| `trilPsagList[]` | 관련 문서 목록. 대부분 1건(자기 자신)이지만 과세기준자문 `기준-2025-법규재산-0116`은 **1,820건**이었다 |
+| `trilPsagList[]` | 관련 문서 목록. 대부분 1건(자기 자신)이지만 과세기준자문 `기준-2025-법규재산-0116`은 **1,820건**이었다(2026-11-23 다시 조회했을 때 1,826건) |
 | `dcmDVO.inptOptr*`, `*UserId` | 입력자 내부 식별값. 출력과 fixture에 넣지 않는다 |
 
 크기 실측: 응답 15KB~2.27MB. 2.27MB는 위 `trilPsagList` 때문이다. 본문 HTML은 6.6KB~111KB였다. 구현은 응답 크기 상한과 본문 절단 표시가 필요하다.
+
+관련 문서 목록은 상세 응답에만 있다(2026-11-23 실측, #54). 상세 화면(`/qt/USEQTA002P.do`)의 인라인 스크립트는 `ASIQTB002PR01` 응답의 `trilPsagList`를 그대로 왼쪽 영역에 그리고, 이 목록을 "재판경과"라고 부른다. 같은 영역의 참조판례(`dcmRfrnPrtsList`)와 인용판례(`dcmQutPrtsList`)도 같은 응답에서 읽는다. 인라인 스크립트가 부르는 다른 액션은 넷이다. 주석과 인자로 보면 `ASIQTB002PR02`는 첨부 내려받기, `ASIQTB002PR03`은 문서 정보를 검색 엔진(wisenut)에 보내는 호출, `ASIPRB008MR02`는 메모, `ASISTA002MR04`는 관련 법령 이름을 눌렀을 때의 법령 조회다. 화면이 읽는 `/js/biz/dcm.js`의 액션 셋(`ASIPRB002MR06`, `ASIPRB002MR07`, `ASIPRB002MR11`)을 포함해 어느 것도 `trilPsag` 이름을 쓰지 않는다. 확인에 쓴 요청은 상세 화면 HTML 1회와 `/js/biz/dcm.js` 1회다(11:01 KST). 그래서 CLI는 받은 목록을 출력 단계에서만 나눈다(cli-spec.md 7절).
 
 ### 없는 문서
 

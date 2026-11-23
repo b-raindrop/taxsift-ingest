@@ -35,7 +35,8 @@ pub fn limits(command: &str, arg: &str) -> (Option<i64>, Option<i64>) {
         "--limit" if command == "law search" => (Some(1), Some(100)),
         "--limit" => (Some(1), Some(50)),
         "--max-chars" => (Some(1), Some(200_000)),
-        "--offset" => (Some(0), None),
+        "--offset" | "--related-offset" => (Some(0), None),
+        "--related-limit" => (Some(1), i64::try_from(nts::MAX_RELATED_LIMIT).ok()),
         _ => (None, None),
     }
 }

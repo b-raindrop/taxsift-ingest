@@ -193,11 +193,11 @@ fn schema_requires_the_new_search_request_fields() {
 }
 
 #[test]
-fn every_example_declares_schema_version_one_point_three() {
+fn every_example_declares_schema_version_one_point_four() {
     for entry in fs::read_dir(docs_dir().join("output-examples")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|x| x == "json") {
-            assert_eq!(load(&path)["schema_version"], "1.3", "{}", path.display());
+            assert_eq!(load(&path)["schema_version"], "1.4", "{}", path.display());
         }
     }
 }
@@ -429,4 +429,69 @@ fn schema_still_accepts_one_point_zero_and_one_point_one_documents_without_diagn
             assert!(errors.is_empty(), "{name} {version}: {errors:?}");
         }
     }
+}
+
+// ---------- 1.4: 관련 문서 쪽(related_offset, related_limit) ----------
+
+const RELATED_PAGE_FIELDS: [(&str, &str); 5] = [
+    ("/request", "related_offset"),
+    ("/request", "related_limit"),
+    ("/document/related_documents", "offset"),
+    ("/document/related_documents", "returned"),
+    ("/document/related_documents", "next_offset"),
+];
+
+fn without(doc: &Value, parent: &str, field: &str) -> Value {
+    let mut doc = doc.clone();
+    doc.pointer_mut(parent)
+        .and_then(Value::as_object_mut)
+        .unwrap()
+        .remove(field);
+    doc
+}
+
+#[test]
+fn schema_requires_the_related_page_fields_from_one_point_four_on() {
+    for name in [
+        "document-inquiry-truncated.json",
+        "document-full-text-not-provided.json",
+    ] {
+        let doc = example(name);
+        assert!(
+            violations(&doc).is_empty(),
+            "{name}: {:?}",
+            violations(&doc)
+        );
+        for (parent, field) in RELATED_PAGE_FIELDS {
+            let missing = without(&doc, parent, field);
+            assert!(
+                !violations(&missing).is_empty(),
+                "{name}: 1.4에서 {field} 없이 통과했다"
+            );
+            for old in ["1.0", "1.1", "1.2", "1.3"] {
+                let mut legacy = missing.clone();
+                legacy["schema_version"] = json!(old);
+                if old != "1.3" {
+                    let document = legacy["document"].as_object_mut().unwrap();
+                    document.remove("decision_type_name");
+                    document.remove("instance");
+                }
+                let errors = violations(&legacy);
+                assert!(errors.is_empty(), "{name} {old} {field}: {errors:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn schema_ties_related_next_offset_to_truncated_and_caps_the_page_at_a_thousand() {
+    let doc = example("document-inquiry-truncated.json");
+    let mut truncated_without_next = doc.clone();
+    truncated_without_next["document"]["related_documents"]["truncated"] = json!(true);
+    truncated_without_next["document"]["related_documents"]["next_offset"] = Value::Null;
+    assert!(!violations(&truncated_without_next).is_empty());
+
+    let mut too_large = doc.clone();
+    too_large["request"]["related_limit"] = json!(1001);
+    assert!(!violations(&too_large).is_empty());
 }
