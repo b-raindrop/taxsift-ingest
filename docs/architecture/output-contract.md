@@ -31,7 +31,7 @@
 
 | 필드 | 타입 | 필수 | 의미 |
 |---|---|---|---|
-| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.5"`이다(11절) |
+| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.6"`이다(11절) |
 | `kind` | 문자열 | 예 | `search_result`, `document`, `law_search_result`, `law_document`, `law_article`, `law_version_list`, `capabilities`, `cache_result`, `error` 중 하나 |
 | `source` | 문자열 | `capabilities`·`cache_result`·`error` 제외 필수 | `taxlaw.nts.go.kr` 또는 `law.go.kr` |
 | `request` | 객체 | `capabilities`·`cache_result`·`error` 제외 필수 | 실제로 실행한 요청. 기본값을 채우고 입력을 정규화한 값이다. 에이전트는 이 값으로 다음 페이지나 이어 읽기 명령을 만든다 |
@@ -211,7 +211,7 @@
 
 ### 법령 본문의 텍스트 변환
 
-`조문.조문단위[]` 순서대로 `조문내용`, `항내용`, `호내용`, `목내용`을 한 줄씩 잇는다. 장·절 제목 행(`조문여부`=`전문`)도 포함한다. `항`·`호`·`목`이 배열, 객체, 없음 중 어느 형태로 와도 같은 순서로 처리한다(#2 6절). 부칙, 개정문, 제개정이유는 1.0의 본문에 넣지 않는다.
+`조문.조문단위[]` 순서대로 `조문내용`, `항내용`, `호내용`, `목내용`을 한 줄씩 잇는다. 장·절 제목 행(`조문여부`=`전문`)도 포함한다. `항`·`호`·`목`이 배열, 객체, 없음 중 어느 형태로 와도 같은 순서로 처리한다(#2 6절). 부칙, 개정문, 제개정이유는 본문에 넣지 않는다. 1.6부터 `law get --include`로 요청하면 7절의 별도 필드로 낸다.
 
 ## 6. 페이지 (`pagination`)
 
@@ -262,7 +262,7 @@
 | `kind` | 명령 | 본문 필드 |
 |---|---|---|
 | `law_search_result` | `law search` | `pagination`, `items[]` (`law_version`) |
-| `law_document` | `law get` | `law`, `full_text`(5절) |
+| `law_document` | `law get` | `law`, `full_text`(5절). 1.6부터 `supplementary_provisions`, `amendment_text`, `revision_reason` |
 | `law_article` | `law article` | `law`, `article` |
 | `law_version_list` | `law versions` | `total`, `items[]` (`law_version`). 1.5부터 |
 
@@ -272,6 +272,31 @@
 - 시행본 하나는 (`law_serial_no`, `effective_date`)로 가리킨다. 같은 공포본이 시행일만 다른 두 행으로 오면 두 항목이다(예시 `law-versions.json`). 같은 시행일자에 공포본이 둘 이상일 수도 있다.
 - `total`은 `items`의 건수다. 받은 서로 다른 행 수가 원천 `totalCnt`와 정확히 같을 때만 출력하므로 원천 `totalCnt`와 같다. 끝까지 받지 못하거나 건수가 맞지 않으면 일부를 내지 않고 `source_format`(`unexpected_structure`)이다(cli-spec.md 8절). 법령ID가 없으면 `not_found`(`target` `law`)다.
 - 페이지를 나누지 않는다. 실측한 상속세 및 증여세법(`001561`)은 95건이었다(2026-11-23).
+
+`law_document`의 `request`는 `{law_id, as_of, max_chars, offset, include}`다. `include`는 1.6부터 들어 있고, `--include`로 준 값을 중복 없이 `supplementary-provisions`, `amendment-text`, `revision-reason` 순서로 담는다. 주지 않았으면 `[]`다.
+
+1.6부터 `law_document`에 다음 세 필드가 항상 들어 있다(#52). `include`에 든 항목만 객체이고, 요청하지 않은 항목은 `null`이다. 요청하지 않은 항목은 원천 값을 해석하지 않으므로, 그 값의 형식이 달라도 오류가 나지 않는다.
+
+| 필드 | 원천 | 값 |
+|---|---|---|
+| `supplementary_provisions` | `부칙.부칙단위[]` | `{status, items[]}`. `items[]`는 원천 순서 그대로의 부칙 단위다 |
+| `amendment_text` | `개정문.개정문내용` | `{status, text}` |
+| `revision_reason` | `제개정이유.제개정이유내용` | `{status, text}` |
+
+`supplementary_provisions.items[]`의 필드:
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `key` | 문자열 | 아님 | `부칙키` |
+| `promulgation_date` | 날짜 | 아님 | `부칙공포일자` |
+| `promulgation_no` | 문자열 | 아님 | `부칙공포번호`. 앞의 0 보존 |
+| `text` | 문자열 | 아님 | `부칙내용`을 아래 규칙으로 이은 값 |
+
+- 줄 규칙: `부칙내용`, `개정문내용`, `제개정이유내용`은 문자열이거나 문자열을 몇 겹이든 담은 배열이다. 문자열 안의 줄바꿈도 줄 경계로 본다. 줄마다 앞뒤 공백을 지우고 빈 줄을 뺀 뒤 `\n`으로 잇는다. 실측한 두 응답에는 줄바꿈이 든 문자열이 없었다.
+- `status`는 `provided` 또는 `not_provided`다. 원천에 항목이나 내용이 없거나 `null`이면, 부칙 단위가 하나도 없으면, 개정문·제개정이유가 빈 줄뿐이면 `not_provided`다. 이때 `items`는 `[]`, `text`는 `null`이다. `provided`이면 `items`는 1건 이상, `text`는 빈 문자열이 아니다.
+- 요청한 항목의 형식이 다르면(객체가 아닌 `부칙`·`개정문`·`제개정이유`, 배열·객체가 아닌 `부칙단위`, 필드가 빠진 부칙 단위, 문자열·배열이 아닌 줄) 일부를 내지 않고 `source_format`(`unexpected_structure`)이다.
+- 세 항목은 `--max-chars`·`--offset`으로 자르지 않고 모두 낸다. `full_text`만 그 두 인자를 따른다. 상속세 및 증여세법(`001561`) 현행본의 부칙은 63건, 합계 37,585자였고 개정문은 792자, 제개정이유는 1,188자였다(2026-11-23).
+- 세 항목은 전문과 같은 응답에서 꺼낸다. 원천 요청은 늘지 않는다. `--as-of`이면 고른 시행본 응답의 값이다. 부칙은 원천이 그 응답에 담은 것을 모두 내고, 다른 법률의 부칙(예: `부칙(금융실명거래및비밀보장에관한법률)`)도 원천이 준 그대로 둔다. 실측에서 현행본(`276123`)의 부칙은 63건, 2023-01-01 시행본(`247439`)은 54건이었다. 개정문·제개정이유는 그 시행본의 공포본 것이었다. 현행본은 정부조직법 일부개정(법률 제21065호), 2023-01-01 시행본은 2022-12-31 공포 법률 제19195호의 것이었다(law-interface.md 6절).
 
 `article`의 필드:
 
@@ -371,10 +396,10 @@
 
 ## 11. 버전과 호환성
 
-- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.5다(변경 기록 참고).
+- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.6이다(변경 기록 참고).
 - minor를 올리는 변경: 선택 필드나 객체 안의 키 추가, enum 값 추가(`kind`, `error.code`, 자료 유형 등), `null`만 오던 필드에 다른 타입 추가(`attachments`).
 - major를 올리는 변경: 필드 삭제·이름 변경, 타입 변경, 필드 의미 변경, 종료 코드 대응 변경.
-- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`, 1.2의 `config.cache_dir`, 1.3의 `decision_type_name`·`instance`, 1.4의 `request.related_offset`·`related_limit`와 `related_documents.offset`·`returned`·`next_offset`이 이 경우다).
+- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`, 1.2의 `config.cache_dir`, 1.3의 `decision_type_name`·`instance`, 1.4의 `request.related_offset`·`related_limit`와 `related_documents.offset`·`returned`·`next_offset`, 1.6의 법령 전문 `request.include`와 `supplementary_provisions`·`amendment_text`·`revision_reason`이 이 경우다).
 - 에이전트는 모르는 필드를 무시하고, 모르는 enum 값은 "알 수 없음"으로 처리한다. 모르는 `error.code`는 `exit_code`와 `retryable`로 판단한다.
 - 스키마는 `additionalProperties: false`로 엄격하게 둔다. 구현이 계약에 없는 필드를 내보내면 #5의 검증 테스트가 실패해야 하기 때문이다. 필드를 추가할 때는 스키마와 이 문서를 함께 고치고 minor를 올린다.
 - major 버전이 바뀌면 `schemas/`에 이전 버전을 남기지 않고 Git 기록으로 추적한다. 배포가 시작되면(#14) 이 방침을 다시 정한다.
@@ -389,6 +414,7 @@
 | 1.3 | 결정례·판례 지원(#12). `precedent search`·`precedent get`과 유형 `review`, `tribunal`, `court`가 `capabilities`에서 `supported`가 됐다(예정 명령·유형이 없어 모든 `status`가 `supported`, `issue`가 `null`이다). 국세 상세 `document`에 `decision_type_name`(결정구분 이름)과 `instance`(심급구분 `{code, name}`)를, `related_documents.items[]`에 `instance`를, 오류의 `candidates[]`에 `produced_date`와 `producing_org`를 더했다. 네 필드는 1.3 출력에 항상 들어 있어, 스키마가 `schema_version`이 1.0~1.2가 아닐 때만 필수로 요구한다(1.0~1.2 출력은 그대로 통과한다). `conclusion.status`의 `notice_only` 목록에 심사청구 안내 문장("결정내용은 붙임과 같습니다.")을 더했다. 이 문장은 1.2까지 `provided`로 나왔다. `type_mismatch`의 `expected_group`이 `precedent`일 수 있다. 예시 파일은 모두 `"1.3"`이다 |
 | 1.4 | 관련 문서 쪽 나눔(#54). `ruling get`·`precedent get`에 `--related-offset`(기본 0)과 `--related-limit`(기본 20, 1~1,000)을 더했다. 국세 상세 `request`에 `related_offset`·`related_limit`를, `related_documents`에 `offset`·`returned`·`next_offset`을 더했다. 다섯 필드는 1.4 출력에 항상 들어 있어, 스키마가 `schema_version`이 1.0~1.3이 아닐 때만 필수로 요구한다. `related_documents.items`의 최대 건수를 20에서 1,000으로 올렸다. `truncated`의 정의를 "이번 쪽 뒤에 남은 항목이 있으면 `true`"로 넓혔다. 기본값에서는 1.3과 같은 값이 나와 기존 소비자의 해석은 바뀌지 않는다. `capabilities`의 두 `get` 명령에 새 인자 둘이 생겼다. 예시 `document-related-page.json`을 더했고, 예시 파일은 모두 `"1.4"`이다 |
 | 1.5 | 시행본 목록(#53). 명령 `law versions --law-id`와 새 `kind` `law_version_list`(`request.law_id`, `total`, `items[]`)를 더했다. `items[]`는 기존 `law_version` 구조다. 새 `kind`라 이전 출력에는 영향이 없다. `capabilities`에 명령 `law versions`가 생겼다. 예시 `law-versions.json`을 더했고, 예시 파일은 모두 `"1.5"`이다 |
+| 1.6 | 부칙·개정문·제개정이유(#52). `law get`에 반복 인자 `--include`(`supplementary-provisions`, `amendment-text`, `revision-reason`)를 더했다. `law_document`의 `request`에 `include`를, 결과에 `supplementary_provisions`(`{status, items[]}`), `amendment_text`·`revision_reason`(`{status, text}`)을 더했다. 요청하지 않은 항목은 `null`이고, `--include`가 없으면 1.5와 같은 값에 네 필드만 더해진다. 네 필드는 1.6 출력에 항상 들어 있어 스키마가 `schema_version`이 1.0~1.5가 아닐 때만 필수로 요구한다. 스키마는 `include`에 든 항목만 객체이고 나머지는 `null`인지도 확인한다. `capabilities`의 `law get`에 인자 `--include`와 제약 문장이 생겼다. 예시 `law-document-extras.json`을 더했고, 예시 파일은 모두 `"1.6"`이다 |
 
 ## 12. 예시
 
@@ -403,6 +429,7 @@
 | `document-related-page.json` | `precedent get --number 심사-양도-2025-0010 --max-chars 200 --related-offset 20 --related-limit 5` | stdout | 0 | 실측(2026-11-23 11:12 KST, 검색 1회와 상세 1회). 출력 그대로다 |
 | `law-search.json` | `law search "상속세 및 증여세법"` | stdout | 0 | 실측(`search-law`) |
 | `law-document-truncated.json` | `law get --law-id 001561 --max-chars 300` | stdout | 0 | 실측(`get-eflaw-id`). 표본이 잘려 있어 `total_chars`는 예시 값 |
+| `law-document-extras.json` | `law get --law-id 001561 --max-chars 300 --include supplementary-provisions --include amendment-text --include revision-reason` | stdout | 0 | 실측(2026-11-23 15:13 KST, 요청 2회). 부칙 63건 가운데 표본(`get-eflaw-id-extras`)과 같은 3건(첫째·둘째·마지막)만 남겼고 나머지는 출력 그대로다 |
 | `law-article.json` | `law article --law-id 001561 --article 제1조` | stdout | 0 | 실측(`get-eflaw-id`의 제1조) |
 | `law-versions.json` | `law versions --law-id 014989` | stdout | 0 | 실측(`versions-eflaw-lid-two-dates`, 2026-11-23 11:33 KST). 공포본 둘이 각각 시행일 두 개로 온 4건이다. `diagnostics`는 예시 값이다 |
 | `capabilities.json` | `capabilities` | stdout | 0 | cli-spec.md에서 만든 값. `cli_version`은 예시 값. `diagnostics`는 읽기 없음(0, `none`) |

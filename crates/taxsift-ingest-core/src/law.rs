@@ -14,7 +14,7 @@ use serde_json::Value;
 use crate::config::LawOc;
 use crate::diagnostics::Diagnostics;
 use crate::http::{Request, Response, Transport};
-use crate::model::{CodeName, DateValue, MAX_PAGE, Pagination, Source};
+use crate::model::{CodeName, DateValue, FullTextStatus, MAX_PAGE, Pagination, Source};
 use crate::{Error, FormatReason, NotFoundTarget};
 
 /// 실제 서비스 주소.
@@ -63,10 +63,51 @@ pub struct LawVersionList {
 }
 
 /// 법령 전문. `text`는 자르지 않은 전체 본문이고, 자르는 일은 호출자가 `FullText::slice`로 한다.
+/// 부칙·개정문·제개정이유는 요청한 것만 해석하고, 요청하지 않은 것은 `None`이다(#52).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LawDocument {
     pub law: LawVersion,
     pub text: String,
+    pub supplementary_provisions: Option<SupplementaryProvisions>,
+    pub amendment_text: Option<LawTextPart>,
+    pub revision_reason: Option<LawTextPart>,
+}
+
+/// `law get`에 더해 받을 수 있는 원천 항목(#52, `--include`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum LawPart {
+    /// `부칙`
+    SupplementaryProvisions,
+    /// `개정문`
+    AmendmentText,
+    /// `제개정이유`
+    RevisionReason,
+}
+
+/// 부칙 단위 하나(`부칙.부칙단위[]`). 출력 계약 7절.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SupplementaryProvision {
+    /// `부칙키`
+    pub key: String,
+    pub promulgation_date: DateValue,
+    /// `부칙공포번호`. 앞의 0을 지킨다.
+    pub promulgation_no: String,
+    /// `부칙내용`의 줄을 앞뒤 공백을 지우고 빈 줄을 뺀 뒤 `\n`으로 이은 값.
+    pub text: String,
+}
+
+/// `부칙`. 원천에 부칙 단위가 없으면 `not_provided`이고 `items`는 비어 있다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SupplementaryProvisions {
+    pub status: FullTextStatus,
+    pub items: Vec<SupplementaryProvision>,
+}
+
+/// `개정문`, `제개정이유`. 원천에 값이 없으면 `not_provided`이고 `text`는 `None`이다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LawTextPart {
+    pub status: FullTextStatus,
+    pub text: Option<String>,
 }
 
 /// 출력 계약 7절 `article`.
@@ -432,8 +473,14 @@ impl<T: Transport> LawClient<T> {
         }
     }
 
-    /// 법령 전문. `as_of`가 없으면 현행 시행본이다.
-    pub fn get(&self, law_id: &str, as_of: Option<&str>) -> Result<LawDocument, Error> {
+    /// 법령 전문. `as_of`가 없으면 현행 시행본이다. `parts`에 든 항목(부칙·개정문·제개정이유)만
+    /// 같은 응답에서 해석한다. 요청을 더 보내지 않는다(#52).
+    pub fn get(
+        &self,
+        law_id: &str,
+        as_of: Option<&str>,
+        parts: &[LawPart],
+    ) -> Result<LawDocument, Error> {
         validate_law_id(law_id)?;
         let as_of_compact = as_of.map(validate_as_of).transpose()?;
         match (as_of, as_of_compact) {
@@ -446,28 +493,54 @@ impl<T: Transport> LawClient<T> {
                 let doc = document(&body, law_id, Some(as_of))?;
                 check_document(&body, doc, law_id, Some(&efyd))?;
                 let law = document_version(doc, &serial_no).ok_or_else(|| body.unexpected())?;
-                let units = text::units(doc).ok_or_else(|| body.unexpected())?;
-                let document = LawDocument {
-                    law,
-                    text: text::law_text(&units),
-                };
-                self.reject_echoed_oc(&body, &(&document.law, &document.text))?;
-                Ok(document)
+                self.law_document(&body, doc, law, parts)
             }
             _ => {
                 let body = self.fetch_current(law_id)?;
                 let doc = document(&body, law_id, None)?;
                 check_document(&body, doc, law_id, None)?;
-                let units = text::units(doc).ok_or_else(|| body.unexpected())?;
                 let law = self.current_version(&body, doc)?;
-                let document = LawDocument {
-                    law,
-                    text: text::law_text(&units),
-                };
-                self.reject_echoed_oc(&body, &(&document.law, &document.text))?;
-                Ok(document)
+                self.law_document(&body, doc, law, parts)
             }
         }
+    }
+
+    /// 전문 응답의 `법령`에서 본문과 요청한 항목을 조립한다. 돌려줄 값에 인증키가 있으면 거절한다.
+    fn law_document(
+        &self,
+        body: &Body,
+        doc: &Value,
+        law: LawVersion,
+        parts: &[LawPart],
+    ) -> Result<LawDocument, Error> {
+        let units = text::units(doc).ok_or_else(|| body.unexpected())?;
+        let wants = |part| parts.contains(&part);
+        let document = LawDocument {
+            law,
+            text: text::law_text(&units),
+            supplementary_provisions: wants(LawPart::SupplementaryProvisions)
+                .then(|| supplementary_provisions(doc).ok_or_else(|| body.unexpected()))
+                .transpose()?,
+            amendment_text: wants(LawPart::AmendmentText)
+                .then(|| text_part(doc, "개정문", "개정문내용").ok_or_else(|| body.unexpected()))
+                .transpose()?,
+            revision_reason: wants(LawPart::RevisionReason)
+                .then(|| {
+                    text_part(doc, "제개정이유", "제개정이유내용").ok_or_else(|| body.unexpected())
+                })
+                .transpose()?,
+        };
+        self.reject_echoed_oc(
+            body,
+            &(
+                &document.law,
+                &document.text,
+                &document.supplementary_provisions,
+                &document.amendment_text,
+                &document.revision_reason,
+            ),
+        )?;
+        Ok(document)
     }
 
     /// 조문 하나. `as_of`가 없으면 현행 전문에서 골라낸다.
@@ -824,6 +897,59 @@ fn search_rows(body: &Body) -> Result<(u64, Vec<&Value>), Error> {
         _ => return Err(body.unexpected()),
     };
     Ok((total, rows))
+}
+
+/// `부칙.부칙단위`(배열 또는 객체 하나)를 원천 순서대로 해석한다(#52). 요청했을 때만 부른다.
+/// `부칙`이나 `부칙단위`가 없거나 `null`이면, 또는 단위가 하나도 없으면 `not_provided`다.
+/// 형식이 다르면(객체가 아닌 `부칙`, 배열·객체가 아닌 `부칙단위`, 필드가 빠진 단위) `None`(구조 오류)이다.
+fn supplementary_provisions(doc: &Value) -> Option<SupplementaryProvisions> {
+    let units: Vec<&Value> = match doc.get("부칙") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(section) => match section.as_object()?.get("부칙단위") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(units)) => units.iter().collect(),
+            Some(unit @ Value::Object(_)) => vec![unit],
+            Some(_) => return None,
+        },
+    };
+    let items = units
+        .into_iter()
+        .map(supplementary_provision)
+        .collect::<Option<Vec<_>>>()?;
+    let status = if items.is_empty() {
+        FullTextStatus::NotProvided
+    } else {
+        FullTextStatus::Provided
+    };
+    Some(SupplementaryProvisions { status, items })
+}
+
+/// 부칙 단위 하나. 부칙키·공포일자·공포번호는 비어 있지 않은 문자열이어야 하고, 부칙내용은 줄 값이어야 한다.
+fn supplementary_provision(unit: &Value) -> Option<SupplementaryProvision> {
+    Some(SupplementaryProvision {
+        key: text_field(unit, "부칙키")?.to_string(),
+        promulgation_date: DateValue::from_source(text_field(unit, "부칙공포일자")?),
+        promulgation_no: text_field(unit, "부칙공포번호")?.to_string(),
+        text: text::joined_lines(unit.get("부칙내용")?)?,
+    })
+}
+
+/// `개정문.개정문내용`이나 `제개정이유.제개정이유내용`(#52). 요청했을 때만 부른다.
+/// 항목이나 내용이 없거나 `null`이면, 또는 빈 줄만 있으면 `not_provided`다.
+/// 형식이 다르면(객체가 아닌 항목, 문자열·배열이 아닌 줄) `None`(구조 오류)이다.
+fn text_part(doc: &Value, section: &str, key: &str) -> Option<LawTextPart> {
+    let text = match doc.get(section) {
+        None | Some(Value::Null) => None,
+        Some(section) => match section.as_object()?.get(key) {
+            None | Some(Value::Null) => None,
+            Some(lines) => Some(text::joined_lines(lines)?).filter(|text| !text.is_empty()),
+        },
+    };
+    let status = match text {
+        Some(_) => FullTextStatus::Provided,
+        None => FullTextStatus::NotProvided,
+    };
+    Some(LawTextPart { status, text })
 }
 
 /// 전문·조문 응답에서 `법령`을 꺼낸다. 없는 법령(`Law`)과 빈 객체(시행본 없음)는 `not_found`다.

@@ -126,6 +126,15 @@ taxsift-ingest law get --law-id 001561 --max-chars 200
 
 실측: `total_chars` 93,285자 가운데 200자가 왔고 `truncated`는 `true`, `next_offset`은 200이었다. 이어서 읽으려면 `--offset 200`을 준다. `attribution`은 "법제처 국가법령정보센터"다.
 
+부칙·개정문·제개정이유가 필요하면 `--include`를 더한다. 본문에는 이 셋이 들어 있지 않다.
+
+```bash
+taxsift-ingest law get --law-id 001561 --max-chars 200 \
+  --include supplementary-provisions --include revision-reason
+```
+
+실측(2026-11-23): 요청은 `--include` 없이 읽을 때와 같은 2회였다. `supplementary_provisions.items`에 부칙 63건이 원천 순서(공포일자 오름차순)로 왔다. 첫 건은 `부칙 <제5193호,1996.12.30>`이었다. `revision_reason.text`는 "[일부개정]"으로 시작했다. 요청하지 않은 `amendment_text`는 `null`이었다. 세 항목은 `--max-chars`로 자르지 않으므로 부칙 전체가 3만 7천 자를 넘을 수 있다. `--as-of`와 함께 쓰면 그 시행본의 부칙과 그 공포본의 개정문·제개정이유가 온다. `status`가 `not_provided`이면 원천이 그 항목을 주지 않은 것이다.
+
 ### 3단계. 조문 하나를 읽는다
 
 ```bash

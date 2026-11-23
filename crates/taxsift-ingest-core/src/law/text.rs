@@ -68,6 +68,32 @@ pub(super) fn law_text(units: &[&Value]) -> String {
     lines.join("\n")
 }
 
+/// 부칙내용·개정문내용·제개정이유내용처럼 줄을 담은 값(문자열, 또는 문자열을 몇 겹이든 담은 배열)을
+/// 줄마다 앞뒤 공백을 지우고 빈 줄을 뺀 뒤 `\n`으로 잇는다(#52). 문자열 안의 줄바꿈도 줄 경계로 본다.
+/// 문자열·배열이 아닌 값이 섞이면 `None`이다. 줄마다 할당하지 않고 결과 버퍼 하나에 바로 쓴다.
+/// 결과는 원천 JSON 바이트 수를 넘지 않고(줄 하나에 구분자 하나), 원천 응답은 HTTP 전송의 본문 상한
+/// (ureq `read_to_vec`의 `MAX_BODY_SIZE`) 안이다.
+pub(super) fn joined_lines(value: &Value) -> Option<String> {
+    fn collect(value: &Value, out: &mut String) -> Option<()> {
+        match value {
+            Value::String(s) => {
+                for line in s.lines().map(str::trim).filter(|line| !line.is_empty()) {
+                    if !out.is_empty() {
+                        out.push('\n');
+                    }
+                    out.push_str(line);
+                }
+                Some(())
+            }
+            Value::Array(items) => items.iter().try_for_each(|item| collect(item, out)),
+            _ => None,
+        }
+    }
+    let mut out = String::new();
+    collect(value, &mut out)?;
+    Some(out)
+}
+
 fn number<T: std::str::FromStr>(unit: &Value, key: &str) -> Option<T> {
     unit.get(key)?.as_str()?.trim().parse().ok()
 }

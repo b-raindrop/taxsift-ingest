@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "ID": "001561"
+  },
+  "requested_at": "2026-11-23T11:20:35+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 503863,
+  "note": "#52 표본. 조문단위를 앞 4건만, 부칙단위를 처음 2건과 마지막 1건만 남겼다(원본 조문단위 134건, 부칙단위 63건). 원본의 줄 글자 수 합은 부칙내용 37,500자, 개정문 809자, 제개정이유 1,195자이고 개정문과 제개정이유는 자르지 않았다. 원본 503863바이트"
+}
