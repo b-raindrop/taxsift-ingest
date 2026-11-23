@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "query": "2021두55364",
+    "display": "5"
+  },
+  "requested_at": "2026-11-23T11:01:39+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 1453,
+  "note": "사건번호를 query에 넣어도 사건번호 일치 행이 온다. 같은 사건이 데이터출처명 \"지방세법령정보시스템\"과 \"대법원\" 두 행으로 나온다. 원본 1453바이트, 자르지 않았다"
+}

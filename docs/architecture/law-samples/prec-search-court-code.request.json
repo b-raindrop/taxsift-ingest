@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "org": "400201",
+    "query": "양도소득세",
+    "display": "3"
+  },
+  "requested_at": "2026-11-23T11:03:09+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 2241,
+  "note": "org=400201(대법원)로 걸렀는데도 국세법령정보시스템 출처 행이 섞여 왔다(법원명이 빈 문자열인 행). 원본 2241바이트, 자르지 않았다"
+}

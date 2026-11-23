@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "XML",
+    "query": "에누리액",
+    "display": "1"
+  },
+  "requested_at": "2026-11-23T11:04:18+09:00",
+  "http_status": 200,
+  "content_type": "text/xml;charset=UTF-8",
+  "response_bytes": 1039,
+  "note": "type=XML 요청이 text/xml로 성공했다. 이 OC의 형식별 신청 상태는 확인하지 못했다. 원본 1039바이트, 자르지 않았다"
+}

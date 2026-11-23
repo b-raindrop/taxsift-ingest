@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "datSrcNm": "국세법령정보시스템",
+    "display": "1"
+  },
+  "requested_at": "2026-11-23T11:03:43+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 868,
+  "note": "datSrcNm=국세법령정보시스템, totalCnt 50540. 선고일자가 요청일(2026-11-23)보다 늦은 2026.12.11인 행이 첫 행으로 왔다. 원본 868바이트, 자르지 않았다"
+}

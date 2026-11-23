@@ -1,0 +1,14 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON"
+  },
+  "requested_at": "2026-11-23T11:03:25+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 0,
+  "note": "ID 누락. 본문이 0바이트다. 응답 본문이 없어 응답 파일을 두지 않았다"
+}

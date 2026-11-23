@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "datSrcNm": "근로복지공단산재판례",
+    "display": "1"
+  },
+  "requested_at": "2026-11-23T11:03:47+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 720,
+  "note": "datSrcNm=근로복지공단산재판례, totalCnt 29180. 선고일자가 0001.01.01이다. 원본 720바이트, 자르지 않았다"
+}

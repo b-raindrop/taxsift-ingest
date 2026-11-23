@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "query": "zqxjv존재하지않는판례"
+  },
+  "requested_at": "2026-11-23T11:03:21+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 152,
+  "note": "결과 없음: totalCnt \"0\"이고 prec 키가 없다. 원본 152바이트, 자르지 않았다"
+}

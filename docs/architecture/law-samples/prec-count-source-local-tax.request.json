@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "datSrcNm": "지방세법령정보시스템",
+    "display": "1"
+  },
+  "requested_at": "2026-11-23T11:03:40+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 725,
+  "note": "datSrcNm=지방세법령정보시스템, totalCnt 3115. 원본 725바이트, 자르지 않았다"
+}

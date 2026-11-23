@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "decc",
+    "type": "JSON",
+    "query": "조세",
+    "display": "3"
+  },
+  "requested_at": "2026-11-23T11:03:57+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 123,
+  "note": "결과 없음: totalCnt \"0\". 원본 123바이트, 자르지 않았다"
+}

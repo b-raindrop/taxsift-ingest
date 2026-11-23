@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "expc",
+    "type": "JSON",
+    "ID": "328843"
+  },
+  "requested_at": "2026-11-23T11:04:04+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 9190,
+  "note": "법령해석례 본문. 최상위 ExpcService. 1,000자를 넘는 문자열 1건은 앞 1,000자만 남기고 \"…(이하 생략, 원본 N자)\"를 붙였다. 원본 9190바이트"
+}
