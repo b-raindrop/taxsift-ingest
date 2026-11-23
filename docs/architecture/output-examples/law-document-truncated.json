@@ -1,12 +1,13 @@
 {
-  "schema_version": "1.5",
+  "schema_version": "1.6",
   "kind": "law_document",
   "source": "law.go.kr",
   "request": {
     "law_id": "001561",
     "as_of": null,
     "max_chars": 300,
-    "offset": 0
+    "offset": 0,
+    "include": []
   },
   "retrieved_at": "2026-11-17T13:24:00Z",
   "law": {
@@ -33,5 +34,8 @@
     "truncated": true,
     "next_offset": 300
   },
+  "supplementary_provisions": null,
+  "amendment_text": null,
+  "revision_reason": null,
   "attribution": "법제처 국가법령정보센터"
 }

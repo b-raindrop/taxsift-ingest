@@ -59,6 +59,8 @@ taxsift-ingest law search "상속세 및 증여세법"
 # 법령 전문(현행). --as-of로 기준일 시행본을, --max-chars/--offset으로 이어 읽기를 쓴다
 taxsift-ingest law get --law-id 001561 --max-chars 3000
 taxsift-ingest law get --law-id 001561 --as-of 2023-06-01
+# 부칙·개정문·제개정이유를 함께 받는다. 요청한 항목은 --max-chars와 상관없이 모두 온다
+taxsift-ingest law get --law-id 001561 --include supplementary-provisions --include revision-reason
 
 # 시행본 목록(연혁·현행·시행예정). 고른 시행일자를 law get --as-of에 넣는다
 taxsift-ingest law versions --law-id 001561

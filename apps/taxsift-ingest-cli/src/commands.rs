@@ -8,7 +8,7 @@ use taxsift_ingest_core::Error;
 use taxsift_ingest_core::cache::{self, CACHE_FILE_NAME};
 use taxsift_ingest_core::config::LawOc;
 use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
-use taxsift_ingest_core::law::{self, LawClient};
+use taxsift_ingest_core::law::{self, LawClient, LawPart};
 use taxsift_ingest_core::model::{FullText, Source};
 use taxsift_ingest_core::nts::{
     self, BASE_URL, DateField, Document, Group, NtsClient, NtsType, RelatedPage, SearchRequest,
@@ -488,8 +488,10 @@ fn law_get(args: &LawGetArgs, env: &Env) -> Result<Value, CliError> {
         error
     };
     validate_law_get(&args.law_id, args).map_err(|e| fail(&e))?;
+    let includes = args.includes();
+    let parts: Vec<LawPart> = includes.iter().map(|&include| include.into()).collect();
     let document = law_client(env)?
-        .get(&args.law_id, args.as_of.as_deref())
+        .get(&args.law_id, args.as_of.as_deref(), &parts)
         .map_err(|e| fail(&e))?;
     let full_text =
         FullText::slice(Some(&document.text), args.offset, args.max_chars).map_err(|e| fail(&e))?;
@@ -500,11 +502,15 @@ fn law_get(args: &LawGetArgs, env: &Env) -> Result<Value, CliError> {
             "as_of": args.as_of,
             "max_chars": args.max_chars,
             "offset": args.offset,
+            "include": includes.iter().map(|include| include.name()).collect::<Vec<_>>(),
         }),
         env,
     );
     output["law"] = json!(document.law);
     output["full_text"] = json!(full_text);
+    output["supplementary_provisions"] = json!(document.supplementary_provisions);
+    output["amendment_text"] = json!(document.amendment_text);
+    output["revision_reason"] = json!(document.revision_reason);
     Ok(output)
 }
 
@@ -588,6 +594,9 @@ fn law_get_command(law_id: &str, args: &LawGetArgs) -> String {
     }
     if args.offset != 0 {
         command.push_str(&format!(" --offset {}", args.offset));
+    }
+    for include in args.includes() {
+        command.push_str(&format!(" --include {}", include.name()));
     }
     command
 }

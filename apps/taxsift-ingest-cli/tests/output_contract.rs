@@ -194,11 +194,11 @@ fn schema_requires_the_new_search_request_fields() {
 }
 
 #[test]
-fn every_example_declares_schema_version_one_point_five() {
+fn every_example_declares_schema_version_one_point_six() {
     for entry in fs::read_dir(docs_dir().join("output-examples")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|x| x == "json") {
-            assert_eq!(load(&path)["schema_version"], "1.5", "{}", path.display());
+            assert_eq!(load(&path)["schema_version"], "1.6", "{}", path.display());
         }
     }
 }
@@ -518,4 +518,92 @@ fn schema_requires_total_items_and_attribution_in_a_law_version_list() {
     let mut bad_id = doc.clone();
     bad_id["request"]["law_id"] = json!("14989");
     assert!(!violations(&bad_id).is_empty());
+}
+
+// ---------- 1.6: law get --include ----------
+
+#[test]
+fn schema_requires_include_and_the_three_parts_in_a_law_document_from_one_point_six_on() {
+    for name in ["law-document-truncated.json", "law-document-extras.json"] {
+        let doc = example(name);
+        assert!(
+            violations(&doc).is_empty(),
+            "{name}: {:?}",
+            violations(&doc)
+        );
+        let missing = [
+            without(&doc, "/request", "include"),
+            without(&doc, "", "supplementary_provisions"),
+            without(&doc, "", "amendment_text"),
+            without(&doc, "", "revision_reason"),
+        ];
+        for doc in missing {
+            assert!(
+                !violations(&doc).is_empty(),
+                "{name}: 1.6에서 필드가 빠졌는데 통과했다"
+            );
+        }
+        // 1.0~1.5 출력에는 include와 세 필드가 모두 없다.
+        let mut legacy = without(&doc, "/request", "include");
+        for field in [
+            "supplementary_provisions",
+            "amendment_text",
+            "revision_reason",
+        ] {
+            legacy.as_object_mut().unwrap().remove(field);
+        }
+        for old in ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"] {
+            legacy["schema_version"] = json!(old);
+            let errors = violations(&legacy);
+            assert!(errors.is_empty(), "{name} {old}: {errors:?}");
+        }
+    }
+}
+
+#[test]
+fn schema_ties_each_part_to_include_and_checks_its_shape() {
+    let doc = example("law-document-extras.json");
+    let cases = [
+        ("/request/include", json!(["appendix"])),
+        (
+            "/request/include",
+            json!(["amendment-text", "amendment-text"]),
+        ),
+        (
+            "/request/include",
+            json!(["supplementary-provisions", "revision-reason"]),
+        ),
+        ("/revision_reason", Value::Null),
+        ("/supplementary_provisions/status", json!("notice_only")),
+        ("/supplementary_provisions/items", json!([])),
+        ("/supplementary_provisions/items/0/key", json!("")),
+        (
+            "/supplementary_provisions/items/0/promulgation_no",
+            json!(5193),
+        ),
+        (
+            "/supplementary_provisions/items/0/promulgation_date",
+            json!("1996-12-30"),
+        ),
+        ("/amendment_text/text", Value::Null),
+        ("/amendment_text/text", json!("")),
+        (
+            "/revision_reason",
+            json!({"status": "not_provided", "text": "이유"}),
+        ),
+        ("/revision_reason", json!("이유")),
+    ];
+    for (pointer, value) in cases {
+        let mut bad = doc.clone();
+        *bad.pointer_mut(pointer).unwrap() = value.clone();
+        assert!(!violations(&bad).is_empty(), "{pointer}={value}가 통과했다");
+    }
+    let mut not_provided = doc.clone();
+    not_provided["supplementary_provisions"] = json!({"status": "not_provided", "items": []});
+    not_provided["amendment_text"] = json!({"status": "not_provided", "text": null});
+    assert!(
+        violations(&not_provided).is_empty(),
+        "{:?}",
+        violations(&not_provided)
+    );
 }

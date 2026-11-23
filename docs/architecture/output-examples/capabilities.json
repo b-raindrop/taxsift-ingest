@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.5",
+  "schema_version": "1.6",
   "kind": "capabilities",
   "cli_version": "0.1.0",
   "global_arguments": [
@@ -108,9 +108,10 @@
         { "name": "--law-id", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
         { "name": "--as-of", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
         { "name": "--max-chars", "kind": "option", "value_type": "integer", "required": false, "default": 20000, "min": 1, "max": 200000, "values": null, "status": "supported", "issue": null },
-        { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null }
+        { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--include", "kind": "option", "value_type": "enum", "required": false, "default": null, "min": null, "max": null, "values": ["supplementary-provisions", "amendment-text", "revision-reason"], "status": "supported", "issue": null }
       ],
-      "constraints": ["requires LAW_OC", "--law-id is 6 digits with leading zeros", "not cached; --no-cache is not accepted"]
+      "constraints": ["requires LAW_OC", "--law-id is 6 digits with leading zeros", "--include is repeatable: duplicates removed; requested parts come whole from the same response, not limited by --max-chars or --offset", "not cached; --no-cache is not accepted"]
     },
     {
       "name": "law article",
