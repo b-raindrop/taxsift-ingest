@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/BILLINFODETAIL",
+  "params": {
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "2",
+    "BILL_ID": "PRC_X2H1Y1U0Y1H2D1P3Y5M8F2Q5P1X4I7"
+  },
+  "requested_at": "2026-11-23T11:06:12+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 781,
+  "note": "KEY를 보내지 않았다(키 없이 보내면 sample 키로 처리되며 호출 건수·응답 행 수에 제한이 있다고 안내됨). 상속세 및 증여세법 일부개정법률안(의안번호 2112862, 대안반영폐기). PROM_* 필드가 모두 null이고 대안 번호 필드는 없다."
+}

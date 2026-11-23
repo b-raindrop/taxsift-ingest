@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/nzmimeepazxkubdpn",
+  "params": {
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "10",
+    "AGE": "21",
+    "COMMITTEE": "기획재정위원회",
+    "PROC_RESULT": "원안가결"
+  },
+  "requested_at": "2026-11-23T11:04:44+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 5629,
+  "note": "KEY를 보내지 않았다(키 없이 보내면 sample 키로 처리되며 호출 건수·응답 행 수에 제한이 있다고 안내됨). 응답 전체를 남겼다(5건)."
+}

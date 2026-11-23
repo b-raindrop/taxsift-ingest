@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/ALLBILLV2",
+  "params": {
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "2",
+    "BILL_NO": "2126707"
+  },
+  "requested_at": "2026-11-23T11:03:02+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 121,
+  "note": "KEY를 보내지 않았다. 키 없이 sample로 처리되지 않는 서비스는 ERROR-300이 온다."
+}

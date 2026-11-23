@@ -1,0 +1,9 @@
+{
+  "method": "GET",
+  "url": "https://likms.assembly.go.kr/robots.txt",
+  "params": {},
+  "requested_at": "2026-11-23T11:01:20+09:00",
+  "http_status": 200,
+  "content_type": "text/plain",
+  "response_bytes": 785
+}

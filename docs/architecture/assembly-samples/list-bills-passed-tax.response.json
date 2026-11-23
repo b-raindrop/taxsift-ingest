@@ -1,0 +1,151 @@
+{
+  "nzmimeepazxkubdpn": [
+    {
+      "head": [
+        {
+          "list_total_count": 5
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "BILL_ID": "PRC_S2R3Z0A3Z1X0J1I5G4E3N4O6M1L2K2",
+          "BILL_NO": "2121306",
+          "BILL_NAME": "복권 및 복권기금법 일부개정법률안",
+          "COMMITTEE": "기획재정위원회",
+          "PROPOSE_DT": "2023-04-12",
+          "PROC_RESULT": "원안가결",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_S2R3Z0A3Z1X0J1I5G4E3N4O6M1L2K2&ageFrom=21&ageTo=21",
+          "PROPOSER": "류성걸의원 등 10인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_S2R3Z0A3Z1X0J1I5G4E3N4O6M1L2K2",
+          "LAW_PROC_DT": "2024-02-29",
+          "LAW_PROC_RESULT_CD": "수정가결",
+          "RST_MONA_CD": "8VY63414",
+          "LAW_PRESENT_DT": "2024-02-29",
+          "LAW_SUBMIT_DT": "2024-02-23",
+          "CMT_PROC_RESULT_CD": "원안가결",
+          "CMT_PROC_DT": "2024-02-23",
+          "CMT_PRESENT_DT": "2023-07-05",
+          "COMMITTEE_DT": "2023-04-13",
+          "PROC_DT": "2024-02-29",
+          "COMMITTEE_ID": "9700300",
+          "PUBL_MONA_CD": "7469929V,CNZ51556,SVH3899R,F5U2979W,N4R2421C,QQP4727N,6MO8786S,7JC3239L,8SV6917G",
+          "RST_PROPOSER": "류성걸",
+          "PUBL_PROPOSER": "구자근,김예지,김용판,김학용,박덕흠,배준영,안병길,윤두현,주호영"
+        },
+        {
+          "BILL_ID": "PRC_W2B2G0W9K3L0A1M4G2H8S0W0V9H5V1",
+          "BILL_NO": "2117773",
+          "BILL_NAME": "농어촌특별세법 일부개정법률안",
+          "COMMITTEE": "기획재정위원회",
+          "PROPOSE_DT": "2022-10-11",
+          "PROC_RESULT": "원안가결",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_W2B2G0W9K3L0A1M4G2H8S0W0V9H5V1&ageFrom=21&ageTo=21",
+          "PROPOSER": "류성걸의원 등 12인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_W2B2G0W9K3L0A1M4G2H8S0W0V9H5V1",
+          "LAW_PROC_DT": "2022-12-27",
+          "LAW_PROC_RESULT_CD": "원안가결",
+          "RST_MONA_CD": "8VY63414",
+          "LAW_PRESENT_DT": "2022-12-27",
+          "LAW_SUBMIT_DT": "2022-12-27",
+          "CMT_PROC_RESULT_CD": "원안가결",
+          "CMT_PROC_DT": "2022-12-26",
+          "CMT_PRESENT_DT": "2022-11-18",
+          "COMMITTEE_DT": "2022-10-12",
+          "PROC_DT": "2022-12-28",
+          "COMMITTEE_ID": "9700300",
+          "PUBL_MONA_CD": "1Y73132H,CNZ51556,SVH3899R,F5U2979W,W4X85128,QQP4727N,6MO8786S,6YT83269,NLR6572J,NZF1659U,8SV6917G",
+          "RST_PROPOSER": "류성걸",
+          "PUBL_PROPOSER": "김상훈,김예지,김용판,김학용,박대출,배준영,안병길,이명수,임병헌,정운천,주호영"
+        },
+        {
+          "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "BILL_NO": "2116313",
+          "BILL_NAME": "종합부동산세법 일부개정법률안",
+          "COMMITTEE": "기획재정위원회",
+          "PROPOSE_DT": "2022-07-05",
+          "PROC_RESULT": "원안가결",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8&ageFrom=21&ageTo=21",
+          "PROPOSER": "류성걸의원 등 14인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "LAW_PROC_DT": "2022-09-06",
+          "LAW_PROC_RESULT_CD": "수정가결",
+          "RST_MONA_CD": "8VY63414",
+          "LAW_PRESENT_DT": "2022-09-06",
+          "LAW_SUBMIT_DT": "2022-09-01",
+          "CMT_PROC_RESULT_CD": "원안가결",
+          "CMT_PROC_DT": "2022-09-01",
+          "CMT_PRESENT_DT": "2022-08-24",
+          "COMMITTEE_DT": "2022-07-25",
+          "PROC_DT": "2022-09-07",
+          "COMMITTEE_ID": "9700300",
+          "PUBL_MONA_CD": "GDG1847Z,FU87526G,6RD62559,QQP4727N,MR210505,7XY7109I,DWK26447,HSW1214Q,QTW6852F,NZF1659U,MQU41854,8SV6917G,M7T9712V",
+          "RST_PROPOSER": "류성걸",
+          "PUBL_PROPOSER": "권성동,박수영,박정하,배준영,서일준,성일종,이인선,이종배,이태규,정운천,조은희,주호영,최승재"
+        },
+        {
+          "BILL_ID": "PRC_I2Q0V0N7M1I0A1M7D2U3G1E7I3Y5M7",
+          "BILL_NO": "2101804",
+          "BILL_NAME": "종합부동산세법 일부개정법률안",
+          "COMMITTEE": "기획재정위원회",
+          "PROPOSE_DT": "2020-07-10",
+          "PROC_RESULT": "원안가결",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_I2Q0V0N7M1I0A1M7D2U3G1E7I3Y5M7&ageFrom=21&ageTo=21",
+          "PROPOSER": "고용진의원 등 13인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_I2Q0V0N7M1I0A1M7D2U3G1E7I3Y5M7",
+          "LAW_PROC_DT": "2020-08-03",
+          "LAW_PROC_RESULT_CD": "수정가결",
+          "RST_MONA_CD": "6V37131U",
+          "LAW_PRESENT_DT": "2020-08-03",
+          "LAW_SUBMIT_DT": "2020-07-28",
+          "CMT_PROC_RESULT_CD": "원안가결",
+          "CMT_PROC_DT": "2020-07-28",
+          "CMT_PRESENT_DT": "2020-07-28",
+          "COMMITTEE_DT": "2020-07-10",
+          "PROC_DT": "2020-08-04",
+          "COMMITTEE_ID": "9700300",
+          "PUBL_MONA_CD": "B7R2742J,ZKU88693,CI15627C,L7T64271,D6U6678O,9V18755A,WHV3448W,XBT9550Q,O7R5461J,4A067125,V429892C,LT72093S",
+          "RST_PROPOSER": "고용진",
+          "PUBL_PROPOSER": "기동민,김경협,김두관,김수흥,김주영,양경숙,양향자,우원식,윤후덕,이광재,정성호,정일영"
+        },
+        {
+          "BILL_ID": "PRC_O2W0N0X7Z1T0X1D7F1A6U0A9R6X0K9",
+          "BILL_NO": "2101803",
+          "BILL_NAME": "법인세법 일부개정법률안",
+          "COMMITTEE": "기획재정위원회",
+          "PROPOSE_DT": "2020-07-10",
+          "PROC_RESULT": "원안가결",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_O2W0N0X7Z1T0X1D7F1A6U0A9R6X0K9&ageFrom=21&ageTo=21",
+          "PROPOSER": "고용진의원 등 13인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_O2W0N0X7Z1T0X1D7F1A6U0A9R6X0K9",
+          "LAW_PROC_DT": "2020-08-03",
+          "LAW_PROC_RESULT_CD": "수정가결",
+          "RST_MONA_CD": "6V37131U",
+          "LAW_PRESENT_DT": "2020-08-03",
+          "LAW_SUBMIT_DT": "2020-07-28",
+          "CMT_PROC_RESULT_CD": "원안가결",
+          "CMT_PROC_DT": "2020-07-28",
+          "CMT_PRESENT_DT": "2020-07-28",
+          "COMMITTEE_DT": "2020-07-10",
+          "PROC_DT": "2020-08-04",
+          "COMMITTEE_ID": "9700300",
+          "PUBL_MONA_CD": "B7R2742J,ZKU88693,CI15627C,L7T64271,D6U6678O,9V18755A,WHV3448W,XBT9550Q,O7R5461J,4A067125,V429892C,LT72093S",
+          "RST_PROPOSER": "고용진",
+          "PUBL_PROPOSER": "기동민,김경협,김두관,김수흥,김주영,양경숙,양향자,우원식,윤후덕,이광재,정성호,정일영"
+        }
+      ]
+    }
+  ]
+}

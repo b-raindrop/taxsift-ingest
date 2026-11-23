@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/BILLINFODETAIL",
+  "params": {
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "2",
+    "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8"
+  },
+  "requested_at": "2026-11-23T11:04:55+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 888,
+  "note": "KEY를 보내지 않았다(키 없이 보내면 sample 키로 처리되며 호출 건수·응답 행 수에 제한이 있다고 안내됨). 종합부동산세법 일부개정법률안(의안번호 2116313). 응답 전체. PROM_LAW_NM·PROM_DT·PROM_NO가 채워져 있다."
+}
