@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "lsHistory",
+    "type": "JSON",
+    "query": "상속세 및 증여세법"
+  },
+  "requested_at": "2026-11-23T10:58:57+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 23696,
+  "note": "type=JSON을 줘도 제목이 '국가법령통합관리시스템'인 HTML 화면이 왔다(본문에 '연혁'이 44번 나온다). JSON을 주지 않으므로 응답은 표본으로 남기지 않았다"
+}

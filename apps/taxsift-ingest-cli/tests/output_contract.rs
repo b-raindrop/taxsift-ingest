@@ -27,6 +27,7 @@ fn branch_for_kind(kind: &str) -> Option<&'static str> {
         "law_search_result" => "law_search_result",
         "law_document" => "law_document_result",
         "law_article" => "law_article_result",
+        "law_version_list" => "law_version_list_result",
         "capabilities" => "capabilities",
         "cache_result" => "cache_result",
         "error" => "error_result",
@@ -193,11 +194,11 @@ fn schema_requires_the_new_search_request_fields() {
 }
 
 #[test]
-fn every_example_declares_schema_version_one_point_four() {
+fn every_example_declares_schema_version_one_point_five() {
     for entry in fs::read_dir(docs_dir().join("output-examples")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|x| x == "json") {
-            assert_eq!(load(&path)["schema_version"], "1.4", "{}", path.display());
+            assert_eq!(load(&path)["schema_version"], "1.5", "{}", path.display());
         }
     }
 }
@@ -494,4 +495,27 @@ fn schema_ties_related_next_offset_to_truncated_and_caps_the_page_at_a_thousand(
     let mut too_large = doc.clone();
     too_large["request"]["related_limit"] = json!(1001);
     assert!(!violations(&too_large).is_empty());
+}
+
+// ---------- 1.5: law_version_list ----------
+
+#[test]
+fn schema_requires_total_items_and_attribution_in_a_law_version_list() {
+    let doc = example("law-versions.json");
+    assert!(violations(&doc).is_empty(), "{:?}", violations(&doc));
+    for field in ["total", "items", "attribution", "request"] {
+        let mut missing = doc.clone();
+        missing.as_object_mut().unwrap().remove(field);
+        assert!(!violations(&missing).is_empty(), "{field} 없이 통과했다");
+    }
+    let mut empty = doc.clone();
+    empty["items"] = json!([]);
+    empty["total"] = json!(0);
+    assert!(
+        !violations(&empty).is_empty(),
+        "빈 목록은 not_found라 출력하지 않는다"
+    );
+    let mut bad_id = doc.clone();
+    bad_id["request"]["law_id"] = json!("14989");
+    assert!(!violations(&bad_id).is_empty());
 }

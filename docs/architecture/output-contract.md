@@ -31,8 +31,8 @@
 
 | 필드 | 타입 | 필수 | 의미 |
 |---|---|---|---|
-| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.4"`이다(11절) |
-| `kind` | 문자열 | 예 | `search_result`, `document`, `law_search_result`, `law_document`, `law_article`, `capabilities`, `cache_result`, `error` 중 하나 |
+| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.5"`이다(11절) |
+| `kind` | 문자열 | 예 | `search_result`, `document`, `law_search_result`, `law_document`, `law_article`, `law_version_list`, `capabilities`, `cache_result`, `error` 중 하나 |
 | `source` | 문자열 | `capabilities`·`cache_result`·`error` 제외 필수 | `taxlaw.nts.go.kr` 또는 `law.go.kr` |
 | `request` | 객체 | `capabilities`·`cache_result`·`error` 제외 필수 | 실제로 실행한 요청. 기본값을 채우고 입력을 정규화한 값이다. 에이전트는 이 값으로 다음 페이지나 이어 읽기 명령을 만든다 |
 | `retrieved_at` | 문자열 | `capabilities`·`cache_result`·`error` 제외 필수 | 출력에 쓴 원천 자료를 원천에서 실제로 받은 가장 이른 시각. UTC, `YYYY-MM-DDThh:mm:ssZ`. 캐시에서 읽었으면 지금이 아니라 그 항목을 처음 받은 시각이다(아래 "진단 정보") |
@@ -236,7 +236,7 @@
 
 ### 법령 정보 (`law_version`)
 
-`law_search_result.items[]`, `law_document.law`, `law_article.law`가 같은 구조를 쓴다.
+`law_search_result.items[]`, `law_document.law`, `law_article.law`, `law_version_list.items[]`가 같은 구조를 쓴다.
 
 | 필드 | 타입 | null | 원천 |
 |---|---|---|---|
@@ -264,6 +264,14 @@
 | `law_search_result` | `law search` | `pagination`, `items[]` (`law_version`) |
 | `law_document` | `law get` | `law`, `full_text`(5절) |
 | `law_article` | `law article` | `law`, `article` |
+| `law_version_list` | `law versions` | `total`, `items[]` (`law_version`). 1.5부터 |
+
+`law_version_list`는 법령ID 하나의 시행본 목록이다(#53). `request`는 `{law_id}`다.
+
+- `items[]`는 원천(`lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes`) 순서 그대로, 시행일자 내림차순이다. 연혁·현행·시행예정을 모두 담고 `status`로 구분한다. 원천이 세 값 밖의 `현행연혁코드`를 주면 `status`는 `null`이다(`law search`와 같다). 목록 응답이라 `law_key`는 `null`이다.
+- 시행본 하나는 (`law_serial_no`, `effective_date`)로 가리킨다. 같은 공포본이 시행일만 다른 두 행으로 오면 두 항목이다(예시 `law-versions.json`). 같은 시행일자에 공포본이 둘 이상일 수도 있다.
+- `total`은 `items`의 건수다. 받은 서로 다른 행 수가 원천 `totalCnt`와 정확히 같을 때만 출력하므로 원천 `totalCnt`와 같다. 끝까지 받지 못하거나 건수가 맞지 않으면 일부를 내지 않고 `source_format`(`unexpected_structure`)이다(cli-spec.md 8절). 법령ID가 없으면 `not_found`(`target` `law`)다.
+- 페이지를 나누지 않는다. 실측한 상속세 및 증여세법(`001561`)은 95건이었다(2026-11-23).
 
 `article`의 필드:
 
@@ -363,7 +371,7 @@
 
 ## 11. 버전과 호환성
 
-- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.4다(변경 기록 참고).
+- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.5다(변경 기록 참고).
 - minor를 올리는 변경: 선택 필드나 객체 안의 키 추가, enum 값 추가(`kind`, `error.code`, 자료 유형 등), `null`만 오던 필드에 다른 타입 추가(`attachments`).
 - major를 올리는 변경: 필드 삭제·이름 변경, 타입 변경, 필드 의미 변경, 종료 코드 대응 변경.
 - 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`, 1.2의 `config.cache_dir`, 1.3의 `decision_type_name`·`instance`, 1.4의 `request.related_offset`·`related_limit`와 `related_documents.offset`·`returned`·`next_offset`이 이 경우다).
@@ -380,6 +388,7 @@
 | 1.2 | 요청 한도·재시도·캐시(#10). 모든 문서에 선택 필드 `diagnostics`(`requests`, `retries`, `cache`, `elapsed_ms`)를 더했다. 스키마는 선택으로 두어 1.0·1.1 출력도 통과하고, 1.2 CLI는 읽기가 없는 문서에도 0과 `none`으로 항상 쓴다. 캐시는 국세법령정보시스템 읽기에만 쓰고 법령은 캐시하지 않으므로, 법령 출력의 `diagnostics.cache`는 `none`이다. 새 `kind` `cache_result`(`cache clear`의 출력: `action`, `path`, `removed`)를 더했다. `network` 오류의 `details.reason`에 `budget_exceeded`를 더했다. `capabilities`에 전역 인자 `--no-cache`, 명령 `cache clear`, `config.cache_dir`를 더하고, 법령 명령의 `constraints`에 `not cached; --no-cache is not accepted`를 더했다. `config.cache_dir`는 같은 조건부 패턴(`kind`가 `capabilities`이고 `schema_version`이 1.0·1.1이 아니면 필수)으로 1.2부터 필수로 요구한다. `retrieved_at`의 의미를 "원천 응답을 받은 시각"에서 "출력에 쓴 원천 자료를 원천에서 실제로 받은 가장 이른 시각"으로 분명히 했다. 캐시가 없던 1.1까지는 항상 요청 시각이었으므로 이미 나온 값의 의미는 바뀌지 않는다. 캐시 적중에서만 처음 받은 시각이 나온다. 예시 파일은 모두 `"1.2"`다 |
 | 1.3 | 결정례·판례 지원(#12). `precedent search`·`precedent get`과 유형 `review`, `tribunal`, `court`가 `capabilities`에서 `supported`가 됐다(예정 명령·유형이 없어 모든 `status`가 `supported`, `issue`가 `null`이다). 국세 상세 `document`에 `decision_type_name`(결정구분 이름)과 `instance`(심급구분 `{code, name}`)를, `related_documents.items[]`에 `instance`를, 오류의 `candidates[]`에 `produced_date`와 `producing_org`를 더했다. 네 필드는 1.3 출력에 항상 들어 있어, 스키마가 `schema_version`이 1.0~1.2가 아닐 때만 필수로 요구한다(1.0~1.2 출력은 그대로 통과한다). `conclusion.status`의 `notice_only` 목록에 심사청구 안내 문장("결정내용은 붙임과 같습니다.")을 더했다. 이 문장은 1.2까지 `provided`로 나왔다. `type_mismatch`의 `expected_group`이 `precedent`일 수 있다. 예시 파일은 모두 `"1.3"`이다 |
 | 1.4 | 관련 문서 쪽 나눔(#54). `ruling get`·`precedent get`에 `--related-offset`(기본 0)과 `--related-limit`(기본 20, 1~1,000)을 더했다. 국세 상세 `request`에 `related_offset`·`related_limit`를, `related_documents`에 `offset`·`returned`·`next_offset`을 더했다. 다섯 필드는 1.4 출력에 항상 들어 있어, 스키마가 `schema_version`이 1.0~1.3이 아닐 때만 필수로 요구한다. `related_documents.items`의 최대 건수를 20에서 1,000으로 올렸다. `truncated`의 정의를 "이번 쪽 뒤에 남은 항목이 있으면 `true`"로 넓혔다. 기본값에서는 1.3과 같은 값이 나와 기존 소비자의 해석은 바뀌지 않는다. `capabilities`의 두 `get` 명령에 새 인자 둘이 생겼다. 예시 `document-related-page.json`을 더했고, 예시 파일은 모두 `"1.4"`이다 |
+| 1.5 | 시행본 목록(#53). 명령 `law versions --law-id`와 새 `kind` `law_version_list`(`request.law_id`, `total`, `items[]`)를 더했다. `items[]`는 기존 `law_version` 구조다. 새 `kind`라 이전 출력에는 영향이 없다. `capabilities`에 명령 `law versions`가 생겼다. 예시 `law-versions.json`을 더했고, 예시 파일은 모두 `"1.5"`이다 |
 
 ## 12. 예시
 
@@ -395,6 +404,7 @@
 | `law-search.json` | `law search "상속세 및 증여세법"` | stdout | 0 | 실측(`search-law`) |
 | `law-document-truncated.json` | `law get --law-id 001561 --max-chars 300` | stdout | 0 | 실측(`get-eflaw-id`). 표본이 잘려 있어 `total_chars`는 예시 값 |
 | `law-article.json` | `law article --law-id 001561 --article 제1조` | stdout | 0 | 실측(`get-eflaw-id`의 제1조) |
+| `law-versions.json` | `law versions --law-id 014989` | stdout | 0 | 실측(`versions-eflaw-lid-two-dates`, 2026-11-23 11:33 KST). 공포본 둘이 각각 시행일 두 개로 온 4건이다. `diagnostics`는 예시 값이다 |
 | `capabilities.json` | `capabilities` | stdout | 0 | cli-spec.md에서 만든 값. `cli_version`은 예시 값. `diagnostics`는 읽기 없음(0, `none`) |
 | `cache-clear.json` | `cache clear` | stdout | 0 | 가상. 경로는 예시 값 |
 | `error-invalid-argument.json` | `ruling search 상속주택 --type inquiry --limit 500` | stderr | 2 | cli-spec.md 11절 |

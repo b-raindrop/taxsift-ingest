@@ -53,6 +53,15 @@ pub struct LawSearchResult {
     pub pagination: Pagination,
 }
 
+/// 법령 하나의 시행본 목록(연혁·현행·시행예정). 출력 계약 7절 `law_version_list`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LawVersionList {
+    /// `items`의 건수. 목록을 끝까지 받았을 때만 돌려주므로 원천의 `totalCnt`와 같다.
+    pub total: usize,
+    /// 원천 순서(시행일자 내림차순) 그대로다. 같은 공포본이 시행일만 다른 두 행이면 두 항목이다.
+    pub items: Vec<LawVersion>,
+}
+
 /// 법령 전문. `text`는 자르지 않은 전체 본문이고, 자르는 일은 호출자가 `FullText::slice`로 한다.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LawDocument {
@@ -352,6 +361,75 @@ impl<T: Transport> LawClient<T> {
             pagination: Pagination::new(page, limit, returned, Some(total)),
             items,
         })
+    }
+
+    /// 법령ID 하나의 시행본 목록. `lawSearch.do?target=eflaw&LID=`를 전체 건수만큼 넘기며 받는다.
+    /// 받은 서로 다른 행이 첫 쪽의 `totalCnt`와 정확히 같을 때만 돌려준다(#53). 빈 쪽, 같은 쪽 반복,
+    /// 쪽 상한, 요청보다 많은 행, 쪽마다 다른 `totalCnt`, 전체 건수보다 많은 행은 실패다.
+    /// 완전히 같은 행이 두 번 오면 한 항목으로 세므로, 원천이 그 행을 건수에 넣었다면 끝까지 받지 못해 실패한다.
+    pub fn versions(&self, law_id: &str) -> Result<LawVersionList, Error> {
+        validate_law_id(law_id)?;
+        let mut items = Vec::new();
+        let mut seen_rows = std::collections::HashSet::new();
+        let mut expected_total: Option<u64> = None;
+        let mut page: u64 = 1;
+        loop {
+            let body = self.fetch(
+                "lawSearch.do",
+                &[
+                    ("target", "eflaw"),
+                    ("LID", law_id),
+                    ("nw", "1,2,3"),
+                    ("sort", "efdes"),
+                    ("display", &VERSION_PAGE_SIZE.to_string()),
+                    ("page", &page.to_string()),
+                ],
+            )?;
+            let (total, rows) = search_rows(&body)?;
+            match expected_total {
+                None if total == 0 => {
+                    return Err(Error::NotFound {
+                        target: NotFoundTarget::Law {
+                            law_id: law_id.to_string(),
+                        },
+                    });
+                }
+                None => expected_total = Some(total),
+                Some(first) if first != total => return Err(body.unexpected()),
+                Some(_) => {}
+            }
+            if total.div_ceil(VERSION_PAGE_SIZE) > MAX_VERSION_PAGES
+                || rows.len() as u64 > VERSION_PAGE_SIZE
+            {
+                return Err(body.unexpected());
+            }
+            let before = seen_rows.len();
+            for row in rows {
+                // LID로 걸렀는데 다른 법령의 행이 오면 원천이 요청대로 처리하지 않은 것이다.
+                if text_field(row, "법령ID") != Some(law_id) {
+                    return Err(body.unexpected());
+                }
+                if seen_rows.insert(row.to_string()) {
+                    items.push(search_row_version(row).ok_or_else(|| body.unexpected())?);
+                }
+            }
+            let seen = seen_rows.len() as u64;
+            if seen > total {
+                return Err(body.unexpected());
+            }
+            if seen == total {
+                self.reject_echoed_oc(&body, &items)?;
+                return Ok(LawVersionList {
+                    total: items.len(),
+                    items,
+                });
+            }
+            // 아직 남았는데 새 행이 없으면 빈 쪽이거나 같은 쪽의 반복이다.
+            if seen_rows.len() == before || page >= MAX_VERSION_PAGES {
+                return Err(body.unexpected());
+            }
+            page += 1;
+        }
     }
 
     /// 법령 전문. `as_of`가 없으면 현행 시행본이다.
