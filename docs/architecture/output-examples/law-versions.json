@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.5",
+  "kind": "law_version_list",
+  "source": "law.go.kr",
+  "request": {
+    "law_id": "014989"
+  },
+  "retrieved_at": "2026-11-23T02:33:36Z",
+  "total": 4,
+  "items": [
+    {
+      "law_id": "014989",
+      "law_serial_no": "284341",
+      "law_key": null,
+      "name": "공급망 위험 대응을 위한 필수농자재등 지원에 관한 법률",
+      "short_name": null,
+      "law_kind": "법률",
+      "promulgation_date": { "value": "2026-03-17", "raw": "20260317" },
+      "promulgation_no": "21467",
+      "effective_date": { "value": "2027-12-17", "raw": "20271217" },
+      "revision_type": "타법개정",
+      "status": "시행예정",
+      "ministry": { "code": "1543000", "name": "농림축산식품부" }
+    },
+    {
+      "law_id": "014989",
+      "law_serial_no": "280265",
+      "law_key": null,
+      "name": "공급망 위험 대응을 위한 필수농자재등 지원에 관한 법률",
+      "short_name": null,
+      "law_kind": "법률",
+      "promulgation_date": { "value": "2025-12-16", "raw": "20251216" },
+      "promulgation_no": "21201",
+      "effective_date": { "value": "2027-12-17", "raw": "20271217" },
+      "revision_type": "제정",
+      "status": "시행예정",
+      "ministry": { "code": "1543000", "name": "농림축산식품부" }
+    },
+    {
+      "law_id": "014989",
+      "law_serial_no": "284341",
+      "law_key": null,
+      "name": "공급망 위험 대응을 위한 필수농자재등 지원에 관한 법률",
+      "short_name": null,
+      "law_kind": "법률",
+      "promulgation_date": { "value": "2026-03-17", "raw": "20260317" },
+      "promulgation_no": "21467",
+      "effective_date": { "value": "2026-12-17", "raw": "20261217" },
+      "revision_type": "타법개정",
+      "status": "시행예정",
+      "ministry": { "code": "1543000", "name": "농림축산식품부" }
+    },
+    {
+      "law_id": "014989",
+      "law_serial_no": "280265",
+      "law_key": null,
+      "name": "공급망 위험 대응을 위한 필수농자재등 지원에 관한 법률",
+      "short_name": null,
+      "law_kind": "법률",
+      "promulgation_date": { "value": "2025-12-16", "raw": "20251216" },
+      "promulgation_no": "21201",
+      "effective_date": { "value": "2026-12-17", "raw": "20261217" },
+      "revision_type": "제정",
+      "status": "시행예정",
+      "ministry": { "code": "1543000", "name": "농림축산식품부" }
+    }
+  ],
+  "attribution": "법제처 국가법령정보센터",
+  "diagnostics": { "requests": 1, "retries": 0, "cache": "none", "elapsed_ms": 0 }
+}

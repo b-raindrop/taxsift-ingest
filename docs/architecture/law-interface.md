@@ -63,9 +63,9 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://www.law.go.kr/DRF/lawSearch
 | 특정 조문(현행) | `lawService.do?target=law&ID=&JO=` | 실측 |
 | 특정 조문(항·호·목 단위) | `lawService.do?target=lawjosub&ID=&JO=[&HANG=&HO=&MOK=]` | `JO`만 실측. 항·호·목 지정은 가이드 |
 | 시행일 기준 전문·조문 | `lawService.do?target=eflaw&MST=&efYd=[&JO=]` | 실측 |
-| 법령 연혁 목록 | `lawSearch.do?target=lsHistory` | 가이드상 `type=HTML`만 제공. 요청하지 않았다 |
-| 법령ID로 시행본 목록 | `lawSearch.do?target=eflaw&LID=` | 가이드, 참고. 요청하지 않았다 |
-| 시행예정 법령 | `eflaw` 목록의 `nw=2` | 표본 법령에 시행예정본이 없어 확인하지 못했다 |
+| 법령 연혁 목록 | `lawSearch.do?target=lsHistory` | 실측(2026-11-23, #53). `type=JSON`으로 보내도 HTML 화면(`text/html`, 23,696바이트)이 왔다. JSON으로는 받을 수 없다 |
+| 법령ID로 시행본 목록 | `lawSearch.do?target=eflaw&LID=` | 실측(2026-11-23, #53). 8절 끝 |
+| 시행예정 법령 | `eflaw` 목록의 `nw=2` | 실측(2026-11-23, #53). `nw=2`만 주면 952건이었다. 개별소비세법(`001570`)의 시행일 2028-01-01 행이 `현행연혁코드` `시행예정`으로 왔다 |
 
 ## 5. 검색 (`lawSearch.do`)
 
@@ -143,11 +143,28 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://www.law.go.kr/DRF/lawSearch
 
 `efYd`는 "기준일"이 아니라 시행본마다 정해진 시행일이어야 한다. 그래서 기준일로 조회하는 흐름은 다음과 같다.
 
-1. `lawSearch.do?target=eflaw&nw=1,2,3`으로 해당 법령ID의 시행본 목록을 받는다. 이번에는 `query`로 받았고, `LID`로 받는 방법은 확인하지 않았다.
+1. `lawSearch.do?target=eflaw&nw=1,2,3`으로 해당 법령ID의 시행본 목록을 받는다. 2026-11-17 조사에서는 `query`로 받았다. `LID`로 받는 방법은 2026-11-23에 실측했다(아래).
 2. `시행일자`가 기준일 이하인 행 가운데 가장 늦은 행을 고른다. 이 선택 규칙은 실측 결과(현행 표시 행이 시행일자가 가장 늦은 행이었음)에서 끌어낸 권고다.
 3. 그 행의 `법령일련번호`와 `시행일자`로 `lawService.do?target=eflaw&MST=&efYd=[&JO=]`를 요청한다.
 
 시행본 목록은 `display` 최대 100행이므로 시행본이 많은 법령은 페이지를 넘겨야 한다.
+
+`LID`로 받는 시행본 목록(2026-11-23 11:18~11:33 KST 실측, #53):
+
+| 요청 | 결과 |
+|---|---|
+| `target=eflaw&LID=001561&nw=1,2,3&display=100&sort=efdes` | `totalCnt` 95. 모든 행의 `법령ID`가 `001561`이었다(현행 1, 연혁 94). 시행일자 내림차순 |
+| 같은 요청에서 `nw` 생략 | 위와 같은 95건 |
+| `nw=3`, `nw=1` | 각각 1건(현행 객체 하나), 94건(연혁) |
+| `display=50&page=2` | 둘째 쪽 45행 |
+| `LID=001570`(개별소비세법) | 67건(시행예정 1, 현행 1, 연혁 65) |
+| `LID=015216` | 시행본이 하나뿐이라 `law`가 배열이 아닌 객체로 왔다 |
+| `LID=014989` | 시행 전인 법령. 공포본 둘이 각각 시행일 두 개로 와서 4행이고 모두 `시행예정`이었다 |
+| `LID=999999`(없는 법령ID) | `totalCnt` `"0"`, `law` 키 없음 |
+
+- 같은 시행일자에 공포본이 둘 이상인 날이 있다. 상속세 및 증여세법 95건 가운데 이런 시행일자가 12개였다. 예를 들어 시행일 20230101 행은 `247439`(2022-12-31 공포, 법률 제19195호)와 `237879`(2021-12-21 공포, 법률 제18591호) 두 개다. 앞 공포본 가운데 2023-01-01부터 시행하도록 미뤄 둔 부분이 있었던 것으로 보이지만 확인하지 않았다. 2번의 선택 규칙만으로는 이런 날 한 시행본이 정해지지 않는다.
+- 같은 시행일자 안에서 `현행` 행이 먼저 온다는 보장도 없다. 개별소비세법(`001570`)의 시행일 20260424 행은 `280359`(연혁, 일부개정, 공포번호 21206)가 먼저, `280345`(현행, 타법개정, 공포번호 21216)가 뒤에 왔다(`versions-eflaw-lid-scheduled`). 2번 규칙에서 처음 만난 행을 고르는 구현은 이날 이후의 기준일에 `현행`이 아닌 `280359`를 고를 수 있다. `law get --as-of`의 선택 규칙은 #53 범위가 아니어서 바꾸지 않았다.
+- `law versions` 명령은 이 요청을 쓴다(cli-spec.md 8절). `--as-of`의 목록 요청은 아직 `query`를 쓴다.
 
 ## 9. 식별자와 날짜
 
@@ -196,7 +213,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://www.law.go.kr/DRF/lawSearch
 | `목` 위치 | `항` 단위의 형제 배열 | `호` 안에 중첩(제2조제1호) |
 | User-Agent | Node 기본 UA는 봇으로 거부된다며 브라우저 UA를 보냄 | 연구용 UA로 거부되지 않음 |
 
-참고 코드에서 읽고 이번에 다시 확인하지 않은 내용: 일시적인 404 재시도, `LID` 검색, 클라우드 IP에 오는 JavaScript 리다이렉트 페이지, `lsHistory` HTML 파싱.
+참고 코드에서 읽고 이번에 다시 확인하지 않은 내용: 일시적인 404 재시도, 클라우드 IP에 오는 JavaScript 리다이렉트 페이지, `lsHistory` HTML 파싱. `LID` 검색은 2026-11-23에 실측했다(8절).
 
 ## 12. 후속 이슈 권고
 
@@ -225,5 +242,16 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://www.law.go.kr/DRF/lawSearch
 | `error-oc-unknown` | 없는 OC |
 | `error-oc-missing` | OC 누락 |
 | `error-html-page` | "미신청된 목록/본문" HTML |
+
+2026-11-23(#53)에 더한 표본이다. 응답의 `OC`는 `***`로 바꿨다.
+
+| 파일 이름 앞부분 | 내용 |
+|---|---|
+| `versions-eflaw-lid` | `LID=001561`, `nw=1,2,3`, `sort=efdes`. `law` 배열을 앞 5건만 남겼다(원본 95건) |
+| `versions-eflaw-lid-scheduled` | `LID=001570`. 첫 행이 시행예정본이다. 앞 4건만 남겼다(원본 67건) |
+| `versions-eflaw-lid-single` | `LID=015216`. 1행이라 `law`가 객체다 |
+| `versions-eflaw-lid-two-dates` | `LID=014989`. 공포본 둘이 각각 시행일 두 개로 온 4행 |
+| `versions-eflaw-lid-missing` | 없는 법령ID. `law` 키가 없다 |
+| `versions-lshistory` | `target=lsHistory&type=JSON`. HTML 화면이 와서 요청 파일만 남겼다 |
 
 이 표본은 조사 근거다. 테스트 fixture로 쓸 위치와 형식은 #5에서 정한다.

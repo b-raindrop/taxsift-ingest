@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "LID": "999999",
+    "nw": "1,2,3"
+  },
+  "requested_at": "2026-11-23T11:18:15+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 198,
+  "note": "없는 법령ID. totalCnt가 \"0\"이고 law 키가 없다. 자르지 않았다"
+}

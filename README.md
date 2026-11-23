@@ -60,6 +60,9 @@ taxsift-ingest law search "상속세 및 증여세법"
 taxsift-ingest law get --law-id 001561 --max-chars 3000
 taxsift-ingest law get --law-id 001561 --as-of 2023-06-01
 
+# 시행본 목록(연혁·현행·시행예정). 고른 시행일자를 law get --as-of에 넣는다
+taxsift-ingest law versions --law-id 001561
+
 # 조문 하나(18, 18의2, 제18조, 제18조의2). 조문 본문은 자르지 않는다
 taxsift-ingest law article --law-id 001561 --article 제18조의2 --as-of 2023-06-01
 
