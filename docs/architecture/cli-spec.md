@@ -39,7 +39,7 @@ taxsift-ingest ruling get (--id <ID> | --number <NUMBER>) [본문 옵션]
 taxsift-ingest precedent search <QUERY> --type <TYPE> [검색 옵션]
 taxsift-ingest precedent get (--id <ID> | --number <NUMBER>) [본문 옵션]
 taxsift-ingest law search <QUERY> [--page <N>] [--limit <N>]
-taxsift-ingest law get --law-id <LAW_ID> [--as-of <DATE>] [본문 옵션]
+taxsift-ingest law get --law-id <LAW_ID> [--as-of <DATE>] [--include <PART>]... [본문 옵션]
 taxsift-ingest law article --law-id <LAW_ID> --article <ARTICLE> [--as-of <DATE>]
 taxsift-ingest law versions --law-id <LAW_ID>
 taxsift-ingest cache clear
@@ -211,12 +211,14 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `--as-of` | `YYYY-MM-DD` | 없음(현행) | 6절 | #2 8절의 흐름 |
 | `law article --article` | 아래 문법 | 필수 | 아래 문법 | `JO` 6자리 |
 | `law get --max-chars`, `--offset` | 7절과 같음 | 7절과 같음 | 7절과 같음 | — |
+| `law get --include` | `supplementary-provisions`, `amendment-text`, `revision-reason` | 없음 | 그 밖의 값은 `invalid_argument`(허용 값 안내). 여러 번 쓸 수 있고 같은 값은 한 번으로 친다 | 같은 전문 응답의 `부칙`, `개정문`, `제개정이유` (#52) |
 | `law versions --law-id` | 위 `--law-id`와 같음 | 필수 | 위와 같음 | `lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes` (#53) |
 
 - `law search`는 법령명 부분 일치다. "상속세 및 증여세법"으로 검색하면 법률, 시행령, 시행규칙 3건이 나온다(실측). 이름이 같은 법령을 고르지 않고 결과를 모두 출력한다. 에이전트가 결과의 법령ID로 `law get`을 부른다.
 - `law search`의 정렬, 본문 검색(`search=2`), 시행일·공포일 범위는 조사에서 확인하지 않아 두지 않는다.
 - `--as-of`가 없으면 현행 시행본을 조회한다(`target=eflaw&ID=`). 현행 시행일은 이 응답의 시행일자로 판단한다(#2 6절).
 - `--as-of`가 있으면 시행본 목록에서 시행일자가 기준일 이하인 가장 늦은 시행본을 고르고, 그 시행본의 법령일련번호와 시행일자로 조회한다(#2 8절). 그런 시행본이 없으면 `not_found`다. 시행본 목록이 길면 페이지를 넘긴다.
+- `law get --include`는 전문 응답에 든 부칙(`supplementary-provisions`), 개정문(`amendment-text`), 제개정이유(`revision-reason`)를 별도 필드로 함께 낸다(output-contract.md 7절). 요청한 항목만 해석하고, 원천 요청은 늘지 않는다. `--as-of`와 함께 쓰면 고른 시행본의 값이다. `--max-chars`·`--offset`은 본문에만 걸리고 요청한 항목은 모두 낸다. 원천에 그 항목이 없으면 `not_provided`이고, 형식이 다르면 `source_format`이다.
 - `law versions`는 법령ID 하나의 시행본(연혁·현행·시행예정)을 원천 순서인 시행일자 내림차순으로 모두 낸다. 원천 목록을 100행씩 넘기며 받고, 받은 서로 다른 행 수가 첫 쪽의 `totalCnt`와 정확히 같을 때만 출력한다. 빈 쪽, 같은 쪽 반복, 20쪽 상한, 요청한 100행보다 많은 행, 쪽마다 다른 `totalCnt`, `totalCnt`보다 많은 행이면 일부만 내지 않고 `source_format`으로 끝낸다. 완전히 같은 행이 두 번 오면 한 항목으로 세므로 원천이 그 행을 건수에 넣었다면 같은 이유로 실패한다. 같은 공포본이 시행일만 다른 두 행으로 오면 두 항목으로 낸다. 항목의 시행일자를 `law get --as-of`에 넣으면 그 시행본을 읽는다. 다만 같은 시행일자에 공포본이 둘 이상인 날이 있다(law-interface.md 8절). 이런 날의 `--as-of`는 그중 한 시행본을 고르며, `현행`인 행을 고른다는 보장이 없다.
 - 법령ID가 없으면 `not_found`, 요청한 조문이 없으면 `not_found`다. 오류에 어느 쪽이 없는지 넣는다.
 
@@ -318,6 +320,8 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest ruling search "상속주택" --type inquiry --tax income` | `invalid_argument`. 허용 값 15개 세목 이름 |
 | `taxsift-ingest law article --law-id 001561 --article 제18조의2` | MVP에서는 `unsupported`(#19). #19 뒤에는 키가 없으면 `config_missing`, 있으면 성공 |
 | `taxsift-ingest law versions --law-id 001561` | 성공. 시행본 95건(2026-11-23 실측, 현행 1건, 연혁 94건) |
+| `taxsift-ingest law get --law-id 001561 --include supplementary-provisions --include revision-reason` | 성공. 부칙 63건과 제개정이유를 본문과 함께 낸다(2026-11-23 실측). `amendment_text`는 `null` |
+| `taxsift-ingest law get --law-id 001561 --include appendix` | `invalid_argument`. 허용 값 `supplementary-provisions`, `amendment-text`, `revision-reason` |
 | `taxsift-ingest law versions --law-id 1561` | `invalid_argument`. 추천 명령 `taxsift-ingest law versions --law-id 001561` |
 | `taxsift-ingest capabilities` | 성공. 명령·옵션 목록 JSON |
 | `taxsift-ingest cache clear` | 성공. `cache_result` JSON(`removed`로 파일이 있었는지 알린다) |

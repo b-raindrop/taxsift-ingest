@@ -129,6 +129,40 @@ fn law_detail(document: &Value) -> String {
     if let Some(next) = full_text["next_offset"].as_u64() {
         out.push_str(&format!("(본문이 잘렸다. 이어 읽기: --offset {next})\n"));
     }
+    out.push_str(&law_parts(document));
+    out
+}
+
+/// `--include`로 요청한 부칙·개정문·제개정이유. 요청하지 않은 항목(`null`)은 쓰지 않는다.
+fn law_parts(document: &Value) -> String {
+    const NOT_PROVIDED: &str = "원천이 주지 않았다";
+    let mut out = String::new();
+    let provisions = &document["supplementary_provisions"];
+    if !provisions.is_null() {
+        let texts: Vec<&str> = provisions["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|item| raw(item, "/text"))
+            .collect();
+        match texts.len() {
+            0 => out.push_str(&format!("\n[부칙] {NOT_PROVIDED}\n")),
+            count => out.push_str(&format!("\n[부칙 {count}건]\n{}\n", texts.join("\n\n"))),
+        }
+    }
+    for (key, title) in [
+        ("amendment_text", "개정문"),
+        ("revision_reason", "제개정이유"),
+    ] {
+        let part = &document[key];
+        if part.is_null() {
+            continue;
+        }
+        match part["text"].as_str() {
+            Some(text) => out.push_str(&format!("\n[{title}]\n{text}\n")),
+            None => out.push_str(&format!("\n[{title}] {NOT_PROVIDED}\n")),
+        }
+    }
     out
 }
 

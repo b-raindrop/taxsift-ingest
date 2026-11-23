@@ -3,6 +3,7 @@
 
 use clap::builder::PossibleValuesParser;
 use clap::{ArgGroup, Args, ColorChoice, CommandFactory, Parser, Subcommand, ValueEnum};
+use taxsift_ingest_core::law::LawPart;
 use taxsift_ingest_core::nts::{self, TaxCategory};
 
 /// 국세·법령 자료를 검색하고 원문을 조회한다.
@@ -246,6 +247,49 @@ pub struct LawGetArgs {
     /// 본문에서 건너뛸 글자 수
     #[arg(long, default_value_t = 0)]
     pub offset: usize,
+    /// 함께 받을 원천 항목. 여러 번 쓸 수 있고, --max-chars·--offset과 상관없이 전부 낸다
+    #[arg(long, value_enum)]
+    pub include: Vec<LawInclude>,
+}
+
+/// `law get --include` 값(#52). 선언 순서가 `request.include`에 쓰는 고정 순서다.
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LawInclude {
+    /// 부칙
+    SupplementaryProvisions,
+    /// 개정문
+    AmendmentText,
+    /// 제개정이유
+    RevisionReason,
+}
+
+impl LawInclude {
+    /// 명령줄 값 이름(`supplementary-provisions` 등).
+    pub fn name(self) -> String {
+        self.to_possible_value()
+            .map(|value| value.get_name().to_string())
+            .unwrap_or_default()
+    }
+}
+
+impl From<LawInclude> for LawPart {
+    fn from(include: LawInclude) -> Self {
+        match include {
+            LawInclude::SupplementaryProvisions => LawPart::SupplementaryProvisions,
+            LawInclude::AmendmentText => LawPart::AmendmentText,
+            LawInclude::RevisionReason => LawPart::RevisionReason,
+        }
+    }
+}
+
+impl LawGetArgs {
+    /// `--include` 값을 중복 없이 고정 순서로.
+    pub fn includes(&self) -> Vec<LawInclude> {
+        let mut includes = self.include.clone();
+        includes.sort_unstable();
+        includes.dedup();
+        includes
+    }
 }
 
 #[derive(Args, Debug)]

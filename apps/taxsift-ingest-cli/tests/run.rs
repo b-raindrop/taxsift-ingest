@@ -1340,7 +1340,7 @@ fn law_get_slices_the_body_by_max_chars_and_offset_and_echoes_them() {
         let value = success(&run);
         assert_eq!(
             value["request"],
-            serde_json::json!({"law_id": "001561", "as_of": null, "max_chars": 20000, "offset": 0})
+            serde_json::json!({"law_id": "001561", "as_of": null, "max_chars": 20000, "offset": 0, "include": []})
         );
         value["full_text"]["text"].as_str().unwrap().to_string()
     };
@@ -1401,6 +1401,232 @@ fn law_get_as_of_selects_the_version_and_echoes_the_date() {
     let last = requests.last().unwrap();
     assert_eq!(law_param(last, "MST").as_deref(), Some("247439"));
     assert_eq!(law_param(last, "efYd").as_deref(), Some("20230101"));
+}
+
+fn extras_sample() -> String {
+    sample("law-samples/get-eflaw-id-extras.response.json")
+}
+
+/// 부칙·개정문·제개정이유가 든 현행 전문(`get-eflaw-id-extras`)과 시행본 목록.
+fn extras_law_responses(body: &str) -> Responses {
+    vec![
+        json_response(body),
+        json_response(&law_fixture("eflaw-list-001561.json")),
+    ]
+}
+
+const ALL_INCLUDE_VALUES: [&str; 3] = [
+    "supplementary-provisions",
+    "amendment-text",
+    "revision-reason",
+];
+
+#[test]
+fn law_get_include_returns_whole_requested_parts_deduplicated_in_a_fixed_order() {
+    let run = run_law(
+        &[
+            "law",
+            "get",
+            "--law-id",
+            "001561",
+            "--max-chars",
+            "20",
+            "--include",
+            "revision-reason",
+            "--include",
+            "supplementary-provisions",
+            "--include",
+            "revision-reason",
+        ],
+        extras_law_responses(&extras_sample()),
+    );
+    let value = success(&run);
+    assert_eq!(value["schema_version"], "1.6");
+    assert_eq!(
+        value["request"]["include"],
+        serde_json::json!(["supplementary-provisions", "revision-reason"])
+    );
+    let provisions = &value["supplementary_provisions"];
+    assert_eq!(provisions["status"], "provided");
+    assert_eq!(provisions["items"].as_array().unwrap().len(), 3);
+    assert_eq!(provisions["items"][0]["key"], "1996123005193");
+    assert_eq!(
+        provisions["items"][0]["promulgation_date"],
+        serde_json::json!({"raw": "19961230", "value": "1996-12-30"})
+    );
+    assert_eq!(provisions["items"][0]["promulgation_no"], "05193");
+    // --max-chars는 본문에만 걸린다. 요청한 항목은 자르지 않는다.
+    assert_eq!(value["full_text"]["returned_chars"], 20);
+    let first = provisions["items"][0]["text"].as_str().unwrap();
+    assert_eq!(first.lines().count(), 37);
+    assert_eq!(value["amendment_text"], serde_json::Value::Null);
+    assert_eq!(value["revision_reason"]["status"], "provided");
+    assert!(
+        value["revision_reason"]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("[일부개정]\n◇ 개정이유\n"),
+        "{}",
+        value["revision_reason"]
+    );
+    // 같은 전문 응답에서 꺼내므로 요청이 늘지 않는다.
+    assert_eq!(run.law_requests.borrow().len(), 2);
+}
+
+#[test]
+fn law_get_include_matches_the_contract_example() {
+    let mut args = vec!["law", "get", "--law-id", "001561", "--max-chars", "300"];
+    for value in ALL_INCLUDE_VALUES {
+        args.extend(["--include", value]);
+    }
+    let mut value = success(&run_law(&args, extras_law_responses(&extras_sample())));
+    let mut expected = example("law-document-extras.json");
+    // 예시는 실측 출력에서 부칙을 표본과 같은 3건만 남겼다. 시각·진단과 본문 길이는 실행마다 다르다.
+    for key in ["retrieved_at", "diagnostics", "full_text"] {
+        value[key].take();
+        expected[key].take();
+    }
+    assert_eq!(value, expected);
+}
+
+#[test]
+fn law_get_without_include_echoes_an_empty_list_and_null_parts() {
+    let run = run_law(
+        &["law", "get", "--law-id", "001561"],
+        extras_law_responses(&extras_sample()),
+    );
+    let value = success(&run);
+    assert_eq!(value["request"]["include"], serde_json::json!([]));
+    for key in [
+        "supplementary_provisions",
+        "amendment_text",
+        "revision_reason",
+    ] {
+        assert!(value.as_object().unwrap().contains_key(key), "{key}");
+        assert_eq!(value[key], serde_json::Value::Null, "{key}");
+    }
+}
+
+#[test]
+fn law_get_unknown_include_value_is_invalid_argument_listing_allowed_values() {
+    let run = run_offline(&["law", "get", "--law-id", "001561", "--include", "appendix"]);
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 2);
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(error["details"]["argument"], "--include");
+    assert_eq!(error["details"]["value"], "appendix");
+    assert_eq!(
+        error["details"]["allowed_values"],
+        serde_json::json!(ALL_INCLUDE_VALUES)
+    );
+}
+
+#[test]
+fn law_get_padded_law_id_suggestion_keeps_the_include_values() {
+    let args = [
+        "law",
+        "get",
+        "--law-id",
+        "1561",
+        "--include",
+        "revision-reason",
+        "--include",
+        "amendment-text",
+    ];
+    let error = failure(&run_law_without_oc(&args, vec![]));
+    assert_eq!(
+        error["suggested_commands"],
+        serde_json::json!([
+            "taxsift-ingest law get --law-id 001561 --include amendment-text --include revision-reason"
+        ])
+    );
+    let run = run_suggested(&error, extras_law_responses(&extras_sample()));
+    let value = success(&run);
+    assert_eq!(
+        value["request"]["include"],
+        serde_json::json!(["amendment-text", "revision-reason"])
+    );
+}
+
+#[test]
+fn text_law_get_prints_requested_parts_after_the_body() {
+    let mut body: serde_json::Value = serde_json::from_str(&extras_sample()).unwrap();
+    body["법령"].as_object_mut().unwrap().remove("개정문");
+    let body = body.to_string();
+    let mut args = vec!["law", "get", "--law-id", "001561", "--max-chars", "20"];
+    for value in ALL_INCLUDE_VALUES {
+        args.extend(["--include", value]);
+    }
+    let json_value = success(&run_law(&args, extras_law_responses(&body)));
+    assert_eq!(
+        json_value["amendment_text"],
+        serde_json::json!({"status": "not_provided", "text": null})
+    );
+    let text = |pointer: &str| {
+        json_value
+            .pointer(pointer)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_else(|| panic!("{pointer}"))
+            .to_string()
+    };
+    let head = format!(
+        "법령명: {}\n구분: {}\n시행일자: {}\n법령ID: 001561\n\n",
+        text("/law/name"),
+        text("/law/law_kind"),
+        text("/law/effective_date/value")
+    );
+    let provisions: Vec<String> = (0..3)
+        .map(|i| text(&format!("/supplementary_provisions/items/{i}/text")))
+        .collect();
+    args.extend(["--format", "text"]);
+    let run = run_law(&args, extras_law_responses(&body));
+    assert_eq!(run.outcome.exit_code, 0);
+    assert_eq!(run.outcome.stderr, "");
+    assert_eq!(
+        run.outcome.stdout,
+        format!(
+            "{head}{}\n(본문이 잘렸다. 이어 읽기: --offset 20)\n\
+             \n[부칙 3건]\n{}\n\n{}\n\n{}\n\
+             \n[개정문] 원천이 주지 않았다\n\
+             \n[제개정이유]\n{}\n\
+             출처: 법제처 국가법령정보센터\n",
+            text("/full_text/text"),
+            provisions[0],
+            provisions[1],
+            provisions[2],
+            text("/revision_reason/text")
+        )
+    );
+}
+
+#[test]
+fn capabilities_lists_the_law_get_include_values_and_its_repeat_rule() {
+    let caps = success(&run_offline(&["capabilities"]));
+    let get = caps["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "law get")
+        .unwrap();
+    let include = get["arguments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["name"] == "--include")
+        .unwrap_or_else(|| panic!("{get}"));
+    assert_eq!(include["kind"], "option");
+    assert_eq!(include["value_type"], "enum");
+    assert_eq!(include["required"], false);
+    assert_eq!(include["default"], serde_json::Value::Null);
+    assert_eq!(include["values"], serde_json::json!(ALL_INCLUDE_VALUES));
+    assert!(
+        get["constraints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c.as_str().unwrap().starts_with("--include is repeatable")),
+        "{get}"
+    );
 }
 
 #[test]
@@ -2298,7 +2524,7 @@ fn ruling_search_has_no_planned_arguments_and_exposes_filter_limits() {
 }
 
 #[test]
-fn schema_version_is_one_point_five_in_every_output_kind() {
+fn schema_version_is_one_point_six_in_every_output_kind() {
     let search = success(&run_with(
         &["ruling", "search", "상속주택", "--type", "inquiry"],
         vec![json_response(&inquiry_page1())],
@@ -2315,7 +2541,7 @@ fn schema_version_is_one_point_five_in_every_output_kind() {
         ("capabilities", &caps),
         ("error", &error),
     ] {
-        assert_eq!(value["schema_version"], "1.5", "{kind}");
+        assert_eq!(value["schema_version"], "1.6", "{kind}");
     }
 }
 
