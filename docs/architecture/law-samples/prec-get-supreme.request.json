@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "ID": "618305"
+  },
+  "requested_at": "2026-11-23T11:02:18+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 16652,
+  "note": "대법원 출처 행(2021두55364). 판시사항·판례내용에 <br/> HTML이 들어 있다. 판결요지·참조판례는 빈 문자열. 판례내용은 개인정보(이름, 토지 소재지) 때문에 표지와 주문까지만 남기고 지웠다. 원본 16652바이트"
+}

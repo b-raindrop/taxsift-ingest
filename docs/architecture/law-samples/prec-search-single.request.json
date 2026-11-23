@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "query": "2022두53921",
+    "display": "10"
+  },
+  "requested_at": "2026-11-23T11:01:49+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 715,
+  "note": "결과가 1건이면 prec가 배열이 아닌 객체다. 원본 715바이트, 자르지 않았다"
+}

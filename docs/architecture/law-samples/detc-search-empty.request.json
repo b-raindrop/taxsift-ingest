@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "detc",
+    "type": "JSON",
+    "query": "zqxjv존재하지않는결정"
+  },
+  "requested_at": "2026-11-23T11:04:16+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 226,
+  "note": "결과 없음: resultCode \"00\", totalCnt \"0\", Detc 키 없음. 원본 226바이트, 자르지 않았다"
+}

@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "datSrcNm": "대법원",
+    "display": "1"
+  },
+  "requested_at": "2026-11-23T11:03:38+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 717,
+  "note": "datSrcNm=대법원, totalCnt 93059. 원본 717바이트, 자르지 않았다"
+}

@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "ID": "613141"
+  },
+  "requested_at": "2026-11-23T11:02:41+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 14303,
+  "note": "지방세법령정보시스템 출처 행(2021두55364). 판례내용이 【심급】【세목】 머리말로 시작하고 선고가 문자열 \"null\"이다. 판례내용은 개인정보(토지 지번) 때문에 주문까지만 남기고 지웠다. 원본 14303바이트"
+}

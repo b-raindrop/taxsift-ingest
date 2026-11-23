@@ -1,0 +1,20 @@
+{
+  "DetcSearch": {
+    "resultMsg": "success",
+    "키워드": "2009헌바190",
+    "page": "1",
+    "resultCode": "00",
+    "target": "detc",
+    "Detc": {
+      "id": "1",
+      "사건번호": "2009헌바190",
+      "종국일자": "2012.05.31",
+      "헌재결정례일련번호": "19776",
+      "사건명": "상속세 및 증여세법 제19조 제2항 위헌소원",
+      "헌재결정례상세링크": "/DRF/lawService.do?OC=***&target=detc&ID=19776&type=HTML&mobileYn="
+    },
+    "totalCnt": "1",
+    "section": "evtNm",
+    "numOfRows": "1"
+  }
+}

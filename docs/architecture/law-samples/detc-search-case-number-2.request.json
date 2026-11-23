@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "detc",
+    "type": "JSON",
+    "query": "2009헌바190",
+    "display": "10"
+  },
+  "requested_at": "2026-11-23T11:02:05+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 580,
+  "note": "결과 1건, Detc는 객체. 원본 580바이트, 자르지 않았다"
+}
