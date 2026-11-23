@@ -282,7 +282,7 @@ AGENTS.md는 "예규·질의회신·사전답변·과세기준자문·심사청�
 
 ## 14. 표본
 
-`law-samples/`에 요청과 응답을 함께 둔다. 요청 파일 형식은 law-interface.md 13절과 같다. 요청 시각은 curl이 끝난 직후의 KST 시각이다. 응답의 `OC` 값은 `***`로 바꿨다. 본문 응답은 1,000자를 넘는 문자열을 앞 1,000자만 남겼고 잘라 낸 사실을 `note`에 적었다. 본문 표본 6건(`prec-get-supreme`, `prec-get-en-banc`, `prec-get-vat`, `prec-get-local-tax-source`, `detc-get-tax`, `detc-get-inheritance`)의 `판례내용`·`전문`에는 당사자·대리인 이름과 주소가 있어 머리 표지와 주문까지만 남기고 지웠다. 6·7절의 형식 설명은 지우기 전의 응답을 보고 적은 것이다. XML 응답은 그대로 두었다. 조사 전 접근 점검 4건(`prec`, `detc`, `expc`, `decc` 검색)은 응답을 저장소에 남기지 않아 표본이 없다. 같은 대상 검색은 아래 표본이 대신한다.
+`law-samples/`에 요청과 응답을 함께 둔다. 요청 파일 형식은 law-interface.md 13절과 같다. 요청 시각은 curl이 끝난 직후의 KST 시각이다. 응답의 `OC` 값은 `***`로 바꿨다. 본문 응답은 1,000자를 넘는 문자열을 앞 1,000자만 남겼고 잘라 낸 사실을 `note`에 적었다. 본문 표본 6건(`prec-get-supreme`, `prec-get-en-banc`, `prec-get-vat`, `prec-get-local-tax-source`, `detc-get-tax`, `detc-get-inheritance`)의 `판례내용`·`전문`에는 당사자·대리인 이름과 주소가 있어 머리 표지와 주문까지만 남기고 지웠다. 6·7절의 형식 설명은 지우기 전의 응답을 보고 적은 것이다. XML 응답(`prec-search-xml`)은 끝의 닫는 태그 뒤에 붙은 빈 줄만 지웠다. 조사 전 접근 점검 4건(`prec`, `detc`, `expc`, `decc` 검색)은 응답을 저장소에 남기지 않아 표본이 없다. 같은 대상 검색은 아래 표본이 대신한다.
 
 | 파일 이름 앞부분 | 내용 |
 |---|---|
