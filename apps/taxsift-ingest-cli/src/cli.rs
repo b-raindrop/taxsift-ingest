@@ -93,6 +93,8 @@ pub enum LawCommand {
     Get(LawGetArgs),
     /// 법령 조문 하나를 조회한다
     Article(LawArticleArgs),
+    /// 법령 하나의 시행본 목록(연혁·현행·시행예정)을 조회한다
+    Versions(LawVersionsArgs),
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -257,6 +259,13 @@ pub struct LawArticleArgs {
     /// 기준일(YYYY-MM-DD). 없으면 현행
     #[arg(long)]
     pub as_of: Option<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct LawVersionsArgs {
+    /// 법령ID(6자리)
+    #[arg(long, required = true)]
+    pub law_id: String,
 }
 
 /// 명령 정의. `capabilities`가 이 정의를 읽는다.

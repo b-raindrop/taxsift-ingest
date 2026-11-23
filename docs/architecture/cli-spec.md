@@ -41,6 +41,7 @@ taxsift-ingest precedent get (--id <ID> | --number <NUMBER>) [본문 옵션]
 taxsift-ingest law search <QUERY> [--page <N>] [--limit <N>]
 taxsift-ingest law get --law-id <LAW_ID> [--as-of <DATE>] [본문 옵션]
 taxsift-ingest law article --law-id <LAW_ID> --article <ARTICLE> [--as-of <DATE>]
+taxsift-ingest law versions --law-id <LAW_ID>
 taxsift-ingest cache clear
 taxsift-ingest capabilities
 taxsift-ingest --help | -h
@@ -209,11 +210,13 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `--as-of` | `YYYY-MM-DD` | 없음(현행) | 6절 | #2 8절의 흐름 |
 | `law article --article` | 아래 문법 | 필수 | 아래 문법 | `JO` 6자리 |
 | `law get --max-chars`, `--offset` | 7절과 같음 | 7절과 같음 | 7절과 같음 | — |
+| `law versions --law-id` | 위 `--law-id`와 같음 | 필수 | 위와 같음 | `lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes` (#53) |
 
 - `law search`는 법령명 부분 일치다. "상속세 및 증여세법"으로 검색하면 법률, 시행령, 시행규칙 3건이 나온다(실측). 이름이 같은 법령을 고르지 않고 결과를 모두 출력한다. 에이전트가 결과의 법령ID로 `law get`을 부른다.
 - `law search`의 정렬, 본문 검색(`search=2`), 시행일·공포일 범위는 조사에서 확인하지 않아 두지 않는다.
 - `--as-of`가 없으면 현행 시행본을 조회한다(`target=eflaw&ID=`). 현행 시행일은 이 응답의 시행일자로 판단한다(#2 6절).
 - `--as-of`가 있으면 시행본 목록에서 시행일자가 기준일 이하인 가장 늦은 시행본을 고르고, 그 시행본의 법령일련번호와 시행일자로 조회한다(#2 8절). 그런 시행본이 없으면 `not_found`다. 시행본 목록이 길면 페이지를 넘긴다.
+- `law versions`는 법령ID 하나의 시행본(연혁·현행·시행예정)을 원천 순서인 시행일자 내림차순으로 모두 낸다. 원천 목록을 100행씩 넘기며 끝까지 받고, 끝까지 받지 못하면(빈 쪽, 같은 쪽 반복, 20쪽 상한) 일부만 내지 않고 `source_format`으로 끝낸다. 같은 공포본이 시행일만 다른 두 행으로 오면 두 항목으로 낸다. 항목의 시행일자를 `law get --as-of`에 넣으면 그 시행본을 읽는다. 다만 같은 시행일자에 공포본이 둘 이상인 날이 있다(law-interface.md 8절). 이런 날의 `--as-of`는 그중 한 시행본을 고르며, 선택 규칙은 정하지 않았다.
 - 법령ID가 없으면 `not_found`, 요청한 조문이 없으면 `not_found`다. 오류에 어느 쪽이 없는지 넣는다.
 
 ### 조문 번호 (`--article`)
@@ -313,6 +316,8 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest ruling search "상속주택" --type inquiry --date-field registered` | `invalid_argument`. `--from`이나 `--to`가 없다 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --tax income` | `invalid_argument`. 허용 값 15개 세목 이름 |
 | `taxsift-ingest law article --law-id 001561 --article 제18조의2` | MVP에서는 `unsupported`(#19). #19 뒤에는 키가 없으면 `config_missing`, 있으면 성공 |
+| `taxsift-ingest law versions --law-id 001561` | 성공. 시행본 95건(2026-11-23 실측, 현행 1건, 연혁 94건) |
+| `taxsift-ingest law versions --law-id 1561` | `invalid_argument`. 추천 명령 `taxsift-ingest law versions --law-id 001561` |
 | `taxsift-ingest capabilities` | 성공. 명령·옵션 목록 JSON |
 | `taxsift-ingest cache clear` | 성공. `cache_result` JSON(`removed`로 파일이 있었는지 알린다) |
 | `taxsift-ingest cache clear --no-cache` | `invalid_argument`. `--no-cache`는 원천을 읽는 명령에만 쓴다 |
@@ -340,7 +345,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 
 ### 실행당 한도
 
-한 번의 CLI 실행은 네트워크 시도를 30회(재시도 포함)까지, 경과 시간을 60초까지 쓴다. 경과 시간은 단조 시계로 센다(벽시계가 뒤로 가도 늘지 않는다). 시도하기 전에 매번 검사하고, 간격 파일 잠금을 기다리는 동안과 실제로 보내기 직전에 시간을 한 번 더 검사한다. 다음 허용 시각이 남은 시간 안에 들지 않으면 기다리지 않고 바로 끝낸다(다른 프로세스가 먼 미래의 시각을 적어 두어도 실행 시간이 늘지 않는다). 시도의 전송 제한 시간은 남은 시간을 넘지 않는다. 넘으면 `network`(`reason`=`budget_exceeded`, 종료 코드 8, `retryable` true)로 끝낸다. 재시도 횟수(`diagnostics.retries`)는 한도가 허락해 실제로 보낸 재시도만 센다. 이미 끝난 국세 읽기는 캐시에 남으므로 같은 명령을 다시 실행하면 더 적게 요청한다. 법령 `--as-of`는 최대 22회가 필요해서 한도 안에 든다.
+한 번의 CLI 실행은 네트워크 시도를 30회(재시도 포함)까지, 경과 시간을 60초까지 쓴다. 경과 시간은 단조 시계로 센다(벽시계가 뒤로 가도 늘지 않는다). 시도하기 전에 매번 검사하고, 간격 파일 잠금을 기다리는 동안과 실제로 보내기 직전에 시간을 한 번 더 검사한다. 다음 허용 시각이 남은 시간 안에 들지 않으면 기다리지 않고 바로 끝낸다(다른 프로세스가 먼 미래의 시각을 적어 두어도 실행 시간이 늘지 않는다). 시도의 전송 제한 시간은 남은 시간을 넘지 않는다. 넘으면 `network`(`reason`=`budget_exceeded`, 종료 코드 8, `retryable` true)로 끝낸다. 재시도 횟수(`diagnostics.retries`)는 한도가 허락해 실제로 보낸 재시도만 센다. 이미 끝난 국세 읽기는 캐시에 남으므로 같은 명령을 다시 실행하면 더 적게 요청한다. 법령 `--as-of`는 최대 22회, `law versions`는 최대 20회가 필요해서 한도 안에 든다.
 
 ### 요청 간격
 

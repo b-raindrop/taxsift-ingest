@@ -18,7 +18,8 @@ use taxsift_ingest_core::session::Session;
 
 use crate::cli::{
     CacheCommand, Cli, Command, Format, GetArgs, LawArticleArgs, LawCommand, LawGetArgs,
-    LawSearchArgs, PrecedentCommand, PrecedentType, RulingCommand, RulingType, SearchArgs,
+    LawSearchArgs, LawVersionsArgs, PrecedentCommand, PrecedentType, RulingCommand, RulingType,
+    SearchArgs,
 };
 use crate::errors::{self, CliError};
 use crate::{Context, SCHEMA_VERSION, capabilities, spec, timefmt};
@@ -128,6 +129,9 @@ pub fn execute(cli: &Cli, ctx: &Context, session: &Session) -> Result<Value, Cli
         Command::Law {
             command: LawCommand::Article(args),
         } => law_article(args, env),
+        Command::Law {
+            command: LawCommand::Versions(args),
+        } => law_versions(args, env),
         Command::Cache { .. } if cli.format == Format::Text => {
             Err(errors::json_only(command_name(&cli.command)))
         }
@@ -150,6 +154,7 @@ fn command_name(command: &Command) -> &'static str {
             LawCommand::Search(_) => "law search",
             LawCommand::Get(_) => "law get",
             LawCommand::Article(_) => "law article",
+            LawCommand::Versions(_) => "law versions",
         },
         Command::Ruling { command } => match command {
             RulingCommand::Search(_) => "ruling search",
@@ -536,6 +541,27 @@ fn law_article(args: &LawArticleArgs, env: &Env) -> Result<Value, CliError> {
     );
     output["law"] = json!(result.law);
     output["article"] = json!(result.article);
+    Ok(output)
+}
+
+/// `law versions`: 법령ID 하나의 시행본 목록(#53).
+fn law_versions(args: &LawVersionsArgs, env: &Env) -> Result<Value, CliError> {
+    let fail = |e: &Error| {
+        let mut error = errors::from_core(e, "law versions");
+        error.suggested_commands.extend(
+            padded_law_id(e, &args.law_id)
+                .filter(|id| law::validate_law_id(id).is_ok())
+                .map(|id| format!("taxsift-ingest law versions --law-id {id}")),
+        );
+        error
+    };
+    law::validate_law_id(&args.law_id).map_err(|e| fail(&e))?;
+    let list = law_client(env)?
+        .versions(&args.law_id)
+        .map_err(|e| fail(&e))?;
+    let mut output = law_envelope("law_version_list", json!({"law_id": args.law_id}), env);
+    output["total"] = json!(list.total);
+    output["items"] = json!(list.items);
     Ok(output)
 }
 

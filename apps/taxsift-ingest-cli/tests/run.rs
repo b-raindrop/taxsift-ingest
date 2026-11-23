@@ -2298,7 +2298,7 @@ fn ruling_search_has_no_planned_arguments_and_exposes_filter_limits() {
 }
 
 #[test]
-fn schema_version_is_one_point_four_in_every_output_kind() {
+fn schema_version_is_one_point_five_in_every_output_kind() {
     let search = success(&run_with(
         &["ruling", "search", "상속주택", "--type", "inquiry"],
         vec![json_response(&inquiry_page1())],
@@ -2315,7 +2315,7 @@ fn schema_version_is_one_point_four_in_every_output_kind() {
         ("capabilities", &caps),
         ("error", &error),
     ] {
-        assert_eq!(value["schema_version"], "1.4", "{kind}");
+        assert_eq!(value["schema_version"], "1.5", "{kind}");
     }
 }
 
@@ -2513,4 +2513,120 @@ fn core_argument_errors_put_the_actual_reason_in_the_hint() {
             .to_string();
         assert!(hint.contains(reason), "{args:?}: {hint}");
     }
+}
+
+// ---------- law versions (#53) ----------
+
+/// 시행 전인 법령 014989: 공포본 둘이 각각 시행일 두 개로 와서 4행이다(실측 표본).
+fn versions_two_dates_body() -> String {
+    sample("law-samples/versions-eflaw-lid-two-dates.response.json")
+}
+
+#[test]
+fn law_versions_success_matches_the_contract_example() {
+    let run = run_law(
+        &["law", "versions", "--law-id", "014989"],
+        vec![json_response(&versions_two_dates_body())],
+    );
+    let value = success(&run);
+    let mut expected = example("law-versions.json");
+    expected["retrieved_at"] = serde_json::json!(T0);
+    assert_eq!(value, expected);
+    assert_eq!(run.oc_calls.get(), 1);
+}
+
+#[test]
+fn law_versions_request_lists_every_status_by_law_id_with_the_key_only_in_the_query() {
+    let run = run_law(
+        &["law", "versions", "--law-id", "014989"],
+        vec![json_response(&versions_two_dates_body())],
+    );
+    success(&run);
+    let requests = run.law_requests.borrow();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].url, "https://www.law.go.kr/DRF/lawSearch.do");
+    assert_eq!(law_param(&requests[0], "target").as_deref(), Some("eflaw"));
+    assert_eq!(law_param(&requests[0], "LID").as_deref(), Some("014989"));
+    assert_eq!(law_param(&requests[0], "nw").as_deref(), Some("1,2,3"));
+    assert_eq!(law_param(&requests[0], "OC").as_deref(), Some(SENTINEL_OC));
+    assert!(!requests[0].url.contains(SENTINEL_OC));
+    assert!(run.requests.borrow().is_empty(), "국세 전송을 쓰면 안 된다");
+}
+
+#[test]
+fn law_versions_argument_errors_come_before_the_key_lookup() {
+    let cases: [&[&str]; 3] = [
+        &["law", "versions", "--law-id", "1561"],
+        &["law", "versions", "--law-id", "ABC123"],
+        &["law", "versions"],
+    ];
+    for args in cases {
+        let run = run_law_without_oc(args, vec![]);
+        let error = failure(&run);
+        assert_eq!(run.outcome.exit_code, 2, "{args:?}");
+        assert_eq!(error["code"], "invalid_argument", "{args:?}");
+        assert_eq!(error["details"]["argument"], "--law-id", "{args:?}");
+        assert_eq!(run.oc_calls.get(), 0, "{args:?}");
+        assert!(run.law_requests.borrow().is_empty(), "{args:?}");
+    }
+}
+
+#[test]
+fn law_versions_without_key_is_config_missing_before_any_request() {
+    let run = run_law_without_oc(&["law", "versions", "--law-id", "014989"], vec![]);
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 3);
+    assert_eq!(error["code"], "config_missing");
+    assert!(run.law_requests.borrow().is_empty());
+}
+
+#[test]
+fn law_versions_of_a_missing_law_is_not_found_exit_four() {
+    let run = run_law(
+        &["law", "versions", "--law-id", "999999"],
+        vec![json_response(&sample(
+            "law-samples/versions-eflaw-lid-missing.response.json",
+        ))],
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 4);
+    assert_eq!(error["code"], "not_found");
+    assert_eq!(
+        error["details"],
+        serde_json::json!({"target": "law", "law_id": "999999"})
+    );
+}
+
+#[test]
+fn law_versions_rejects_no_cache_naming_the_command() {
+    let run = run_offline(&["law", "versions", "--law-id", "014989", "--no-cache"]);
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 2);
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(error["details"]["argument"], "--no-cache");
+    assert!(
+        error["message"].as_str().unwrap().contains("law versions"),
+        "{error}"
+    );
+}
+
+#[test]
+fn text_law_versions_prints_one_line_per_version_and_the_count() {
+    let run = run_law(
+        &["law", "versions", "--law-id", "014989", "--format", "text"],
+        vec![json_response(&versions_two_dates_body())],
+    );
+    assert_eq!(run.outcome.exit_code, 0);
+    assert_eq!(run.outcome.stderr, "");
+    assert_eq!(
+        run.outcome.stdout,
+        "법령명: 공급망 위험 대응을 위한 필수농자재등 지원에 관한 법률\n\
+         법령ID: 014989\n\n\
+         시행 2027-12-17  시행예정  공포 2026-03-17 제21467호  타법개정  법령일련번호 284341\n\
+         시행 2027-12-17  시행예정  공포 2025-12-16 제21201호  제정  법령일련번호 280265\n\
+         시행 2026-12-17  시행예정  공포 2026-03-17 제21467호  타법개정  법령일련번호 284341\n\
+         시행 2026-12-17  시행예정  공포 2025-12-16 제21201호  제정  법령일련번호 280265\n\
+         시행본 4건\n\
+         출처: 법제처 국가법령정보센터\n"
+    );
 }

@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "LID": "014989",
+    "nw": "1,2,3",
+    "display": "100",
+    "sort": "efdes"
+  },
+  "requested_at": "2026-11-23T11:33:36+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 3553,
+  "note": "시행 전인 법령. 공포본 둘(280265 제정, 284341 타법개정)이 각각 시행일 20271217과 20261217의 두 행으로 와서 모두 4행이고 전부 시행예정이다. 자르지 않았다"
+}

@@ -75,7 +75,7 @@ pub fn constraints(command: &str) -> &'static [&'static str] {
         ],
         "ruling get" | "precedent get" => &["exactly one of --id or --number"],
         "law search" => &["requires LAW_OC", "not cached; --no-cache is not accepted"],
-        "law get" => &[
+        "law get" | "law versions" => &[
             "requires LAW_OC",
             "--law-id is 6 digits with leading zeros",
             "not cached; --no-cache is not accepted",

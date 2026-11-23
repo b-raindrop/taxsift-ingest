@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "LID": "015216",
+    "nw": "1,2,3",
+    "display": "100",
+    "sort": "efdes"
+  },
+  "requested_at": "2026-11-23T11:20:32+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 922,
+  "note": "시행본이 하나뿐인 법령. law가 배열이 아닌 객체로 왔다. 자르지 않았다"
+}

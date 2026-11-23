@@ -28,6 +28,7 @@ pub fn render(document: &Value) -> String {
         "law_search_result" => law_search(document),
         "law_document" => law_detail(document),
         "law_article" => law_article(document),
+        "law_version_list" => law_versions(document),
         _ => format!("{document}\n"),
     };
     // 법령 출력에는 출처를 남긴다(cli-spec 9절). JSON의 attribution을 그대로 쓴다.
@@ -145,6 +146,33 @@ fn law_article(document: &Value) -> String {
         date(article, "/effective_date"),
         raw(article, "/text")
     )
+}
+
+/// 시행본마다 한 줄: 시행일, 상태, 공포일·공포번호, 제개정 구분, 법령일련번호.
+fn law_versions(document: &Value) -> String {
+    let items = document["items"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let first = items.first().unwrap_or(&Value::Null);
+    let mut out = format!(
+        "법령명: {}\n법령ID: {}\n\n",
+        field(first, "/name"),
+        field(document, "/request/law_id")
+    );
+    for item in items {
+        out.push_str(&format!(
+            "시행 {}  {}  공포 {} 제{}호  {}  법령일련번호 {}\n",
+            date(item, "/effective_date"),
+            field(item, "/status"),
+            date(item, "/promulgation_date"),
+            field(item, "/promulgation_no"),
+            field(item, "/revision_type"),
+            field(item, "/law_serial_no")
+        ));
+    }
+    out.push_str(&format!("시행본 {}건\n", document["total"]));
+    out
 }
 
 fn detail(document: &Value) -> String {

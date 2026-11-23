@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.4",
+  "schema_version": "1.5",
   "kind": "capabilities",
   "cli_version": "0.1.0",
   "global_arguments": [
@@ -123,6 +123,16 @@
         { "name": "--as-of", "kind": "option", "value_type": "date", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null }
       ],
       "constraints": ["requires LAW_OC", "--article accepts 18, 18의2, 제18조, 제18조의2", "not cached; --no-cache is not accepted"]
+    },
+    {
+      "name": "law versions",
+      "status": "supported",
+      "issue": null,
+      "source": "law.go.kr",
+      "arguments": [
+        { "name": "--law-id", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null }
+      ],
+      "constraints": ["requires LAW_OC", "--law-id is 6 digits with leading zeros", "not cached; --no-cache is not accepted"]
     },
     {
       "name": "cache clear",

@@ -1552,3 +1552,206 @@ fn an_encoded_key_in_an_error_response_is_blanked_from_the_error() {
         other => panic!("{other:?}"),
     }
 }
+
+// ---------- 시행본 목록(#53) ----------
+
+/// 시행본 목록 표본(`versions-eflaw-lid`, 원본 95건 가운데 앞 5건)의 `totalCnt`를 남긴 행 수로 맞춘다.
+fn lid_sample(name: &str) -> Value {
+    let mut body: Value =
+        serde_json::from_str(&sample(&format!("law-samples/{name}.response.json"))).unwrap();
+    let rows = match &body["LawSearch"]["law"] {
+        Value::Array(rows) => rows.len(),
+        Value::Object(_) => 1,
+        _ => 0,
+    };
+    body["LawSearch"]["totalCnt"] = json!(rows.to_string());
+    body
+}
+
+fn lid_page(total: usize, page: usize, rows: &[Value]) -> String {
+    json!({"LawSearch": {"totalCnt": total.to_string(), "page": page.to_string(), "law": rows}})
+        .to_string()
+}
+
+fn versions_client(pages: Vec<String>) -> LawClient<FakeTransport> {
+    client(FakeTransport::new(
+        pages.iter().map(|p| json_ok(p)).collect(),
+    ))
+}
+
+#[test]
+fn versions_request_every_status_by_law_id_newest_first_with_oc_only_as_query() {
+    let client = versions_client(vec![lid_sample("versions-eflaw-lid").to_string()]);
+
+    client.versions("001561").unwrap();
+
+    let fake = client.transport();
+    let sent = requests(fake);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].url, format!("{BASE}/DRF/lawSearch.do"));
+    assert_eq!(param(&sent[0], "target"), Some("eflaw"));
+    assert_eq!(param(&sent[0], "LID"), Some("001561"));
+    assert_eq!(param(&sent[0], "nw"), Some("1,2,3"));
+    assert_eq!(param(&sent[0], "sort"), Some("efdes"));
+    assert_eq!(param(&sent[0], "display"), Some("100"));
+    assert_eq!(param(&sent[0], "page"), Some("1"));
+    assert_eq!(param(&sent[0], "query"), None);
+    assert_oc_only_as_query(fake);
+}
+
+#[test]
+fn versions_map_each_row_to_a_law_version_in_source_order() {
+    let client = versions_client(vec![lid_sample("versions-eflaw-lid").to_string()]);
+
+    let list = client.versions("001561").unwrap();
+
+    assert_eq!(list.total, 5);
+    assert_eq!(list.items.len(), 5);
+    let first = &list.items[0];
+    assert_eq!(first.law_id, "001561");
+    assert_eq!(first.law_serial_no, "276123");
+    assert_eq!(first.law_key, None);
+    assert_eq!(first.name, "상속세 및 증여세법");
+    assert_eq!(first.law_kind, "법률");
+    assert_eq!(first.effective_date.raw, "20260102");
+    assert_eq!(first.promulgation_date.raw, "20251001");
+    assert_eq!(first.promulgation_no, "21065");
+    assert_eq!(first.revision_type.as_deref(), Some("타법개정"));
+    assert_eq!(first.status.as_deref(), Some("현행"));
+    let effective: Vec<&str> = list
+        .items
+        .iter()
+        .map(|v| v.effective_date.raw.as_str())
+        .collect();
+    assert_eq!(
+        effective,
+        ["20260102", "20260101", "20251001", "20250314", "20240915"]
+    );
+    for item in &list.items {
+        assert_matches_schema_def(&serde_json::to_value(item).unwrap(), "law_version");
+    }
+}
+
+#[test]
+fn versions_keep_one_promulgation_effective_on_two_dates_as_two_items() {
+    // 법령일련번호 276123이 시행일 20260102(현행)와 20251001(연혁) 두 행으로 온다(law-interface.md 5절).
+    let client = versions_client(vec![lid_sample("versions-eflaw-lid").to_string()]);
+
+    let list = client.versions("001561").unwrap();
+
+    let same: Vec<(&str, Option<&str>)> = list
+        .items
+        .iter()
+        .filter(|v| v.law_serial_no == "276123")
+        .map(|v| (v.effective_date.raw.as_str(), v.status.as_deref()))
+        .collect();
+    assert_eq!(
+        same,
+        [("20260102", Some("현행")), ("20251001", Some("연혁"))]
+    );
+}
+
+#[test]
+fn versions_keep_the_scheduled_status() {
+    let client = versions_client(vec![lid_sample("versions-eflaw-lid-scheduled").to_string()]);
+
+    let list = client.versions("001570").unwrap();
+
+    let status: Vec<Option<&str>> = list.items.iter().map(|v| v.status.as_deref()).collect();
+    assert_eq!(
+        status,
+        [Some("시행예정"), Some("연혁"), Some("현행"), Some("연혁")]
+    );
+}
+
+#[test]
+fn versions_single_object_row_is_one_item() {
+    let client = versions_client(vec![sample(
+        "law-samples/versions-eflaw-lid-single.response.json",
+    )]);
+
+    let list = client.versions("015216").unwrap();
+
+    assert_eq!(list.total, 1);
+    assert_eq!(list.items.len(), 1);
+    assert_eq!(list.items[0].law_serial_no, "289929");
+    assert_eq!(list.items[0].status.as_deref(), Some("시행예정"));
+}
+
+#[test]
+fn versions_page_through_until_the_total_is_seen() {
+    let body = lid_sample("versions-eflaw-lid");
+    let rows = body["LawSearch"]["law"].as_array().unwrap().clone();
+    let client = versions_client(vec![lid_page(5, 1, &rows[..3]), lid_page(5, 2, &rows[3..])]);
+
+    let list = client.versions("001561").unwrap();
+
+    assert_eq!(list.items.len(), 5);
+    let sent = requests(client.transport());
+    assert_eq!(sent.len(), 2);
+    assert_eq!(param(&sent[1], "page"), Some("2"));
+    assert_eq!(list.items[3].effective_date.raw, "20250314");
+}
+
+#[test]
+fn versions_page_without_new_rows_before_the_total_is_unexpected_structure() {
+    let body = lid_sample("versions-eflaw-lid");
+    let rows = body["LawSearch"]["law"].as_array().unwrap().clone();
+    let client = versions_client(vec![lid_page(5, 1, &rows[..3]), lid_page(5, 2, &rows[..3])]);
+
+    assert_unexpected_structure(client.versions("001561").unwrap_err());
+}
+
+#[test]
+fn versions_of_a_missing_law_id_is_not_found_law() {
+    let client = versions_client(vec![sample(
+        "law-samples/versions-eflaw-lid-missing.response.json",
+    )]);
+
+    let error = client.versions("999999").unwrap_err();
+
+    assert!(
+        matches!(
+            &error,
+            Error::NotFound { target: NotFoundTarget::Law { law_id } } if law_id == "999999"
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn versions_row_of_another_law_is_unexpected_structure() {
+    let mut body = lid_sample("versions-eflaw-lid");
+    body["LawSearch"]["law"][2]["법령ID"] = json!("003814");
+    let client = versions_client(vec![body.to_string()]);
+
+    assert_unexpected_structure(client.versions("001561").unwrap_err());
+}
+
+#[test]
+fn versions_invalid_law_id_is_rejected_without_a_request() {
+    let client = versions_client(vec![]);
+
+    let error = client.versions("1561").unwrap_err();
+
+    assert!(
+        matches!(
+            error,
+            Error::InvalidArgument {
+                argument: "--law-id",
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+    assert!(requests(client.transport()).is_empty());
+}
+
+#[test]
+fn versions_oc_echoed_in_a_row_is_rejected_not_returned() {
+    let mut body = lid_sample("versions-eflaw-lid");
+    body["LawSearch"]["law"][1]["법령명한글"] = json!(format!("상속세 {OC}"));
+    let client = versions_client(vec![body.to_string()]);
+
+    assert_unexpected_structure(client.versions("001561").unwrap_err());
+}
