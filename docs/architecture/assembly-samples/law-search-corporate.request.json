@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "query": "법인세법",
+    "ancYd": "20200818~20200818",
+    "nw": "1,2,3"
+  },
+  "requested_at": "2026-11-23T11:05:22+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 905,
+  "note": "응답 전체. 공포일자 범위를 하루로 좁혀 시행본 1행을 받았다."
+}

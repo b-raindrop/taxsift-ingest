@@ -1,0 +1,47 @@
+{
+  "BILLINFODETAIL": [
+    {
+      "head": [
+        {
+          "list_total_count": 1
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "BILL_NO": "2116313",
+          "BILL_NM": "종합부동산세법 일부개정법률안",
+          "PPSR_KIND": "의원",
+          "PPSR": "류성걸의원 등 14인",
+          "PPSL_DT": "2022-07-05",
+          "PPSL_SESS": "398",
+          "JRCMIT_NM": "기획재정위원회",
+          "JRCMIT_CMMT_DT": "2022-07-25",
+          "JRCMIT_PRSNT_DT": "2022-08-24",
+          "JRCMIT_PROC_DT": "2022-09-01",
+          "JRCMIT_PROC_RSLT": "원안가결",
+          "LAW_CMMT_DT": "2022-09-01",
+          "LAW_PRSNT_DT": "2022-09-06",
+          "LAW_PROC_DT": "2022-09-06",
+          "LAW_PROC_RSLT": "수정가결",
+          "RGS_PRSNT_DT": "2022-09-07",
+          "RGS_RSLN_DT": "2022-09-07",
+          "RGS_CONF_NM": "제400회 국회(정기회) 제2차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": "2022-09-08",
+          "PROM_LAW_NM": "종합부동산세법",
+          "PROM_DT": "2022-09-15",
+          "PROM_NO": "18977"
+        }
+      ]
+    }
+  ]
+}

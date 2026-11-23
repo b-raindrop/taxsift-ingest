@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "MST": "247439",
+    "efYd": "20230101"
+  },
+  "requested_at": "2026-11-23T11:04:36+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 508255,
+  "note": "응답 약 0.5MB 가운데 법령 아래 기본정보, 개정문 앞 12줄, 제개정이유 전체만 남겼다. 조문·부칙은 뺐다. 개정문·제개정이유 안에 의안번호·의안ID는 없었다."
+}

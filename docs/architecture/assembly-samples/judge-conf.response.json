@@ -1,0 +1,76 @@
+{
+  "BILLJUDGECONF": [
+    {
+      "head": [
+        {
+          "list_total_count": 7
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "ERACO": "제21대",
+          "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "BILL_NO": "2116313",
+          "BILL_NM": "종합부동산세법 일부개정법률안",
+          "PPSR": "류성걸의원 등 14인",
+          "PPSL_DT": "2022-07-05",
+          "JRCMIT_CONF_NM": "제399회 국회(임시회) 제1차 전체회의",
+          "JRCMIT_CONF_DT": "2022-08-24",
+          "JRCMIT_CONF_RSLT": "상정"
+        },
+        {
+          "ERACO": "제21대",
+          "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "BILL_NO": "2116313",
+          "BILL_NM": "종합부동산세법 일부개정법률안",
+          "PPSR": "류성걸의원 등 14인",
+          "PPSL_DT": "2022-07-05",
+          "JRCMIT_CONF_NM": "제399회 국회(임시회) 제1차 전체회의",
+          "JRCMIT_CONF_DT": "2022-08-24",
+          "JRCMIT_CONF_RSLT": "제안설명"
+        },
+        {
+          "ERACO": "제21대",
+          "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "BILL_NO": "2116313",
+          "BILL_NM": "종합부동산세법 일부개정법률안",
+          "PPSR": "류성걸의원 등 14인",
+          "PPSL_DT": "2022-07-05",
+          "JRCMIT_CONF_NM": "제399회 국회(임시회) 제1차 전체회의",
+          "JRCMIT_CONF_DT": "2022-08-24",
+          "JRCMIT_CONF_RSLT": "검토보고"
+        },
+        {
+          "ERACO": "제21대",
+          "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "BILL_NO": "2116313",
+          "BILL_NM": "종합부동산세법 일부개정법률안",
+          "PPSR": "류성걸의원 등 14인",
+          "PPSL_DT": "2022-07-05",
+          "JRCMIT_CONF_NM": "제399회 국회(임시회) 제1차 전체회의",
+          "JRCMIT_CONF_DT": "2022-08-24",
+          "JRCMIT_CONF_RSLT": "대체토론"
+        },
+        {
+          "ERACO": "제21대",
+          "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "BILL_NO": "2116313",
+          "BILL_NM": "종합부동산세법 일부개정법률안",
+          "PPSR": "류성걸의원 등 14인",
+          "PPSL_DT": "2022-07-05",
+          "JRCMIT_CONF_NM": "제400회 국회(정기회) 제1차 전체회의",
+          "JRCMIT_CONF_DT": "2022-09-01",
+          "JRCMIT_CONF_RSLT": "상정"
+        }
+      ]
+    }
+  ]
+}
