@@ -15,8 +15,10 @@ use crate::{Error, NotFoundTarget};
 
 const DETAIL_ACTION_ID: &str = "ASIQTB002PR01";
 pub(super) const MAX_CHARS_LIMIT: usize = 200_000;
-/// `related_documents.items`의 최대 개수.
-const MAX_RELATED: usize = 20;
+/// `--related-limit`의 기본값. 1.3까지 `related_documents`에 고정으로 넣던 건수와 같다.
+pub const DEFAULT_RELATED_LIMIT: usize = 20;
+/// `--related-limit`의 최댓값.
+pub const MAX_RELATED_LIMIT: usize = 1000;
 /// 원천이 `ntstDcmCntn`에 안내 문장만 줄 때의 문장 목록. 정확히 같을 때만 `notice_only`다.
 /// 판례는 #1에서, 심사청구는 2026-11-21(#12) 실측에서 본 문장이다.
 const NOTICE_ONLY: [&str; 2] = [
@@ -55,8 +57,28 @@ pub struct RelatedDocument {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RelatedDocuments {
     pub total: usize,
+    pub offset: usize,
+    pub returned: usize,
+    /// 이번 쪽 뒤에 남은 항목이 있으면 `true`.
     pub truncated: bool,
+    pub next_offset: Option<usize>,
     pub items: Vec<RelatedDocument>,
+}
+
+/// `related_documents`에 담을 범위(`--related-offset`, `--related-limit`). 출력 계약 4절.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RelatedPage {
+    pub offset: usize,
+    pub limit: usize,
+}
+
+impl Default for RelatedPage {
+    fn default() -> Self {
+        Self {
+            offset: 0,
+            limit: DEFAULT_RELATED_LIMIT,
+        }
+    }
 }
 
 /// 국세 상세 문서. 필드 이름은 출력 계약 `$defs/document`와 같다.
@@ -93,8 +115,15 @@ pub struct Document {
 }
 
 impl<T: Transport> NtsClient<T> {
-    /// `--id`로 상세를 읽는다. 본문은 `offset`글자부터 `max_chars`글자까지 담는다.
-    pub fn get_by_id(&self, id: &str, max_chars: usize, offset: usize) -> Result<Document, Error> {
+    /// `--id`로 상세를 읽는다. 본문은 `offset`글자부터 `max_chars`글자까지,
+    /// 관련 문서는 `related`가 가리키는 범위만 담는다.
+    pub fn get_by_id(
+        &self,
+        id: &str,
+        max_chars: usize,
+        offset: usize,
+        related: RelatedPage,
+    ) -> Result<Document, Error> {
         if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
             return Err(invalid("--id", id, "숫자로 된 문서 ID여야 한다"));
         }
@@ -105,6 +134,7 @@ impl<T: Transport> NtsClient<T> {
                 "1 이상 200000 이하여야 한다",
             ));
         }
+        check_related_limit(related.limit)?;
         let param_data = json!({"dcmDVO": {"ntstDcmId": id}});
         let (data, meta, pending) = self.action(DETAIL_ACTION_ID, &param_data, DETAIL_TTL_MS)?;
         match data.get("dcmDVO") {
@@ -112,7 +142,7 @@ impl<T: Transport> NtsClient<T> {
                 target: NotFoundTarget::Document { id: id.to_string() },
             }),
             Some(dcm) => {
-                let document = parse_document(&data, dcm, max_chars, offset, &meta)?;
+                let document = parse_document(&data, dcm, max_chars, offset, related, &meta)?;
                 // 원천이 다른 문서를 돌려주면 요청한 문서인 것처럼 내보내지 않는다.
                 if document.id != id {
                     return Err(meta.unexpected());
@@ -144,6 +174,7 @@ fn parse_document(
     dcm: &Value,
     max_chars: usize,
     offset: usize,
+    related: RelatedPage,
     meta: &Meta,
 ) -> Result<Document, Error> {
     let bad = || meta.unexpected();
@@ -175,7 +206,7 @@ fn parse_document(
             .ok_or_else(bad)?,
         registered_at: text_field(dcm, "frsRgtDtm").map(|raw| LocalDateTime::from_source(&raw)),
         related_laws: related_laws(data).ok_or_else(bad)?,
-        related_documents: related_documents(data).ok_or_else(bad)?,
+        related_documents: related_documents(data, related, meta)?,
         attachments: None,
         full_text: FullText::slice(
             html_text(data).ok_or_else(bad)?.as_deref(),
@@ -221,12 +252,37 @@ fn related_laws(data: &Value) -> Option<Vec<RelatedLaw>> {
     )
 }
 
-/// 앞 20건만 해석한다. 그 안에서 ID·문서번호·생산일자가 빠진 행이 있으면 `None`이다.
-fn related_documents(data: &Value) -> Option<RelatedDocuments> {
-    let rows = list(data, "trilPsagList")?;
+/// `--related-limit`이 1 이상 [`MAX_RELATED_LIMIT`] 이하인지 요청 전에 본다.
+pub(super) fn check_related_limit(limit: usize) -> Result<(), Error> {
+    if (1..=MAX_RELATED_LIMIT).contains(&limit) {
+        return Ok(());
+    }
+    Err(invalid(
+        "--related-limit",
+        limit.to_string(),
+        "1 이상 1000 이하여야 한다",
+    ))
+}
+
+/// `page`가 가리키는 범위만 해석한다. 그 안에서 ID·문서번호·생산일자가 빠진 행이 있으면 구조 오류다.
+/// 0보다 큰 `page.offset`이 전체 건수 이상이면 `InvalidArgument`다(본문 `--offset`과 같은 규칙).
+fn related_documents(
+    data: &Value,
+    page: RelatedPage,
+    meta: &Meta,
+) -> Result<RelatedDocuments, Error> {
+    let rows = list(data, "trilPsagList").ok_or_else(|| meta.unexpected())?;
+    if page.offset > 0 && page.offset >= rows.len() {
+        return Err(invalid(
+            "--related-offset",
+            page.offset.to_string(),
+            &format!("관련 문서는 {}건이다", rows.len()),
+        ));
+    }
     let items = rows
         .iter()
-        .take(MAX_RELATED)
+        .skip(page.offset)
+        .take(page.limit)
         .map(|row| {
             Some(RelatedDocument {
                 id: text_field(row, "ntstDcmId")
@@ -236,10 +292,16 @@ fn related_documents(data: &Value) -> Option<RelatedDocuments> {
                 instance: text_field(row, "ntstDcmIntcClCd").map(codes::instance),
             })
         })
-        .collect::<Option<Vec<_>>>()?;
-    Some(RelatedDocuments {
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| meta.unexpected())?;
+    let end = page.offset + items.len();
+    let truncated = end < rows.len();
+    Ok(RelatedDocuments {
         total: rows.len(),
-        truncated: rows.len() > MAX_RELATED,
+        offset: page.offset,
+        returned: items.len(),
+        truncated,
+        next_offset: truncated.then_some(end),
         items,
     })
 }

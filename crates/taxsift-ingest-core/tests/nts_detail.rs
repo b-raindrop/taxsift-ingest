@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 use support::{FakeTransport, assert_matches_schema_def, response, sample};
 use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
 use taxsift_ingest_core::model::FullTextStatus;
-use taxsift_ingest_core::nts::{BASE_URL, ConclusionStatus, Document, Group, NtsClient, NtsType};
+use taxsift_ingest_core::nts::{
+    BASE_URL, ConclusionStatus, Document, Group, NtsClient, NtsType, RelatedPage,
+};
 use taxsift_ingest_core::{Error, FormatReason, NotFoundTarget};
 
 const ID: &str = "200000000000024111";
@@ -25,7 +27,38 @@ fn modified(edit: impl FnOnce(&mut Value)) -> String {
 }
 
 fn get(body: &str, max_chars: usize, offset: usize) -> Result<Document, Error> {
-    NtsClient::new(FakeTransport::json(body), BASE_URL).get_by_id(ID, max_chars, offset)
+    NtsClient::new(FakeTransport::json(body), BASE_URL).get_by_id(
+        ID,
+        max_chars,
+        offset,
+        RelatedPage::default(),
+    )
+}
+
+/// 관련 문서 쪽을 정해 조회한다.
+fn get_related(body: &str, offset: usize, limit: usize) -> Result<Document, Error> {
+    NtsClient::new(FakeTransport::json(body), BASE_URL).get_by_id(
+        ID,
+        200_000,
+        0,
+        RelatedPage { offset, limit },
+    )
+}
+
+/// 관련 문서가 `count`건인 본문. 항목 `i`의 ID는 `2000000000000{i:05}`, 문서번호는 `사전-2026-법규재산-{i}`다.
+fn body_with_related(count: usize) -> String {
+    modified(|d| {
+        let row = d["trilPsagList"][0].clone();
+        let rows: Vec<Value> = (0..count)
+            .map(|i| {
+                let mut r = row.clone();
+                r["ntstDcmId"] = json!(format!("2000000000000{i:05}"));
+                r["ntstDcmDscmCntn"] = json!(format!("사전-2026-법규재산-{i}"));
+                r
+            })
+            .collect();
+        d["trilPsagList"] = Value::Array(rows);
+    })
 }
 
 fn get_ok(body: &str) -> Document {
@@ -261,6 +294,97 @@ fn related_documents_not_array_is_source_format_error() {
 }
 
 #[test]
+fn related_documents_default_page_is_the_first_twenty_with_next_offset() {
+    let doc = get(&body_with_related(25), 200_000, 0).unwrap();
+    let r = &doc.related_documents;
+    assert_eq!(
+        (r.total, r.offset, r.returned, r.truncated, r.next_offset),
+        (25, 0, 20, true, Some(20))
+    );
+    assert_eq!(r.items.len(), 20);
+    assert_eq!(r.items[19].id, "200000000000000019");
+    assert_matches_schema_def(&serde_json::to_value(&doc).unwrap(), "document");
+}
+
+#[test]
+fn related_offset_returns_the_remaining_items_without_next_offset() {
+    let doc = get_related(&body_with_related(25), 20, 20).unwrap();
+    let r = &doc.related_documents;
+    assert_eq!(
+        (r.total, r.offset, r.returned, r.truncated, r.next_offset),
+        (25, 20, 5, false, None)
+    );
+    assert_eq!(r.items.len(), 5);
+    assert_eq!(r.items[0].id, "200000000000000020");
+    assert_eq!(r.items[4].document_number, "사전-2026-법규재산-24");
+    assert_matches_schema_def(&serde_json::to_value(&doc).unwrap(), "document");
+}
+
+#[test]
+fn related_limit_of_one_thousand_returns_a_thousand_items_in_source_order() {
+    let body = body_with_related(1001);
+    let doc = get_related(&body, 0, 1000).unwrap();
+    let r = &doc.related_documents;
+    assert_eq!(
+        (r.total, r.offset, r.returned, r.truncated, r.next_offset),
+        (1001, 0, 1000, true, Some(1000))
+    );
+    assert_eq!(r.items[999].document_number, "사전-2026-법규재산-999");
+    assert_matches_schema_def(&serde_json::to_value(&doc).unwrap(), "document");
+
+    let last = get_related(&body, 1000, 1000).unwrap().related_documents;
+    assert_eq!(
+        (last.offset, last.returned, last.truncated, last.next_offset),
+        (1000, 1, false, None)
+    );
+    assert_eq!(last.items[0].id, "200000000000001000");
+}
+
+#[test]
+fn related_limit_outside_one_to_one_thousand_is_rejected_without_request() {
+    for limit in [0, 1001] {
+        let transport = Rc::new(FakeTransport::new(vec![]));
+        let client = NtsClient::new(Shared(transport.clone()), BASE_URL);
+        match client.get_by_id(ID, 1000, 0, RelatedPage { offset: 0, limit }) {
+            Err(Error::InvalidArgument {
+                argument, value, ..
+            }) => assert_eq!((argument, value), ("--related-limit", limit.to_string())),
+            other => panic!("invalid_argument여야 한다: {other:?}"),
+        }
+        assert!(transport.requests.borrow().is_empty());
+    }
+}
+
+#[test]
+fn related_offset_at_or_beyond_total_is_invalid_argument() {
+    for offset in [25, 26] {
+        match get_related(&body_with_related(25), offset, 20) {
+            Err(Error::InvalidArgument {
+                argument, value, ..
+            }) => assert_eq!((argument, value), ("--related-offset", offset.to_string())),
+            other => panic!("invalid_argument여야 한다: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn related_offset_zero_is_accepted_for_an_empty_list_but_one_is_not() {
+    let body = modified(|d| d["trilPsagList"] = Value::Null);
+    let r = get_related(&body, 0, 20).unwrap().related_documents;
+    assert_eq!(
+        (r.total, r.offset, r.returned, r.truncated, r.next_offset),
+        (0, 0, 0, false, None)
+    );
+    assert!(matches!(
+        get_related(&body, 1, 20),
+        Err(Error::InvalidArgument {
+            argument: "--related-offset",
+            ..
+        })
+    ));
+}
+
+#[test]
 fn html_entry_absent_gives_not_provided_full_text() {
     let body = modified(|d| {
         d["dcmHwpEditorDVOList"]
@@ -486,7 +610,7 @@ fn invalid_arguments_are_rejected_without_request() {
     for (id, max_chars, argument) in cases {
         let transport = Rc::new(FakeTransport::new(vec![]));
         let client = NtsClient::new(Shared(transport.clone()), BASE_URL);
-        match client.get_by_id(id, max_chars, 0) {
+        match client.get_by_id(id, max_chars, 0, RelatedPage::default()) {
             Err(Error::InvalidArgument { argument: a, .. }) => assert_eq!(a, argument),
             other => panic!("invalid_argument여야 한다: {other:?}"),
         }
@@ -505,7 +629,9 @@ fn boundary_max_chars_values_are_accepted() {
 fn request_posts_action_id_and_param_data() {
     let transport = Rc::new(FakeTransport::json(&sample_body()));
     let client = NtsClient::new(Shared(transport.clone()), BASE_URL);
-    client.get_by_id(ID, 1000, 0).unwrap();
+    client
+        .get_by_id(ID, 1000, 0, RelatedPage::default())
+        .unwrap();
     let requests = transport.requests.borrow();
     assert_eq!(requests.len(), 1);
     let request = &requests[0];
@@ -527,7 +653,7 @@ fn status_fail_is_source_error() {
 fn html_response_is_source_format_not_json() {
     let transport = FakeTransport::new(vec![Ok(response(200, Some("text/html"), "<html></html>"))]);
     let err = NtsClient::new(transport, BASE_URL)
-        .get_by_id(ID, 1000, 0)
+        .get_by_id(ID, 1000, 0, RelatedPage::default())
         .unwrap_err();
     assert!(matches!(
         err,
@@ -542,7 +668,7 @@ fn html_response_is_source_format_not_json() {
 fn http_500_is_source_format_http_status() {
     let transport = FakeTransport::new(vec![Ok(response(500, Some("application/json"), "{}"))]);
     let err = NtsClient::new(transport, BASE_URL)
-        .get_by_id(ID, 1000, 0)
+        .get_by_id(ID, 1000, 0, RelatedPage::default())
         .unwrap_err();
     assert!(matches!(
         err,

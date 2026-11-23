@@ -18,7 +18,8 @@ mod lookup;
 
 pub use codes::{decision_type_name, instance_name};
 pub use detail::{
-    Conclusion, ConclusionStatus, Document, RelatedDocument, RelatedDocuments, RelatedLaw,
+    Conclusion, ConclusionStatus, DEFAULT_RELATED_LIMIT, Document, MAX_RELATED_LIMIT,
+    RelatedDocument, RelatedDocuments, RelatedLaw, RelatedPage,
 };
 pub use lookup::{Candidate, CheckedCollection};
 

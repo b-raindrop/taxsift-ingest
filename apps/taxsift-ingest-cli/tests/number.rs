@@ -49,7 +49,7 @@ fn number_with_one_match_prints_the_document_with_number_request() {
         value["request"],
         json!({
             "group": "ruling", "by": "number", "id": null, "number": NUMBER,
-            "max_chars": 300, "offset": 0
+            "max_chars": 300, "offset": 0, "related_offset": 0, "related_limit": 20
         })
     );
     assert_eq!(value["document"]["id"], DETAIL_ID);

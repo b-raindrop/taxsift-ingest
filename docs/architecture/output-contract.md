@@ -31,7 +31,7 @@
 
 | 필드 | 타입 | 필수 | 의미 |
 |---|---|---|---|
-| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.3"`이다(11절) |
+| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.4"`이다(11절) |
 | `kind` | 문자열 | 예 | `search_result`, `document`, `law_search_result`, `law_document`, `law_article`, `capabilities`, `cache_result`, `error` 중 하나 |
 | `source` | 문자열 | `capabilities`·`cache_result`·`error` 제외 필수 | `taxlaw.nts.go.kr` 또는 `law.go.kr` |
 | `request` | 객체 | `capabilities`·`cache_result`·`error` 제외 필수 | 실제로 실행한 요청. 기본값을 채우고 입력을 정규화한 값이다. 에이전트는 이 값으로 다음 페이지나 이어 읽기 명령을 만든다 |
@@ -129,6 +129,7 @@
 | `request.by` | `id`, `number` | 아님 | 쓴 옵션 |
 | `request.id`, `request.number` | 문자열 | 쓰지 않은 쪽 | `--id`, `--number` |
 | `request.max_chars`, `request.offset` | 정수 | 아님 | 입력과 기본값 |
+| `request.related_offset`, `request.related_limit` | 정수 | 아님 | `--related-offset`(기본 0), `--related-limit`(기본 20)의 입력과 기본값. 1.4부터 |
 | `document.id` | 숫자 문자열 | 아님 | `dcmDVO.ntstDcmId` |
 | `document.document_number` | 문자열 | 아님 | `ntstDcmDscmCntn` |
 | `document.group`, `type`, `type_code` | 문자열 | 아님 | `ntstDcmClCd` |
@@ -159,13 +160,20 @@
 
 `notice_only`는 구현이 관리하는 안내 문장 목록과 정확히 같을 때만 쓴다. 목록은 판례(#1)와 심사청구(2026-11-21, #12)에서 본 두 문장이다. 심판청구는 주문(예: "심판청구를 기각한다.")을 주므로 `provided`다.
 
-`related_documents`는 관련 문서 목록이다. 한 문서에 1,826건까지 왔으므로(심사청구 `심사-양도-2025-0010`, 2026-11-21) 앞의 20건만 넣는다. 항목에는 1.3부터 심급구분 `instance`(`{code, name}` 또는 `null`)가 있다.
+`related_documents`는 관련 문서 목록이다. 한 문서에 1,826건까지 왔다(심사청구 `심사-양도-2025-0010`, 2026-11-21·2026-11-23). 원천은 상세 응답 한 번에 목록 전체를 주고, 목록만 따로 받는 요청은 없다(source-interface.md 6절). 그래서 출력에는 `--related-offset`번째부터 `--related-limit`건(기본 20건, 최대 1,000건)만 넣는다. 항목에는 1.3부터 심급구분 `instance`(`{code, name}` 또는 `null`)가 있다.
 
 | 필드 | 뜻 |
 |---|---|
 | `total` | 원천이 준 전체 건수 |
-| `truncated` | `total`이 20보다 크면 `true` |
-| `items[]` | `{id, document_number, produced_date, instance}` 최대 20건. 원천 순서 그대로. `instance`는 1.3부터 |
+| `offset` | 이번 출력이 시작한 위치. `request.related_offset`과 같다. 1.4부터 |
+| `returned` | `items`의 건수. 1.4부터 |
+| `truncated` | 이번 쪽 뒤에 남은 항목이 있으면 `true`. 1.3까지의 정의("`total`이 20보다 크면 `true`")와 기본값(`offset` 0, `related_limit` 20)에서 같은 값이다 |
+| `next_offset` | 다음 쪽을 받을 때 `--related-offset`에 줄 값. `truncated`가 `false`이면 `null`. 1.4부터 |
+| `items[]` | `{id, document_number, produced_date, instance}` 최대 `related_limit`건. 원천 순서 그대로. `instance`는 1.3부터 |
+
+- 에이전트는 `truncated`가 `true`이면 같은 명령에 `--related-offset <next_offset>`을 붙여 다음 쪽을 받는다. 같은 문서의 상세 응답은 캐시 TTL(7일, cli-spec.md 12절) 안에서 캐시에서 채우므로 원천에 다시 요청하지 않는다.
+- 0보다 큰 `--related-offset`이 `total` 이상이면 `invalid_argument`다(`details.argument`는 `--related-offset`). 본문 `--offset`과 같은 규칙이다.
+- 쪽 안의 행만 해석한다. 쪽 밖의 행에 형식 오류가 있어도 이번 출력에는 영향이 없다.
 
 첨부 파일은 1.0에서 다루지 않는다. 확인한 상세 응답 2건(`detail-advance-ruling` 표본과 2026-11-17에 조회한 `200000000000024072`)에서 첨부 필드(`fleDVOList`)는 모두 `null`이었고, 첨부만 있는 문서는 보지 못했다. 그런 문서가 본문 HTML을 주지 않으면 `full_text.status`가 `not_provided`로 나온다. 첨부 구조를 확인하면 `attachments`를 배열로 바꾸는 minor 버전을 낸다(11절).
 
@@ -355,10 +363,10 @@
 
 ## 11. 버전과 호환성
 
-- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.2다(변경 기록 참고).
+- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.4다(변경 기록 참고).
 - minor를 올리는 변경: 선택 필드나 객체 안의 키 추가, enum 값 추가(`kind`, `error.code`, 자료 유형 등), `null`만 오던 필드에 다른 타입 추가(`attachments`).
 - major를 올리는 변경: 필드 삭제·이름 변경, 타입 변경, 필드 의미 변경, 종료 코드 대응 변경.
-- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`와 1.2의 `config.cache_dir`가 이 경우다).
+- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`, 1.2의 `config.cache_dir`, 1.3의 `decision_type_name`·`instance`, 1.4의 `request.related_offset`·`related_limit`와 `related_documents.offset`·`returned`·`next_offset`이 이 경우다).
 - 에이전트는 모르는 필드를 무시하고, 모르는 enum 값은 "알 수 없음"으로 처리한다. 모르는 `error.code`는 `exit_code`와 `retryable`로 판단한다.
 - 스키마는 `additionalProperties: false`로 엄격하게 둔다. 구현이 계약에 없는 필드를 내보내면 #5의 검증 테스트가 실패해야 하기 때문이다. 필드를 추가할 때는 스키마와 이 문서를 함께 고치고 minor를 올린다.
 - major 버전이 바뀌면 `schemas/`에 이전 버전을 남기지 않고 Git 기록으로 추적한다. 배포가 시작되면(#14) 이 방침을 다시 정한다.
@@ -371,6 +379,7 @@
 | 1.1 | 국세 검색 필터와 정렬(#9). `request`에 `exclude`(문자열 배열), `tax`(세목 이름 배열), `date_field`(`produced`, `registered`)를 더하고, `request.sort`에 `produced-asc`, `registered-desc`, `registered-asc`를 더했다. `capabilities`에서 `ruling search`의 `--exclude`, `--tax`, `--date-field`가 `supported`가 되고 `--tax`의 `values`(세목 이름 15개), `--exclude`의 `min`·`max`(글자 수), `--date-field`의 `default`(`produced`), `--sort`의 `values`가 채워졌다. 새 `request` 필드 셋은 1.1 출력에 항상 들어 있어(`[]`, `[]`, `produced`) 스키마가 1.1 이상에서만 셋을 필수로 요구하고, 1.0 출력은 그대로 통과한다. 모르는 필드를 무시하는 1.0 소비자는 그대로 읽는다. 예시 파일은 모두 `"1.1"`이다 |
 | 1.2 | 요청 한도·재시도·캐시(#10). 모든 문서에 선택 필드 `diagnostics`(`requests`, `retries`, `cache`, `elapsed_ms`)를 더했다. 스키마는 선택으로 두어 1.0·1.1 출력도 통과하고, 1.2 CLI는 읽기가 없는 문서에도 0과 `none`으로 항상 쓴다. 캐시는 국세법령정보시스템 읽기에만 쓰고 법령은 캐시하지 않으므로, 법령 출력의 `diagnostics.cache`는 `none`이다. 새 `kind` `cache_result`(`cache clear`의 출력: `action`, `path`, `removed`)를 더했다. `network` 오류의 `details.reason`에 `budget_exceeded`를 더했다. `capabilities`에 전역 인자 `--no-cache`, 명령 `cache clear`, `config.cache_dir`를 더하고, 법령 명령의 `constraints`에 `not cached; --no-cache is not accepted`를 더했다. `config.cache_dir`는 같은 조건부 패턴(`kind`가 `capabilities`이고 `schema_version`이 1.0·1.1이 아니면 필수)으로 1.2부터 필수로 요구한다. `retrieved_at`의 의미를 "원천 응답을 받은 시각"에서 "출력에 쓴 원천 자료를 원천에서 실제로 받은 가장 이른 시각"으로 분명히 했다. 캐시가 없던 1.1까지는 항상 요청 시각이었으므로 이미 나온 값의 의미는 바뀌지 않는다. 캐시 적중에서만 처음 받은 시각이 나온다. 예시 파일은 모두 `"1.2"`다 |
 | 1.3 | 결정례·판례 지원(#12). `precedent search`·`precedent get`과 유형 `review`, `tribunal`, `court`가 `capabilities`에서 `supported`가 됐다(예정 명령·유형이 없어 모든 `status`가 `supported`, `issue`가 `null`이다). 국세 상세 `document`에 `decision_type_name`(결정구분 이름)과 `instance`(심급구분 `{code, name}`)를, `related_documents.items[]`에 `instance`를, 오류의 `candidates[]`에 `produced_date`와 `producing_org`를 더했다. 네 필드는 1.3 출력에 항상 들어 있어, 스키마가 `schema_version`이 1.0~1.2가 아닐 때만 필수로 요구한다(1.0~1.2 출력은 그대로 통과한다). `conclusion.status`의 `notice_only` 목록에 심사청구 안내 문장("결정내용은 붙임과 같습니다.")을 더했다. 이 문장은 1.2까지 `provided`로 나왔다. `type_mismatch`의 `expected_group`이 `precedent`일 수 있다. 예시 파일은 모두 `"1.3"`이다 |
+| 1.4 | 관련 문서 쪽 나눔(#54). `ruling get`·`precedent get`에 `--related-offset`(기본 0)과 `--related-limit`(기본 20, 1~1,000)을 더했다. 국세 상세 `request`에 `related_offset`·`related_limit`를, `related_documents`에 `offset`·`returned`·`next_offset`을 더했다. 다섯 필드는 1.4 출력에 항상 들어 있어, 스키마가 `schema_version`이 1.0~1.3이 아닐 때만 필수로 요구한다. `related_documents.items`의 최대 건수를 20에서 1,000으로 올렸다. `truncated`의 정의를 "이번 쪽 뒤에 남은 항목이 있으면 `true`"로 넓혔다. 기본값에서는 1.3과 같은 값이 나와 기존 소비자의 해석은 바뀌지 않는다. `capabilities`의 두 `get` 명령에 새 인자 둘이 생겼다. 예시 `document-related-page.json`을 더했고, 예시 파일은 모두 `"1.4"`이다 |
 
 ## 12. 예시
 
@@ -382,6 +391,7 @@
 | `search-empty.json` | `ruling search zqxjv존재하지않는검색어 --type inquiry` | stdout | 0 | 실측(`search-inquiry-empty`) |
 | `document-inquiry-truncated.json` | `ruling get --number 서면-2025-법규재산-4289 --max-chars 300` | stdout | 0 | 실측(2026-11-17 상세 조회 1회). 본문은 5절 규칙 초안으로 바꾼 값. `diagnostics`는 캐시 적중을 가정한 예시 값이라 `retrieved_at`은 처음 받은 시각이다 |
 | `document-full-text-not-provided.json` | `ruling get --id 200000000000024072` | stdout | 0 | 가상. 같은 문서에서 본문만 없앴다 |
+| `document-related-page.json` | `precedent get --number 심사-양도-2025-0010 --max-chars 200 --related-offset 20 --related-limit 5` | stdout | 0 | 실측(2026-11-23 11:12 KST, 검색 1회와 상세 1회). 출력 그대로다 |
 | `law-search.json` | `law search "상속세 및 증여세법"` | stdout | 0 | 실측(`search-law`) |
 | `law-document-truncated.json` | `law get --law-id 001561 --max-chars 300` | stdout | 0 | 실측(`get-eflaw-id`). 표본이 잘려 있어 `total_chars`는 예시 값 |
 | `law-article.json` | `law article --law-id 001561 --article 제1조` | stdout | 0 | 실측(`get-eflaw-id`의 제1조) |

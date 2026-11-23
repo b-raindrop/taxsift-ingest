@@ -8,7 +8,8 @@ use support::{FakeTransport, assert_matches_schema_def, sample};
 use taxsift_ingest_core::Error;
 use taxsift_ingest_core::model::{CodeName, FullTextStatus};
 use taxsift_ingest_core::nts::{
-    BASE_URL, ConclusionStatus, Document, Group, NtsClient, decision_type_name, instance_name,
+    BASE_URL, ConclusionStatus, Document, Group, NtsClient, RelatedPage, decision_type_name,
+    instance_name,
 };
 
 fn get(file: &str, id: &str, max_chars: usize) -> Document {
@@ -16,7 +17,7 @@ fn get(file: &str, id: &str, max_chars: usize) -> Document {
         FakeTransport::json(&sample(&format!("source-samples/{file}"))),
         BASE_URL,
     )
-    .get_by_id(id, max_chars, 0)
+    .get_by_id(id, max_chars, 0, RelatedPage::default())
     .unwrap()
 }
 
@@ -135,7 +136,7 @@ fn candidates_with_the_same_case_number_carry_date_and_producer_to_tell_them_apa
         serde_json::from_str(&sample("source-samples/search-court.response.json")).unwrap();
     search["data"]["ASIPDI002PR01"]["body"][1]["dcm"]["NTST_DCM_DSCM_CNTN"] = json!(number);
     let error = NtsClient::new(FakeTransport::json(&search.to_string()), BASE_URL)
-        .get_by_number(Group::Precedent, number, 2_000, 0)
+        .get_by_number(Group::Precedent, number, 2_000, 0, RelatedPage::default())
         .unwrap_err();
 
     let Error::Ambiguous { candidates, .. } = error else {
