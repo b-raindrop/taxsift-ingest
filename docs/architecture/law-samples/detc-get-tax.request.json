@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "detc",
+    "type": "JSON",
+    "ID": "17614"
+  },
+  "requested_at": "2026-11-23T11:02:44+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 59519,
+  "note": "2009헌바146. 전문 21,383자, HTML 태그 없음. 전문은 개인정보(이름, 주택 주소) 때문에 당해사건과 주문 첫 항까지만 남기고 지웠다. 그 밖에 1,000자를 넘는 문자열 1건은 앞 1,000자만 남기고 \"…(이하 생략, 원본 N자)\"를 붙였다. 원본 59519바이트"
+}

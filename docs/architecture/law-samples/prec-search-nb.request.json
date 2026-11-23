@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "nb": "2021두55364"
+  },
+  "requested_at": "2026-11-23T11:03:05+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 1478,
+  "note": "nb(사건번호) 검색. 응답 최상위의 키워드는 \"*\"로 오고, 요청한 사건번호를 값으로 가진 \"공포번호\" 키가 더해진다. 원본 1478바이트, 자르지 않았다"
+}

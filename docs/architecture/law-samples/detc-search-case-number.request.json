@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "detc",
+    "type": "JSON",
+    "query": "2009헌바146",
+    "display": "10"
+  },
+  "requested_at": "2026-11-23T11:02:02+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 574,
+  "note": "결과가 1건이면 Detc가 배열이 아닌 객체다. 원본 574바이트, 자르지 않았다"
+}

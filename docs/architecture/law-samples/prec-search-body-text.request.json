@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "search": "2",
+    "query": "에누리액",
+    "display": "3"
+  },
+  "requested_at": "2026-11-23T11:03:12+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 2152,
+  "note": "search=2 본문 검색. 응답 section이 bdyText다. 원본 2152바이트, 자르지 않았다"
+}

@@ -1,0 +1,38 @@
+{
+  "DetcSearch": {
+    "resultMsg": "success",
+    "키워드": "상속세",
+    "page": "1",
+    "resultCode": "00",
+    "target": "detc",
+    "Detc": [
+      {
+        "id": "1",
+        "사건번호": "2020헌마65",
+        "종국일자": "2024.01.25",
+        "헌재결정례일련번호": "188327",
+        "사건명": "가족관계의 등록 등에 관한 법률 제11조 제2항 등 위헌확인",
+        "헌재결정례상세링크": "/DRF/lawService.do?OC=***&target=detc&ID=188327&type=HTML&mobileYn="
+      },
+      {
+        "id": "2",
+        "사건번호": "95헌마262",
+        "종국일자": "0",
+        "헌재결정례일련번호": "144680",
+        "사건명": "각하결정취소",
+        "헌재결정례상세링크": "/DRF/lawService.do?OC=***&target=detc&ID=144680&type=HTML&mobileYn="
+      },
+      {
+        "id": "3",
+        "사건번호": "90헌마149",
+        "종국일자": "1992.12.24",
+        "헌재결정례일련번호": "134949",
+        "사건명": "공매처분 등에 대한 헌법소원",
+        "헌재결정례상세링크": "/DRF/lawService.do?OC=***&target=detc&ID=134949&type=HTML&mobileYn="
+      }
+    ],
+    "totalCnt": "204",
+    "section": "bdyText",
+    "numOfRows": "3"
+  }
+}

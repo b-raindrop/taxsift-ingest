@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "query": "2023두34644",
+    "display": "10"
+  },
+  "requested_at": "2026-11-23T11:01:55+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 1715,
+  "note": "같은 사건이 국세법령정보시스템 출처 행(사건번호 대법원-2023-두-34644, 일련번호 608773)과 대법원 출처 행(2023두34644, 609477)으로 둘 다 나온다. 원본 1715바이트, 자르지 않았다"
+}

@@ -1,0 +1,20 @@
+{
+  "DetcSearch": {
+    "resultMsg": "success",
+    "사건번호": "2009헌바146",
+    "page": "1",
+    "resultCode": "00",
+    "target": "detc",
+    "Detc": {
+      "id": "1",
+      "사건번호": "2009헌바146",
+      "종국일자": "2011.11.24",
+      "헌재결정례일련번호": "17614",
+      "사건명": "구 소득세법 제89조 제3호 등 위헌소원",
+      "헌재결정례상세링크": "/DRF/lawService.do?OC=***&target=detc&ID=17614&type=HTML&mobileYn="
+    },
+    "totalCnt": "1",
+    "section": "evtNm",
+    "numOfRows": "1"
+  }
+}

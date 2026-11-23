@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "display": "1"
+  },
+  "requested_at": "2026-11-23T11:03:45+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 869,
+  "note": "조건 없이 display=1. totalCnt 175894. 원본 869바이트, 자르지 않았다"
+}

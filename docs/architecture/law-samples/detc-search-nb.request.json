@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "detc",
+    "type": "JSON",
+    "nb": "2009헌바146"
+  },
+  "requested_at": "2026-11-23T11:03:16+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 577,
+  "note": "nb 검색. 최상위에 키워드 대신 사건번호 키가 온다. 원본 577바이트, 자르지 않았다"
+}
