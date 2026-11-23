@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/nzmimeepazxkubdpn",
+  "params": {
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "10",
+    "AGE": "21",
+    "BILL_NAME": "상속세 및 증여세법 일부개정법률안",
+    "PROPOSER": "정부"
+  },
+  "requested_at": "2026-11-23T11:04:07+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 82,
+  "note": "KEY를 보내지 않았다(키 없이 보내면 sample 키로 처리되며 호출 건수·응답 행 수에 제한이 있다고 안내됨). 정부 제출 의안은 이 서비스 목록에 없는 것으로 보인다(같은 조건에서 PROPOSER를 빼면 의원 발의안만 나왔다)."
+}

@@ -1,0 +1,151 @@
+{
+  "nzmimeepazxkubdpn": [
+    {
+      "head": [
+        {
+          "list_total_count": 23655
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "BILL_ID": "PRC_K2S4R0S4Q3P0L0K9J0J9I5Q7P2Q4O6",
+          "BILL_NO": "2126707",
+          "BILL_NAME": "문화다양성의 보호와 증진에 관한 법률 일부개정법률안",
+          "COMMITTEE": "문화체육관광위원회",
+          "PROPOSE_DT": "2024-05-29",
+          "PROC_RESULT": "임기만료폐기",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_K2S4R0S4Q3P0L0K9J0J9I5Q7P2Q4O6&ageFrom=21&ageTo=21",
+          "PROPOSER": "이자스민의원 등 10인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_K2S4R0S4Q3P0L0K9J0J9I5Q7P2Q4O6",
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RESULT_CD": null,
+          "RST_MONA_CD": "SZ51175J",
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": null,
+          "CMT_PROC_RESULT_CD": null,
+          "CMT_PROC_DT": null,
+          "CMT_PRESENT_DT": null,
+          "COMMITTEE_DT": "2024-05-29",
+          "PROC_DT": "2024-05-29",
+          "COMMITTEE_ID": "9700513",
+          "PUBL_MONA_CD": "A2V51235,DV77269P,GAV6441G,WMG57662,J2O8643H,SU53086M,J9S37905,2385336L,MLH1404S",
+          "RST_PROPOSER": "이자스민",
+          "PUBL_PROPOSER": "배진교,양경규,장혜영,강은미,도종환,심상정,황보승희,정청래,김민석"
+        },
+        {
+          "BILL_ID": "PRC_K2J4K0J5H2P3O1N6L3M8U4T4S8Q0R4",
+          "BILL_NO": "2126696",
+          "BILL_NAME": "동물원 및 수족관의 관리에 관한 법률 일부개정법률안",
+          "COMMITTEE": "환경노동위원회",
+          "PROPOSE_DT": "2024-05-28",
+          "PROC_RESULT": "임기만료폐기",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_K2J4K0J5H2P3O1N6L3M8U4T4S8Q0R4&ageFrom=21&ageTo=21",
+          "PROPOSER": "윤미향의원 등 10인 외 1인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_K2J4K0J5H2P3O1N6L3M8U4T4S8Q0R4",
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RESULT_CD": null,
+          "RST_MONA_CD": "KNM3215T",
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": null,
+          "CMT_PROC_RESULT_CD": null,
+          "CMT_PROC_DT": null,
+          "CMT_PRESENT_DT": null,
+          "COMMITTEE_DT": "2024-05-29",
+          "PROC_DT": "2024-05-29",
+          "COMMITTEE_ID": "9700038",
+          "PUBL_MONA_CD": "Z7Y7827F,FIC9046Z,XPP2564T,P2N50879,VRY5522V,3249208I,PZA4062H,0R68099X,XWX1513T",
+          "RST_PROPOSER": "윤미향",
+          "PUBL_PROPOSER": "최종윤,김의겸,한정애,강민정,민형배,송옥주,양정숙,이수진,윤영찬"
+        },
+        {
+          "BILL_ID": "PRC_S2A4Z0Y5F2D3J1H6G4C2B4F0O1N9L7",
+          "BILL_NO": "2126695",
+          "BILL_NAME": "야생생물 보호 및 관리에 관한 법률 일부개정법률안",
+          "COMMITTEE": "환경노동위원회",
+          "PROPOSE_DT": "2024-05-28",
+          "PROC_RESULT": "임기만료폐기",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_S2A4Z0Y5F2D3J1H6G4C2B4F0O1N9L7&ageFrom=21&ageTo=21",
+          "PROPOSER": "윤미향의원 등 10인 외 1인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_S2A4Z0Y5F2D3J1H6G4C2B4F0O1N9L7",
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RESULT_CD": null,
+          "RST_MONA_CD": "KNM3215T",
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": null,
+          "CMT_PROC_RESULT_CD": null,
+          "CMT_PROC_DT": null,
+          "CMT_PRESENT_DT": null,
+          "COMMITTEE_DT": "2024-05-29",
+          "PROC_DT": "2024-05-29",
+          "COMMITTEE_ID": "9700038",
+          "PUBL_MONA_CD": "Z7Y7827F,FIC9046Z,XPP2564T,P2N50879,VRY5522V,3249208I,8FC9697X,PZA4062H,0R68099X",
+          "RST_PROPOSER": "윤미향",
+          "PUBL_PROPOSER": "최종윤,김의겸,한정애,강민정,민형배,송옥주,유기홍,양정숙,이수진"
+        },
+        {
+          "BILL_ID": "PRC_L2K4J0H5D2C3B2B2A0I5H4G5E5F8Q6",
+          "BILL_NO": "2126687",
+          "BILL_NAME": "전자인법안",
+          "COMMITTEE": "법제사법위원회",
+          "PROPOSE_DT": "2024-05-27",
+          "PROC_RESULT": "임기만료폐기",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_L2K4J0H5D2C3B2B2A0I5H4G5E5F8Q6&ageFrom=21&ageTo=21",
+          "PROPOSER": "김웅의원 등 10인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_L2K4J0H5D2C3B2B2A0I5H4G5E5F8Q6",
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RESULT_CD": null,
+          "RST_MONA_CD": "LQW3652K",
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": null,
+          "CMT_PROC_RESULT_CD": null,
+          "CMT_PROC_DT": null,
+          "CMT_PRESENT_DT": null,
+          "COMMITTEE_DT": "2024-05-28",
+          "PROC_DT": "2024-05-29",
+          "COMMITTEE_ID": "9700006",
+          "PUBL_MONA_CD": "G7512472,CDL93608,MRK4871S,MY318392,XA42275R,60490713,9L57027L,6AR6743G,IOW1101J",
+          "RST_PROPOSER": "김웅",
+          "PUBL_PROPOSER": "이용우,조응천,유의동,오영환,홍정민,강병원,유경준,김희국,김영식"
+        },
+        {
+          "BILL_ID": "PRC_J2I3G1C1B2D1B1A0B5Z3I1G5F1E9E3",
+          "BILL_NO": "2126686",
+          "BILL_NAME": "순환경제사회 전환 촉진법 일부개정법률안",
+          "COMMITTEE": "환경노동위원회",
+          "PROPOSE_DT": "2024-05-27",
+          "PROC_RESULT": "임기만료폐기",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_J2I3G1C1B2D1B1A0B5Z3I1G5F1E9E3&ageFrom=21&ageTo=21",
+          "PROPOSER": "장혜영의원 등 10인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_J2I3G1C1B2D1B1A0B5Z3I1G5F1E9E3",
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RESULT_CD": null,
+          "RST_MONA_CD": "GAV6441G",
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": null,
+          "CMT_PROC_RESULT_CD": null,
+          "CMT_PROC_DT": null,
+          "CMT_PRESENT_DT": null,
+          "COMMITTEE_DT": "2024-05-28",
+          "PROC_DT": "2024-05-29",
+          "COMMITTEE_ID": "9700038",
+          "PUBL_MONA_CD": "WMG57662,SU53086M,A2V51235,DV77269P,SZ51175J,KNM3215T,NCO99988,GE71932C,6FS10566",
+          "RST_PROPOSER": "장혜영",
+          "PUBL_PROPOSER": "강은미,심상정,배진교,양경규,이자스민,윤미향,허숙정,용혜인,강성희"
+        }
+      ]
+    }
+  ]
+}

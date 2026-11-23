@@ -1,0 +1,151 @@
+{
+  "nzmimeepazxkubdpn": [
+    {
+      "head": [
+        {
+          "list_total_count": 20
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "BILL_ID": "PRC_N2H3Q0R1W1U6S1D4Y0G9U2V5P5H5Y1",
+          "BILL_NO": "2119718",
+          "BILL_NAME": "상속세 및 증여세법 일부개정법률안",
+          "COMMITTEE": "기획재정위원회",
+          "PROPOSE_DT": "2023-01-31",
+          "PROC_RESULT": "대안반영폐기",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_N2H3Q0R1W1U6S1D4Y0G9U2V5P5H5Y1&ageFrom=21&ageTo=21",
+          "PROPOSER": "류성걸의원 등 10인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_N2H3Q0R1W1U6S1D4Y0G9U2V5P5H5Y1",
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RESULT_CD": null,
+          "RST_MONA_CD": "8VY63414",
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": null,
+          "CMT_PROC_RESULT_CD": "대안반영폐기",
+          "CMT_PROC_DT": "2023-11-30",
+          "CMT_PRESENT_DT": "2023-04-17",
+          "COMMITTEE_DT": "2023-02-01",
+          "PROC_DT": "2023-12-21",
+          "COMMITTEE_ID": "9700300",
+          "PUBL_MONA_CD": "KB04377U,F5U2979W,6EN68926,6MO8786S,7JC3239L,NLR6572J,PFG2137X,8SV6917G,I0S53762",
+          "RST_PROPOSER": "류성걸",
+          "PUBL_PROPOSER": "김병욱,김학용,송언석,안병길,윤두현,임병헌,정희용,주호영,하태경"
+        },
+        {
+          "BILL_ID": "PRC_C2L3N0F1F1O1C1Z0Y3H8X5V9G9U7I4",
+          "BILL_NO": "2119512",
+          "BILL_NAME": "상속세 및 증여세법 일부개정법률안",
+          "COMMITTEE": "기획재정위원회",
+          "PROPOSE_DT": "2023-01-17",
+          "PROC_RESULT": "대안반영폐기",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_C2L3N0F1F1O1C1Z0Y3H8X5V9G9U7I4&ageFrom=21&ageTo=21",
+          "PROPOSER": "홍석준의원 등 11인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_C2L3N0F1F1O1C1Z0Y3H8X5V9G9U7I4",
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RESULT_CD": null,
+          "RST_MONA_CD": "EMC8812P",
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": null,
+          "CMT_PROC_RESULT_CD": "대안반영폐기",
+          "CMT_PROC_DT": "2023-11-30",
+          "CMT_PRESENT_DT": "2023-04-17",
+          "COMMITTEE_DT": "2023-01-18",
+          "PROC_DT": "2023-12-21",
+          "COMMITTEE_ID": "9700300",
+          "PUBL_MONA_CD": "7469929V,KB04377U,CNZ51556,E1J8836Y,P0F1530P,B7H6207C,N4R2421C,40E3739H,EVH1507C,NLR6572J",
+          "RST_PROPOSER": "홍석준",
+          "PUBL_PROPOSER": "구자근,김병욱,김예지,김정재,김태호,박대수,박덕흠,윤창현,이헌승,임병헌"
+        },
+        {
+          "BILL_ID": "PRC_X2H1Y1U0Y1H2D1P3Y5M8F2Q5P1X4I7",
+          "BILL_NO": "2112862",
+          "BILL_NAME": "상속세 및 증여세법 일부개정법률안",
+          "COMMITTEE": "기획재정위원회",
+          "PROPOSE_DT": "2021-10-15",
+          "PROC_RESULT": "대안반영폐기",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_X2H1Y1U0Y1H2D1P3Y5M8F2Q5P1X4I7&ageFrom=21&ageTo=21",
+          "PROPOSER": "추경호의원 등 14인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_X2H1Y1U0Y1H2D1P3Y5M8F2Q5P1X4I7",
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RESULT_CD": null,
+          "RST_MONA_CD": "G152611B",
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": null,
+          "CMT_PROC_RESULT_CD": "대안반영폐기",
+          "CMT_PROC_DT": "2021-11-30",
+          "CMT_PRESENT_DT": "2021-11-11",
+          "COMMITTEE_DT": "2021-10-18",
+          "PROC_DT": "2021-12-02",
+          "COMMITTEE_ID": "9700300",
+          "PUBL_MONA_CD": "CNZ51556,SVH3899R,B7H6207C,D0C85236,MR210505,MRK4871S,40E3739H,HSW1214Q,EH27538E,NZF1659U,NQR1206Q,3DK8989T,GD131760",
+          "RST_PROPOSER": "추경호",
+          "PUBL_PROPOSER": "김예지,김용판,박대수,박완수,서일준,유의동,윤창현,이종배,임이자,정운천,정진석,최춘식,홍문표"
+        },
+        {
+          "BILL_ID": "PRC_K2W1S0H7Z2O2D1R5E0W3D0Y9U0F7P5",
+          "BILL_NO": "2112431",
+          "BILL_NAME": "상속세 및 증여세법 일부개정법률안",
+          "COMMITTEE": "기획재정위원회",
+          "PROPOSE_DT": "2021-09-03",
+          "PROC_RESULT": "대안반영폐기",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_K2W1S0H7Z2O2D1R5E0W3D0Y9U0F7P5&ageFrom=21&ageTo=21",
+          "PROPOSER": "양금희의원 등 10인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_K2W1S0H7Z2O2D1R5E0W3D0Y9U0F7P5",
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RESULT_CD": null,
+          "RST_MONA_CD": "VG24001G",
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": null,
+          "CMT_PROC_RESULT_CD": "대안반영폐기",
+          "CMT_PROC_DT": "2021-11-30",
+          "CMT_PRESENT_DT": "2021-11-11",
+          "COMMITTEE_DT": "2021-09-06",
+          "PROC_DT": "2021-12-02",
+          "COMMITTEE_ID": "9700300",
+          "PUBL_MONA_CD": "LH97552Q,CNZ51556,CT85313K,7XY7109I,6EN68926,7JC3239L,OSV9142K,6YT83269,UB114374",
+          "RST_PROPOSER": "양금희",
+          "PUBL_PROPOSER": "김도읍,김예지,서병수,성일종,송언석,윤두현,이만희,이명수,한무경"
+        },
+        {
+          "BILL_ID": "PRC_T2N1T0G8W1J1R1N9I4B1I5M6Q7L0D0",
+          "BILL_NO": "2112314",
+          "BILL_NAME": "상속세 및 증여세법 일부개정법률안",
+          "COMMITTEE": "기획재정위원회",
+          "PROPOSE_DT": "2021-08-30",
+          "PROC_RESULT": "대안반영폐기",
+          "AGE": "21",
+          "DETAIL_LINK": "http://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_T2N1T0G8W1J1R1N9I4B1I5M6Q7L0D0&ageFrom=21&ageTo=21",
+          "PROPOSER": "정일영의원 등 10인",
+          "MEMBER_LIST": "http://likms.assembly.go.kr/bill/coactorListPopup.do?billId=PRC_T2N1T0G8W1J1R1N9I4B1I5M6Q7L0D0",
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RESULT_CD": null,
+          "RST_MONA_CD": "LT72093S",
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": null,
+          "CMT_PROC_RESULT_CD": "대안반영폐기",
+          "CMT_PROC_DT": "2021-11-30",
+          "CMT_PRESENT_DT": "2021-11-11",
+          "COMMITTEE_DT": "2021-08-31",
+          "PROC_DT": "2021-12-02",
+          "COMMITTEE_ID": "9700300",
+          "PUBL_MONA_CD": "L7T64271,17M85910,TST4507I,JC14718Q,RO593601,2NV6751W,T465023H,VCP96419,2N793392",
+          "RST_PROPOSER": "정일영",
+          "PUBL_PROPOSER": "김수흥,소병철,안규백,윤준병,이동주,장철민,주철현,허종식,홍성국"
+        }
+      ]
+    }
+  ]
+}

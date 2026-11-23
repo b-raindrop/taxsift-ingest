@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/BILLJUDGECONF",
+  "params": {
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "2",
+    "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8"
+  },
+  "requested_at": "2026-11-23T11:05:49+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 1794,
+  "note": "KEY를 보내지 않았다(키 없이 보내면 sample로 처리된다고 안내됨). list_total_count는 7이지만 pSize와 관계없이 row는 5건만 왔다(두 번째 쪽은 요청하지 않았다). 응답 전체. 심사 경과 회의 이력이며 제안이유·보고서 본문 필드는 없다."
+}

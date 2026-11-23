@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/BILLINFODETAIL",
+  "params": {
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "2",
+    "BILL_ID": "PRC_O2W0N0X7Z1T0X1D7F1A6U0A9R6X0K9"
+  },
+  "requested_at": "2026-11-23T11:04:58+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 870,
+  "note": "KEY를 보내지 않았다(키 없이 보내면 sample 키로 처리되며 호출 건수·응답 행 수에 제한이 있다고 안내됨). 법인세법 일부개정법률안(의안번호 2101803). 응답 전체."
+}

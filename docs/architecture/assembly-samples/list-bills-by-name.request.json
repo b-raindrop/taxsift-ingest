@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/nzmimeepazxkubdpn",
+  "params": {
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "10",
+    "AGE": "21",
+    "BILL_NAME": "상속세 및 증여세법 일부개정법률안",
+    "PROC_RESULT": "대안반영폐기"
+  },
+  "requested_at": "2026-11-23T11:03:14+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 5416,
+  "note": "KEY를 보내지 않았다(키 없이 보내면 sample로 처리된다고 안내됨). pSize=10을 줬으나 list_total_count 20 중 row는 5건만 왔다. 응답 전체를 남겼다."
+}

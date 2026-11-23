@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/BPMBILLSUMMARY",
+  "params": {
+    "Type": "json",
+    "KEY": "sample",
+    "pIndex": "1",
+    "pSize": "2",
+    "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8"
+  },
+  "requested_at": "2026-11-23T11:05:58+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 163,
+  "note": "KEY=sample을 명시해 보냈다. 법률안 제안이유 서비스(BPMBILLSUMMARY)는 ERROR-290이 왔고, 같은 서비스를 KEY 없이 보내면 ERROR-300이었다(s1, 표본 생략). 서비스 이름은 추정이었으나 ERROR-310이 아니라 ERROR-290이므로 존재하는 것으로 본다."
+}

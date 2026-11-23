@@ -1,0 +1,47 @@
+{
+  "BILLINFODETAIL": [
+    {
+      "head": [
+        {
+          "list_total_count": 1
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "BILL_ID": "PRC_O2W0N0X7Z1T0X1D7F1A6U0A9R6X0K9",
+          "BILL_NO": "2101803",
+          "BILL_NM": "법인세법 일부개정법률안",
+          "PPSR_KIND": "의원",
+          "PPSR": "고용진의원 등 13인",
+          "PPSL_DT": "2020-07-10",
+          "PPSL_SESS": "380",
+          "JRCMIT_NM": "기획재정위원회",
+          "JRCMIT_CMMT_DT": "2020-07-10",
+          "JRCMIT_PRSNT_DT": "2020-07-28",
+          "JRCMIT_PROC_DT": "2020-07-28",
+          "JRCMIT_PROC_RSLT": "원안가결",
+          "LAW_CMMT_DT": "2020-07-28",
+          "LAW_PRSNT_DT": "2020-08-03",
+          "LAW_PROC_DT": "2020-08-03",
+          "LAW_PROC_RSLT": "수정가결",
+          "RGS_PRSNT_DT": "2020-08-04",
+          "RGS_RSLN_DT": "2020-08-04",
+          "RGS_CONF_NM": "제380회 국회(임시회) 제8차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": "2020-08-07",
+          "PROM_LAW_NM": "법인세법",
+          "PROM_DT": "2020-08-18",
+          "PROM_NO": "17476"
+        }
+      ]
+    }
+  ]
+}
