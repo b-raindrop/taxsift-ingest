@@ -10,6 +10,7 @@
 | 빌드 도구 | rustc 1.100.0, cargo 1.100.0 |
 | 확인한 때 | 2026-11-21 16:52~16:58 KST, macOS(arm64) |
 | 확인한 원천 | 국가법령정보 Open API(law.go.kr), 국세법령정보시스템(taxlaw.nts.go.kr) |
+| 추가 확인 | 2026-11-23 11:12~11:14 KST, 출력 계약 1.4(#54). 5절의 관련 문서 쪽 나눔만 확인했다 |
 
 예시 출력은 두 가지로 나뉜다. **실측**은 위 시각에 실제로 실행해 받은 값이다. 출력이 길어서 줄일 때는 쓴 `jq` 필터를 명령과 함께 적었다. 필터 없이 적은 값은 실제 출력의 필드 이름과 구조 그대로다. **설명용**은 형식을 보이려고 만든 값이다. 원천 자료는 계속 바뀌므로 실측 값도 다시 실행하면 달라질 수 있다.
 
@@ -198,6 +199,7 @@ taxsift-ingest precedent get --number 조심2026서2119
 | `producing_org` | 생산기관. 이름을 확인하지 못한 코드는 `name`이 `null`이다 |
 | `related_laws` | 원천이 붙인 관련 법령 이름. 조문 링크가 아니다 |
 | `full_text` | 본문. `truncated`가 `true`면 `next_offset`을 `--offset`에 넣어 이어 읽는다 |
+| `related_documents` | 관련 문서 목록. 기본은 앞 20건이다. `truncated`가 `true`면 `next_offset`을 `--related-offset`에 넣어 다음 쪽을 받는다. `--related-limit`(최대 1,000)으로 한 번에 받을 건수를 바꾼다. 실측: `심사-양도-2025-0010`의 관련 문서는 1,826건이었고, `--related-limit 1000`으로 두 번(1,000건, 826건) 받아 모두 받았다. 두 번째는 캐시에서 채워 원천 요청이 없었다 |
 | `attachments` | 항상 `null`. 첨부를 해석하지 않는다는 뜻이고 "첨부 없음"이 아니다 |
 
 ## 6. 에이전트 절차
@@ -210,7 +212,7 @@ taxsift-ingest precedent get --number 조심2026서2119
    - 국세 문서번호: `ambiguous`(같은 번호의 문서가 여럿)는 후보 목록을 보여 주거나 날짜(`produced_date`)·기관(`producing_org`)으로 좁힌 뒤 고른 후보의 `id`로 `get --id`를 실행한다.
    - `lookup_incomplete`(확인 한도에 걸림)는 후보가 0건일 수 있다. 후보가 있으면 위와 같이 좁히고, 없으면 `search`에 문서번호나 제목 낱말을 넣어 직접 찾는다.
 5. 추천 명령(`error.suggested_commands`)은 실행하기 전에 확인한다. 이 문자열은 POSIX 셸(bash, zsh)용으로 작은따옴표 인용을 한 것이다. Windows `cmd.exe`나 PowerShell에 그대로 넣으면 인용이 다르게 해석되어, 검색어에 든 `&` 같은 문자가 다른 명령으로 실행될 수 있다. 에이전트가 다시 실행할 때는 셸 문자열로 넘기지 않는다. POSIX 셸 규칙으로 낱말을 나눠 인자 배열로 실행 파일을 직접 부르고, 첫 낱말이 `taxsift-ingest`인지 확인한다. 검색어 같은 값이 사용자가 준 값과 같은지도 확인한다.
-6. 원문이 부족하면 멈추고 더 읽는다. `full_text.truncated`이면 `--offset`으로 이어 읽는다. `conclusion.status`가 `notice_only`이면 결론을 본문에서 찾는다. `full_text.status`가 `not_provided`이면 원천이 본문을 주지 않은 것이므로 내용을 추측해 채우지 않는다.
+6. 원문이 부족하면 멈추고 더 읽는다. `full_text.truncated`이면 `--offset`으로 이어 읽는다. 관련 문서가 더 필요하고 `related_documents.truncated`이면 `--related-offset`으로 다음 쪽을 받는다. `conclusion.status`가 `notice_only`이면 결론을 본문에서 찾는다. `full_text.status`가 `not_provided`이면 원천이 본문을 주지 않은 것이므로 내용을 추측해 채우지 않는다.
 7. 자료 사이의 관계를 만들지 않는다. 해석례와 조문, 판례와 해석례가 서로 관련 있다는 판단은 원문 근거가 있을 때만 한다. `related_laws`에 있는 이름도 그 조문의 특정 시행본을 가리키지 않는다.
 
 ### 오류별 다음 행동

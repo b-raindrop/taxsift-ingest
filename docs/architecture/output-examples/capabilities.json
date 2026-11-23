@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.3",
+  "schema_version": "1.4",
   "kind": "capabilities",
   "cli_version": "0.1.0",
   "global_arguments": [
@@ -42,7 +42,9 @@
         { "name": "--id", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
         { "name": "--number", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
         { "name": "--max-chars", "kind": "option", "value_type": "integer", "required": false, "default": 20000, "min": 1, "max": 200000, "values": null, "status": "supported", "issue": null },
-        { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null }
+        { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--related-offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--related-limit", "kind": "option", "value_type": "integer", "required": false, "default": 20, "min": 1, "max": 1000, "values": null, "status": "supported", "issue": null }
       ],
       "constraints": ["exactly one of --id or --number"]
     },
@@ -79,7 +81,9 @@
         { "name": "--id", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
         { "name": "--number", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
         { "name": "--max-chars", "kind": "option", "value_type": "integer", "required": false, "default": 20000, "min": 1, "max": 200000, "values": null, "status": "supported", "issue": null },
-        { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null }
+        { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--related-offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--related-limit", "kind": "option", "value_type": "integer", "required": false, "default": 20, "min": 1, "max": 1000, "values": null, "status": "supported", "issue": null }
       ],
       "constraints": ["exactly one of --id or --number"]
     },

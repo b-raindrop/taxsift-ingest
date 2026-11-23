@@ -142,6 +142,8 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `--number` | 문서번호 | — | 앞뒤 공백을 지운 뒤 1자 이상 | MVP |
 | `--max-chars` | 정수 | `20000` | 1 이상 200,000 이하 | MVP |
 | `--offset` | 정수 | `0` | 0 이상 | MVP |
+| `--related-offset` | 정수 | `0` | 0 이상. 0보다 크면 관련 문서 전체 건수보다 작아야 한다 | #54 |
+| `--related-limit` | 정수 | `20` | 1 이상 1,000 이하 | #54 |
 
 `--id`와 `--number`는 둘 중 하나만 줘야 한다. 둘 다 주거나 둘 다 빠지면 `invalid_argument`다.
 
@@ -182,9 +184,17 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - `--offset`은 본문 앞에서 건너뛸 글자 수다.
 - 본문이 잘렸으면 출력에 잘렸다는 표시, 전체 글자 수, 이어 읽을 `--offset` 값을 넣는다(필드 이름은 #4). 에이전트는 같은 명령에 그 값을 `--offset`으로 줘서 이어 읽는다.
 - `--offset`의 기본값 0은 본문이 비어 있거나 원천이 본문을 주지 않은 문서에서도 허용한다. 이때는 메타데이터와 본문 미제공 상태를 출력한다(상태 표현은 #4). 0보다 큰 `--offset`이 전체 글자 수 이상이면 `invalid_argument`다.
-- 본문 외의 메타데이터(문서번호, 제목, 요지 등)는 자르지 않는다.
+- 본문 외의 메타데이터(문서번호, 제목, 요지 등)는 자르지 않는다. 관련 문서 목록만 아래 규칙으로 나눠 받는다.
 - 같은 문서를 이어 읽는 요청은 TTL 안에서 캐시에서 채운다(12절). 원천에 다시 요청하지 않고, `--no-cache`를 주면 새로 읽는다.
-- 관련 문서 목록처럼 한 문서에 1,820건까지 오는 값(#1 6절)의 처리는 #4와 #7에서 정한다.
+
+### 관련 문서 목록
+
+관련 문서(`trilPsagList`)는 한 문서에 1,826건까지 왔다(2026-11-23, 심사청구 `심사-양도-2025-0010`과 과세기준자문 `기준-2025-법규재산-0116`). 원천은 상세 응답 한 번에 목록 전체를 주고 목록만 따로 받는 요청이 없다(source-interface.md 6절).
+
+- `--related-offset`은 목록 앞에서 건너뛸 건수이고, `--related-limit`은 출력에 넣을 최대 건수다. 기본값(0, 20)이면 1.3까지와 같은 앞 20건이 나온다.
+- 뒤에 남은 항목이 있으면 출력의 `related_documents.next_offset`에 다음 `--related-offset` 값을 넣는다(필드는 output-contract.md 4절). 에이전트는 같은 명령에 그 값을 주어 다음 쪽을 받는다. 상세 응답이 캐시에 있으므로 원천 요청은 늘지 않는다.
+- `--related-limit`이 범위를 벗어나면 요청 전에 `invalid_argument`다. 0보다 큰 `--related-offset`이 전체 건수 이상이면 응답을 받은 뒤 `invalid_argument`다.
+- 최댓값 1,000은 실측한 최대 1,826건을 두 번에 받는 크기다. 한 번에 전부 내지 않아 출력 크기가 묶인다.
 
 ## 8. 법령 (`law`)
 
@@ -291,6 +301,8 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest precedent search "부당행위계산부인" --type tribunal` | 성공. 심판청구 최대 10건 |
 | `taxsift-ingest precedent get --number 조심-2026-서-2119` | 성공. 압축형 `조심2026서2119`도 같다 |
 | `taxsift-ingest precedent get --number 서울행정법원-2025-구합-55962` | 성공. 사건번호가 같은 판결이 둘 이상이면 `ambiguous`이고 후보마다 생산일자·생산기관을 낸다 |
+| `taxsift-ingest precedent get --number 심사-양도-2025-0010 --related-offset 20 --related-limit 5` | 성공. 관련 문서 1,826건 가운데 21~25번째, `next_offset` 25 |
+| `taxsift-ingest ruling get --id 200000000000024072 --related-limit 0` | `invalid_argument`. 1 이상 1,000 이하 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --limit 500` | `invalid_argument`. 최댓값 50 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --from 2025-13-01` | `invalid_argument`. 없는 날짜 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --from 2025-12-31 --to 2025-01-01` | `invalid_argument`. 시작일이 끝일보다 늦음 |

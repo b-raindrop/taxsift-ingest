@@ -2,11 +2,11 @@
 
 use serde::{Serialize, Serializer};
 
-use super::detail::MAX_CHARS_LIMIT;
+use super::detail::{MAX_CHARS_LIMIT, check_related_limit};
 use serde_json::{Value, json};
 
-use super::Document;
 use super::codes;
+use super::{Document, RelatedPage};
 use super::{
     Group, NtsClient, NtsType, SEARCH_ACTION_ID, SEARCH_TTL_MS, invalid, page_rows, str_field,
     strip_highlight,
@@ -93,6 +93,7 @@ impl<T: Transport> NtsClient<T> {
         number: &str,
         max_chars: usize,
         offset: usize,
+        related: RelatedPage,
     ) -> Result<Document, Error> {
         let number = number.trim();
         if number.is_empty() {
@@ -109,6 +110,7 @@ impl<T: Transport> NtsClient<T> {
                 "1 이상 200000 이하여야 한다",
             ));
         }
+        check_related_limit(related.limit)?;
         let checked = self.check_collection(group, number)?;
         match checked.matches.as_slice() {
             [_, _, ..] => Err(Error::Ambiguous {
@@ -116,7 +118,7 @@ impl<T: Transport> NtsClient<T> {
                 complete: checked.complete,
                 candidates: checked.matches,
             }),
-            [only] if checked.complete => self.get_by_id(&only.id, max_chars, offset),
+            [only] if checked.complete => self.get_by_id(&only.id, max_chars, offset, related),
             [_] => Err(incomplete(
                 number,
                 vec![(group, &checked)],

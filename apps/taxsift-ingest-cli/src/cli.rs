@@ -210,6 +210,12 @@ pub struct GetArgs {
     /// 본문에서 건너뛸 글자 수
     #[arg(long, default_value_t = 0)]
     pub offset: usize,
+    /// 관련 문서 목록에서 건너뛸 건수
+    #[arg(long, default_value_t = 0)]
+    pub related_offset: usize,
+    /// 관련 문서 목록에 넣을 최대 건수
+    #[arg(long, default_value_t = nts::DEFAULT_RELATED_LIMIT)]
+    pub related_limit: usize,
 }
 
 #[derive(Args, Debug)]
