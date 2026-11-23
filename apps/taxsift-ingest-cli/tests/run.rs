@@ -2598,6 +2598,36 @@ fn law_versions_of_a_missing_law_is_not_found_exit_four() {
 }
 
 #[test]
+fn law_versions_unpadded_law_id_suggests_the_padded_command() {
+    let run = run_law_without_oc(&["law", "versions", "--law-id", "14989"], vec![]);
+    let error = failure(&run);
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(
+        error["suggested_commands"],
+        serde_json::json!(["taxsift-ingest law versions --law-id 014989"])
+    );
+}
+
+#[test]
+fn law_versions_list_that_cannot_be_completed_is_source_format_exit_seven() {
+    let body: serde_json::Value = serde_json::from_str(&versions_two_dates_body()).unwrap();
+    let rows = body["LawSearch"]["law"].as_array().unwrap().clone();
+    let page = |n: &str| {
+        serde_json::json!({"LawSearch": {"totalCnt": "6", "page": n, "law": rows}}).to_string()
+    };
+    // 6건이라는데 두 쪽 모두 같은 4행이다.
+    let run = run_law(
+        &["law", "versions", "--law-id", "014989"],
+        vec![json_response(&page("1")), json_response(&page("2"))],
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 7);
+    assert_eq!(error["code"], "source_format");
+    assert_eq!(error["details"]["reason"], "unexpected_structure");
+    assert!(run.outcome.stdout.is_empty());
+}
+
+#[test]
 fn law_versions_rejects_no_cache_naming_the_command() {
     let run = run_offline(&["law", "versions", "--law-id", "014989", "--no-cache"]);
     let error = failure(&run);

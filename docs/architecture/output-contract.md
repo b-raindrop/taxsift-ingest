@@ -268,9 +268,9 @@
 
 `law_version_list`는 법령ID 하나의 시행본 목록이다(#53). `request`는 `{law_id}`다.
 
-- `items[]`는 원천(`lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes`) 순서 그대로, 시행일자 내림차순이다. 연혁·현행·시행예정을 모두 담고 `status`로 구분한다. 목록 응답이라 `law_key`는 `null`이다.
+- `items[]`는 원천(`lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes`) 순서 그대로, 시행일자 내림차순이다. 연혁·현행·시행예정을 모두 담고 `status`로 구분한다. 원천이 세 값 밖의 `현행연혁코드`를 주면 `status`는 `null`이다(`law search`와 같다). 목록 응답이라 `law_key`는 `null`이다.
 - 시행본 하나는 (`law_serial_no`, `effective_date`)로 가리킨다. 같은 공포본이 시행일만 다른 두 행으로 오면 두 항목이다(예시 `law-versions.json`). 같은 시행일자에 공포본이 둘 이상일 수도 있다.
-- `total`은 `items`의 건수다. 원천 목록을 끝까지 받았을 때만 출력하므로 원천 `totalCnt`와 같다. 끝까지 받지 못하면 일부를 내지 않고 `source_format`(`unexpected_structure`)이다. 법령ID가 없으면 `not_found`(`target` `law`)다.
+- `total`은 `items`의 건수다. 받은 서로 다른 행 수가 원천 `totalCnt`와 정확히 같을 때만 출력하므로 원천 `totalCnt`와 같다. 끝까지 받지 못하거나 건수가 맞지 않으면 일부를 내지 않고 `source_format`(`unexpected_structure`)이다(cli-spec.md 8절). 법령ID가 없으면 `not_found`(`target` `law`)다.
 - 페이지를 나누지 않는다. 실측한 상속세 및 증여세법(`001561`)은 95건이었다(2026-11-23).
 
 `article`의 필드:

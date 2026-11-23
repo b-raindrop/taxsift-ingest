@@ -364,11 +364,14 @@ impl<T: Transport> LawClient<T> {
     }
 
     /// 법령ID 하나의 시행본 목록. `lawSearch.do?target=eflaw&LID=`를 전체 건수만큼 넘기며 받는다.
-    /// 목록을 끝까지 받지 못하면(빈 쪽, 같은 쪽 반복, 쪽 상한) 일부만 돌려주지 않고 실패한다(#53).
+    /// 받은 서로 다른 행이 첫 쪽의 `totalCnt`와 정확히 같을 때만 돌려준다(#53). 빈 쪽, 같은 쪽 반복,
+    /// 쪽 상한, 요청보다 많은 행, 쪽마다 다른 `totalCnt`, 전체 건수보다 많은 행은 실패다.
+    /// 완전히 같은 행이 두 번 오면 한 항목으로 세므로, 원천이 그 행을 건수에 넣었다면 끝까지 받지 못해 실패한다.
     pub fn versions(&self, law_id: &str) -> Result<LawVersionList, Error> {
         validate_law_id(law_id)?;
         let mut items = Vec::new();
         let mut seen_rows = std::collections::HashSet::new();
+        let mut expected_total: Option<u64> = None;
         let mut page: u64 = 1;
         loop {
             let body = self.fetch(
@@ -383,14 +386,21 @@ impl<T: Transport> LawClient<T> {
                 ],
             )?;
             let (total, rows) = search_rows(&body)?;
-            if total == 0 {
-                return Err(Error::NotFound {
-                    target: NotFoundTarget::Law {
-                        law_id: law_id.to_string(),
-                    },
-                });
+            match expected_total {
+                None if total == 0 => {
+                    return Err(Error::NotFound {
+                        target: NotFoundTarget::Law {
+                            law_id: law_id.to_string(),
+                        },
+                    });
+                }
+                None => expected_total = Some(total),
+                Some(first) if first != total => return Err(body.unexpected()),
+                Some(_) => {}
             }
-            if total.div_ceil(VERSION_PAGE_SIZE) > MAX_VERSION_PAGES {
+            if total.div_ceil(VERSION_PAGE_SIZE) > MAX_VERSION_PAGES
+                || rows.len() as u64 > VERSION_PAGE_SIZE
+            {
                 return Err(body.unexpected());
             }
             let before = seen_rows.len();
@@ -403,7 +413,11 @@ impl<T: Transport> LawClient<T> {
                     items.push(search_row_version(row).ok_or_else(|| body.unexpected())?);
                 }
             }
-            if seen_rows.len() as u64 >= total {
+            let seen = seen_rows.len() as u64;
+            if seen > total {
+                return Err(body.unexpected());
+            }
+            if seen == total {
                 self.reject_echoed_oc(&body, &items)?;
                 return Ok(LawVersionList {
                     total: items.len(),

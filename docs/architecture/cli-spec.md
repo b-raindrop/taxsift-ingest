@@ -93,6 +93,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `law search` | 예정 | #19 | `lawSearch.do?target=law` | #2 5절 |
 | `law get` | 예정 | #19 | `lawService.do?target=eflaw` | #2 6·8절 |
 | `law article` | 예정 | #19 | `lawService.do?target=law&JO=` 또는 `target=eflaw&MST=&efYd=&JO=` | #2 7·8절 |
+| `law versions` | 지원 | #53 | `lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes` | law-interface.md 8절 |
 
 지금은 예정 상태인 명령이 없다(#12로 모두 지원). `capabilities`의 `status`는 모두 `supported`다.
 
@@ -216,7 +217,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - `law search`의 정렬, 본문 검색(`search=2`), 시행일·공포일 범위는 조사에서 확인하지 않아 두지 않는다.
 - `--as-of`가 없으면 현행 시행본을 조회한다(`target=eflaw&ID=`). 현행 시행일은 이 응답의 시행일자로 판단한다(#2 6절).
 - `--as-of`가 있으면 시행본 목록에서 시행일자가 기준일 이하인 가장 늦은 시행본을 고르고, 그 시행본의 법령일련번호와 시행일자로 조회한다(#2 8절). 그런 시행본이 없으면 `not_found`다. 시행본 목록이 길면 페이지를 넘긴다.
-- `law versions`는 법령ID 하나의 시행본(연혁·현행·시행예정)을 원천 순서인 시행일자 내림차순으로 모두 낸다. 원천 목록을 100행씩 넘기며 끝까지 받고, 끝까지 받지 못하면(빈 쪽, 같은 쪽 반복, 20쪽 상한) 일부만 내지 않고 `source_format`으로 끝낸다. 같은 공포본이 시행일만 다른 두 행으로 오면 두 항목으로 낸다. 항목의 시행일자를 `law get --as-of`에 넣으면 그 시행본을 읽는다. 다만 같은 시행일자에 공포본이 둘 이상인 날이 있다(law-interface.md 8절). 이런 날의 `--as-of`는 그중 한 시행본을 고르며, 선택 규칙은 정하지 않았다.
+- `law versions`는 법령ID 하나의 시행본(연혁·현행·시행예정)을 원천 순서인 시행일자 내림차순으로 모두 낸다. 원천 목록을 100행씩 넘기며 받고, 받은 서로 다른 행 수가 첫 쪽의 `totalCnt`와 정확히 같을 때만 출력한다. 빈 쪽, 같은 쪽 반복, 20쪽 상한, 요청한 100행보다 많은 행, 쪽마다 다른 `totalCnt`, `totalCnt`보다 많은 행이면 일부만 내지 않고 `source_format`으로 끝낸다. 완전히 같은 행이 두 번 오면 한 항목으로 세므로 원천이 그 행을 건수에 넣었다면 같은 이유로 실패한다. 같은 공포본이 시행일만 다른 두 행으로 오면 두 항목으로 낸다. 항목의 시행일자를 `law get --as-of`에 넣으면 그 시행본을 읽는다. 다만 같은 시행일자에 공포본이 둘 이상인 날이 있다(law-interface.md 8절). 이런 날의 `--as-of`는 그중 한 시행본을 고르며, `현행`인 행을 고른다는 보장이 없다.
 - 법령ID가 없으면 `not_found`, 요청한 조문이 없으면 `not_found`다. 오류에 어느 쪽이 없는지 넣는다.
 
 ### 조문 번호 (`--article`)

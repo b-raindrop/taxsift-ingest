@@ -1702,6 +1702,106 @@ fn versions_page_without_new_rows_before_the_total_is_unexpected_structure() {
     assert_unexpected_structure(client.versions("001561").unwrap_err());
 }
 
+/// `n`개의 서로 다른 행(법령ID 001561, 시행일자만 다르다).
+fn distinct_rows(n: usize) -> Vec<Value> {
+    let body = lid_sample("versions-eflaw-lid");
+    let row = body["LawSearch"]["law"][1].clone();
+    (0..n)
+        .map(|i| {
+            let mut r = row.clone();
+            r["법령일련번호"] = json!(format!("{}", 100_000 + i));
+            r
+        })
+        .collect()
+}
+
+#[test]
+fn versions_more_rows_than_the_total_is_unexpected_structure() {
+    let rows = distinct_rows(5);
+    let client = versions_client(vec![lid_page(3, 1, &rows)]);
+
+    assert_unexpected_structure(client.versions("001561").unwrap_err());
+}
+
+#[test]
+fn versions_page_with_more_rows_than_requested_is_unexpected_structure() {
+    let rows = distinct_rows(101);
+    let client = versions_client(vec![lid_page(150, 1, &rows)]);
+
+    assert_unexpected_structure(client.versions("001561").unwrap_err());
+}
+
+#[test]
+fn versions_total_changing_between_pages_is_unexpected_structure() {
+    let rows = distinct_rows(5);
+    for later_total in [4, 6, 0] {
+        let client = versions_client(vec![
+            lid_page(5, 1, &rows[..3]),
+            lid_page(later_total, 2, &rows[3..]),
+        ]);
+        let error = client.versions("001561").unwrap_err();
+        assert!(
+            matches!(
+                error,
+                Error::SourceFormat {
+                    reason: FormatReason::UnexpectedStructure,
+                    ..
+                }
+            ),
+            "둘째 쪽 totalCnt {later_total}: {error:?}"
+        );
+    }
+}
+
+#[test]
+fn versions_empty_page_before_the_total_is_unexpected_structure() {
+    let rows = distinct_rows(5);
+    let empty = json!({"LawSearch": {"totalCnt": "5", "page": "2"}}).to_string();
+    let client = versions_client(vec![lid_page(5, 1, &rows[..3]), empty]);
+
+    assert_unexpected_structure(client.versions("001561").unwrap_err());
+}
+
+#[test]
+fn versions_total_over_twenty_pages_fails_on_the_first_page() {
+    let rows = distinct_rows(100);
+    let client = versions_client(vec![lid_page(2001, 1, &rows)]);
+
+    assert_unexpected_structure(client.versions("001561").unwrap_err());
+    assert_eq!(requests(client.transport()).len(), 1);
+}
+
+#[test]
+fn versions_stop_after_twenty_pages_without_reaching_the_total() {
+    // 쪽마다 99행만 오면 20쪽(1,980행)으로 2,000건을 채우지 못한다. 21쪽은 요청하지 않는다.
+    let rows = distinct_rows(1980);
+    let pages = rows
+        .chunks(99)
+        .enumerate()
+        .map(|(i, chunk)| lid_page(2000, i + 1, chunk))
+        .collect();
+    let client = versions_client(pages);
+
+    assert_unexpected_structure(client.versions("001561").unwrap_err());
+    assert_eq!(requests(client.transport()).len(), 20);
+}
+
+#[test]
+fn versions_later_page_with_another_law_or_the_key_is_unexpected_structure() {
+    let rows = distinct_rows(5);
+    let mut other = rows.clone();
+    other[4]["법령ID"] = json!("003814");
+    let mut echoed = rows.clone();
+    echoed[4]["법령명한글"] = json!(format!("상속세 {OC}"));
+    for later in [other, echoed] {
+        let client = versions_client(vec![
+            lid_page(5, 1, &rows[..3]),
+            lid_page(5, 2, &later[3..]),
+        ]);
+        assert_unexpected_structure(client.versions("001561").unwrap_err());
+    }
+}
+
 #[test]
 fn versions_of_a_missing_law_id_is_not_found_law() {
     let client = versions_client(vec![sample(
