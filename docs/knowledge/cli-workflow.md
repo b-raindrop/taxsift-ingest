@@ -23,10 +23,26 @@
 | `law` | 법률·시행령·시행규칙, 조문, 시행본 | 국가법령정보 Open API | 필요(`LAW_OC`) |
 | `ruling` | 해석례: 질의회신(`inquiry`), 사전답변(`advance-ruling`), 과세기준자문(`standard-advice`) | 국세법령정보시스템 | 필요 없음 |
 | `precedent` | 결정례·판례: 심사청구(`review`), 심판청구(`tribunal`), 법원 판례(`court`) | 국세법령정보시스템 | 필요 없음 |
+| `case` | 법원 판결(`court`, 하급심 포함), 헌법재판소 결정(`constitutional`) | 국가법령정보 Open API | 필요(`LAW_OC`) |
 
 - 한 자료는 한 원천에서만 가져온다. 한쪽 원천이 실패해도 다른 원천으로 대신 조회하지 않고 오류로 끝난다.
-- 결정례·판례는 국세법령정보시스템에 수록된 자료만 찾는다. 전국의 모든 결정·판결이 아니다.
+- `precedent`의 결정례·판례는 국세법령정보시스템에 수록된 자료만 찾는다. 전국의 모든 결정·판결이 아니다. 그 밖의 법원 판결과 헌법재판소 결정은 `case` 그룹으로 찾는다. 두 그룹은 서로 다른 자료 유형이라 같은 사건이 양쪽에 나올 수 있고, 한쪽이 실패해도 다른 쪽으로 대신 조회하지 않는다.
 - 지원 명령, 허용 값, 범위는 `taxsift-ingest capabilities`가 JSON으로 알려 준다. 이 문서와 다르면 `capabilities`가 맞다.
+- `case`는 사건번호를 법원·재판소 이름 없이 `2021두55364`, `2009헌바146`처럼 준다. 공백은 모두 지우고 비교하므로 `대법원 2021두55364`는 일치하지 않는다. 응답은 캐시하지 않고(`--no-cache`는 받지 않는다), 출력에는 출처 `법제처 국가법령정보센터`가 `attribution`으로 붙는다.
+
+사건번호를 아는 판결·결정을 읽는 순서(명령 형식은 cli-spec.md 8절이고, 이 가이드에서 실행해 확인한 값은 아니다):
+
+```sh
+# 1. 사건번호로 바로 읽는다. 원천 읽기는 목록과 본문 2회다.
+taxsift-ingest case get --type court --number 2021두55364
+# 2. 사건번호를 모르면 검색해서 결과의 id를 얻고, id로 읽는다.
+taxsift-ingest case search 상속세 --type court --scope body --limit 20
+taxsift-ingest case get --type court --id 618305
+# 3. 본문이 잘리면 next_offset으로 이어 읽는다.
+taxsift-ingest case get --type court --id 618305 --offset 20000
+```
+
+`ambiguous`면 후보의 `id`로 `case get --id`를 다시 실행하고, `lookup_incomplete`면 후보가 맞는지 확인하거나 `case search`로 직접 찾는다. `not_found`의 `target`이 `case`이고 `--id`였으면 국세법령정보시스템 출처 행의 일련번호일 수 있다.
 
 ## 2. 준비
 

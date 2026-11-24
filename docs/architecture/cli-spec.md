@@ -97,9 +97,9 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `law get` | 예정 | #19 | `lawService.do?target=eflaw` | #2 6·8절 |
 | `law article` | 예정 | #19 | `lawService.do?target=law&JO=` 또는 `target=eflaw&MST=&efYd=&JO=` | #2 7·8절 |
 | `law versions` | 지원 | #53 | `lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes` | law-interface.md 8절 |
-| `case search`, `case get` | 예정 | #60 | `lawSearch.do?target=prec&datSrcNm=대법원`·`target=detc`, `lawService.do?target=prec`·`detc` | law-precedent-interface.md |
+| `case search`, `case get` | 지원 | #60 | `lawSearch.do?target=prec&datSrcNm=대법원`·`target=detc`, `lawService.do?target=prec`·`detc` | law-precedent-interface.md |
 
-`law`·`ruling`·`precedent`에는 예정 상태인 명령이 없다(#12로 모두 지원). `case` 명령은 #60에서 구현한다. 구현 전 CLI에는 `case`가 없고 `capabilities`에도 나오지 않는다.
+`law`·`ruling`·`precedent`·`case`에는 예정 상태인 명령이 없다(`case`는 #60으로 지원). `case`는 `capabilities`에 나온다.
 
 ## 5. 검색 (`ruling search`, `precedent search`)
 
@@ -370,11 +370,11 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest law get --law-id 001561 --include supplementary-provisions --include revision-reason` | 성공. 부칙 63건과 제개정이유를 본문과 함께 낸다(2026-11-23 실측). `amendment_text`는 `null` |
 | `taxsift-ingest law get --law-id 001561 --include appendix` | `invalid_argument`. 허용 값 `supplementary-provisions`, `amendment-text`, `revision-reason` |
 | `taxsift-ingest law versions --law-id 1561` | `invalid_argument`. 추천 명령 `taxsift-ingest law versions --law-id 001561` |
-| `taxsift-ingest case get --type court --number 2021두55364` | 성공. 데이터출처 `대법원` 행 `618305`의 판결문(예정, #60) |
-| `taxsift-ingest case get --type constitutional --number 2009헌바146` | 성공. 헌재결정례 `17614`(예정, #60) |
-| `taxsift-ingest case search 상속세 --type court --scope body --limit 20` | 성공. 본문에 "상속세"가 든 법원 판결 최대 20건(예정, #60) |
-| `taxsift-ingest case get --type court --id 608773` | `not_found`. 국세법령정보시스템 출처 행이라 원천이 본문을 주지 않는다(예정, #60) |
-| `taxsift-ingest case search 상속세` | `invalid_argument`. `--type` 누락, 허용 값 `court`, `constitutional`(예정, #60) |
+| `taxsift-ingest case get --type court --number 2021두55364` | 성공. 데이터출처 `대법원` 행 `618305`의 판결문(#60) |
+| `taxsift-ingest case get --type constitutional --number 2009헌바146` | 성공. 헌재결정례 `17614`(#60) |
+| `taxsift-ingest case search 상속세 --type court --scope body --limit 20` | 성공. 본문에 "상속세"가 든 법원 판결 최대 20건(#60) |
+| `taxsift-ingest case get --type court --id 608773` | `not_found`. 국세법령정보시스템 출처 행이라 원천이 본문을 주지 않는다(#60) |
+| `taxsift-ingest case search 상속세` | `invalid_argument`. `--type` 누락, 허용 값 `court`, `constitutional`(#60) |
 | `taxsift-ingest capabilities` | 성공. 명령·옵션 목록 JSON |
 | `taxsift-ingest cache clear` | 성공. `cache_result` JSON(`removed`로 파일이 있었는지 알린다) |
 | `taxsift-ingest cache clear --no-cache` | `invalid_argument`. `--no-cache`는 원천을 읽는 명령에만 쓴다 |

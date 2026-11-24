@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.7",
+  "kind": "error",
+  "error": {
+    "code": "ambiguous",
+    "exit_code": 5,
+    "retryable": false,
+    "message": "사건번호 2021두55364와 일치하는 판결·결정이 2건 이상이다.",
+    "hint": "첫 건을 고르지 않았다. 후보의 id로 다시 조회한다.",
+    "suggested_commands": [
+      "taxsift-ingest case get --type court --id 613141",
+      "taxsift-ingest case get --type court --id 618305"
+    ],
+    "details": {
+      "number": "2021두55364",
+      "complete": true,
+      "candidates": [
+        {
+          "type": "court",
+          "id": "613141",
+          "case_number": "2021두55364",
+          "case_name": "취득세 등 부과처분 취소",
+          "court_name": "대법원",
+          "decided_date": { "value": "2025-12-04", "raw": "2025.12.04" },
+          "decision_type": "처분청 패소",
+          "case_type_name": "일반행정"
+        },
+        {
+          "type": "court",
+          "id": "618305",
+          "case_number": "2021두55364",
+          "case_name": "취득세등부과처분취소",
+          "court_name": "대법원",
+          "decided_date": { "value": "2025-12-04", "raw": "2025.12.04" },
+          "decision_type": "판결",
+          "case_type_name": "일반행정"
+        }
+      ]
+    }
+  }
+}

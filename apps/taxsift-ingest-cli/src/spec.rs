@@ -32,7 +32,7 @@ pub fn limits(command: &str, arg: &str) -> (Option<i64>, Option<i64>) {
         "QUERY" | "<QUERY>" => (Some(1), Some(200)),
         "--exclude" => (Some(1), i64::try_from(nts::MAX_EXCLUDE_CHARS).ok()),
         "--page" => (Some(1), Some(1000)),
-        "--limit" if command == "law search" => (Some(1), Some(100)),
+        "--limit" if matches!(command, "law search" | "case search") => (Some(1), Some(100)),
         "--limit" => (Some(1), Some(50)),
         "--max-chars" => (Some(1), Some(200_000)),
         "--offset" | "--related-offset" => (Some(0), None),
@@ -59,7 +59,7 @@ pub fn source_of(command: &str) -> Option<&'static str> {
         "ruling search" | "ruling get" | "precedent search" | "precedent get" => {
             Some("taxlaw.nts.go.kr")
         }
-        c if c.starts_with("law ") => Some("law.go.kr"),
+        c if c.starts_with("law ") || c.starts_with("case ") => Some("law.go.kr"),
         _ => None,
     }
 }
@@ -89,6 +89,19 @@ pub fn constraints(command: &str) -> &'static [&'static str] {
         "law article" => &[
             "requires LAW_OC",
             "--article accepts 18, 18의2, 제18조, 제18조의2",
+            "not cached; --no-cache is not accepted",
+        ],
+        "case search" => &[
+            "requires LAW_OC",
+            "--type is court (data source 대법원, lower courts included) or constitutional",
+            "--scope name searches case names, body searches the full text",
+            "not cached; --no-cache is not accepted",
+        ],
+        "case get" => &[
+            "requires LAW_OC",
+            "exactly one of --id or --number",
+            "--number is the case number without court name (2021두55364); whitespace is removed before matching",
+            "--number reads the list first, then the body (2 source reads)",
             "not cached; --no-cache is not accepted",
         ],
         "cache clear" | "capabilities" => &["json output only", "--no-cache is not accepted"],

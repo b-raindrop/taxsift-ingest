@@ -8,7 +8,7 @@ use taxsift_ingest_core::Error;
 use taxsift_ingest_core::cache::{self, CACHE_FILE_NAME};
 use taxsift_ingest_core::config::LawOc;
 use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
-use taxsift_ingest_core::law::{self, LawClient, LawPart};
+use taxsift_ingest_core::law::{self, CaseType, LawClient, LawPart};
 use taxsift_ingest_core::model::{FullText, Source};
 use taxsift_ingest_core::nts::{
     self, BASE_URL, DateField, Document, Group, NtsClient, NtsType, RelatedPage, SearchRequest,
@@ -17,9 +17,9 @@ use taxsift_ingest_core::nts::{
 use taxsift_ingest_core::session::Session;
 
 use crate::cli::{
-    CacheCommand, Cli, Command, Format, GetArgs, LawArticleArgs, LawCommand, LawGetArgs,
-    LawSearchArgs, LawVersionsArgs, PrecedentCommand, PrecedentType, RulingCommand, RulingType,
-    SearchArgs,
+    CacheCommand, CaseCommand, CaseGetArgs, CaseSearchArgs, Cli, Command, Format, GetArgs,
+    LawArticleArgs, LawCommand, LawGetArgs, LawSearchArgs, LawVersionsArgs, PrecedentCommand,
+    PrecedentType, RulingCommand, RulingType, SearchArgs,
 };
 use crate::errors::{self, CliError};
 use crate::{Context, SCHEMA_VERSION, capabilities, spec, timefmt};
@@ -132,6 +132,12 @@ pub fn execute(cli: &Cli, ctx: &Context, session: &Session) -> Result<Value, Cli
         Command::Law {
             command: LawCommand::Versions(args),
         } => law_versions(args, env),
+        Command::Case {
+            command: CaseCommand::Search(args),
+        } => case_search(args, env),
+        Command::Case {
+            command: CaseCommand::Get(args),
+        } => case_get(args, env),
         Command::Cache { .. } if cli.format == Format::Text => {
             Err(errors::json_only(command_name(&cli.command)))
         }
@@ -150,6 +156,10 @@ fn command_name(command: &Command) -> &'static str {
     match command {
         Command::Cache { .. } => "cache clear",
         Command::Capabilities => "capabilities",
+        Command::Case { command } => match command {
+            CaseCommand::Search(_) => "case search",
+            CaseCommand::Get(_) => "case get",
+        },
         Command::Law { command } => match command {
             LawCommand::Search(_) => "law search",
             LawCommand::Get(_) => "law get",
@@ -651,4 +661,90 @@ fn law_search_command(query: &str, page: u32, limit: u32) -> String {
         command.push_str(&format!(" -- {}", shell_quote(query)));
     }
     command
+}
+
+// ---------- case ----------
+
+/// `case search`: 법원 판결이나 헌법재판소 결정 검색(#60).
+fn case_search(args: &CaseSearchArgs, env: &Env) -> Result<Value, CliError> {
+    let fail = |e: &Error| errors::from_core(e, "case search");
+    let query =
+        law::validate_case_search(&args.query, args.page, args.limit).map_err(|e| fail(&e))?;
+    let case_type = CaseType::from(args.case_type);
+    let result = law_client(env)?
+        .case_search(case_type, query, args.scope.into(), args.page, args.limit)
+        .map_err(|e| fail(&e))?;
+    let mut document = law_envelope(
+        "case_search_result",
+        json!({
+            "type": case_type.as_str(),
+            "query": query,
+            "scope": args.scope.name(),
+            "page": args.page,
+            "limit": args.limit,
+        }),
+        env,
+    );
+    document["pagination"] = json!(result.pagination);
+    document["items"] = json!(result.items);
+    Ok(document)
+}
+
+/// `case get`: 일련번호나 사건번호로 원문 조회(#60). 인자 검증은 키를 읽기 전에 끝낸다.
+fn case_get(args: &CaseGetArgs, env: &Env) -> Result<Value, CliError> {
+    let fail = |e: &Error| errors::from_core(e, "case get");
+    let case_type = CaseType::from(args.case_type);
+    /// 검증을 마친 조회 방법.
+    enum Lookup<'a> {
+        Id(&'a str),
+        Number(String),
+    }
+    // clap의 필수 인자 그룹이 `--id`와 `--number` 가운데 정확히 하나를 보장한다.
+    let lookup = match (args.id.as_deref(), args.number.as_deref()) {
+        (Some(id), _) => {
+            law::validate_case_id(id).map_err(|e| fail(&e))?;
+            Lookup::Id(id)
+        }
+        (None, Some(number)) => {
+            Lookup::Number(law::normalize_case_number(number).map_err(|e| fail(&e))?)
+        }
+        (None, None) => unreachable!("--id나 --number 하나는 clap이 보장한다"),
+    };
+    law::validate_max_chars(args.max_chars).map_err(|e| fail(&e))?;
+    let client = law_client(env)?;
+    let (by, id, number, result) = match &lookup {
+        Lookup::Id(id) => (
+            "id",
+            Some(*id),
+            None,
+            client.case_get_by_id(case_type, id, args.max_chars, args.offset),
+        ),
+        Lookup::Number(number) => (
+            "number",
+            None,
+            Some(number.as_str()),
+            client.case_get_by_number(case_type, number, args.max_chars, args.offset),
+        ),
+    };
+    let document = result.map_err(|e| fail(&e))?;
+    let mut output = law_envelope(
+        "case_document",
+        json!({
+            "type": case_type.as_str(),
+            "by": by,
+            "id": id,
+            "number": number,
+            "max_chars": args.max_chars,
+            "offset": args.offset,
+        }),
+        env,
+    );
+    output["case"] = json!(document.case);
+    output["holdings"] = json!(document.holdings);
+    output["summary"] = json!(document.summary);
+    output["referenced_provisions"] = json!(document.referenced_provisions);
+    output["referenced_cases"] = json!(document.referenced_cases);
+    output["target_provisions"] = json!(document.target_provisions);
+    output["full_text"] = json!(document.full_text);
+    Ok(output)
 }
