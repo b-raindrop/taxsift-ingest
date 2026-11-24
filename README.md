@@ -21,7 +21,7 @@
 
 준비(설치, 인증키)부터 법령·해석례·판례를 이어서 조회하는 대표 절차와 에이전트용 판단 규칙은 [조회 가이드](docs/knowledge/cli-workflow.md)에 있습니다.
 
-출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). `law` 명령은 국가법령정보 인증키 `TAXSIFT_INGEST_LAW_OC`·`LAW_OC`·설정 파일 `law.oc`가 있어야 하며, 없으면 요청 전에 `config_missing`(종료 코드 3)으로 끝납니다. 국세 명령(`ruling`, `precedent`)은 키가 필요 없습니다.
+출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). `law`·`case` 명령은 국가법령정보 인증키 `TAXSIFT_INGEST_LAW_OC`·`LAW_OC`·설정 파일 `law.oc`가 있어야 하며, 없으면 요청 전에 `config_missing`(종료 코드 3)으로 끝납니다. 국세 명령(`ruling`, `precedent`)은 키가 필요 없습니다.
 
 ```bash
 # 해석례 검색. --type은 inquiry(질의회신), advance-ruling(사전답변), standard-advice(과세기준자문) 중 하나다.
@@ -52,6 +52,12 @@ taxsift-ingest precedent search 부당행위계산부인 --type tribunal --limit
 taxsift-ingest precedent get --number 조심-2026-서-2119 --max-chars 3000
 # 사건번호가 같은 판결이 여럿이면 고르지 않고 ambiguous와 후보(생산일자·생산기관)를 낸다
 taxsift-ingest precedent get --number 서울행정법원-2025-구합-55962
+
+# 법원 판결·헌재 결정(국가법령정보). --type은 court(법원 판결, 하급심 포함), constitutional(헌재 결정) 중 하나다.
+# 국세법령정보시스템에 없는 사건도 찾는다. 사건번호는 법원 이름 없이 준다
+taxsift-ingest case search 상속세 --type court --scope body --limit 5
+taxsift-ingest case get --type court --number 2021두55364 --max-chars 3000
+taxsift-ingest case get --type constitutional --number 2009헌바146
 
 # 법령 검색. 이름이 같은 법령은 고르지 않고 모두 출력한다. 결과의 law_id(6자리)를 아래에 넣는다
 taxsift-ingest law search "상속세 및 증여세법"
@@ -96,7 +102,7 @@ taxsift-ingest ruling search 상속주택 --type inquiry --format text
 
 ## 캐시
 
-국세법령정보시스템에서 받은 응답을 SQLite 파일 `cache.sqlite3` 하나에 저장해 같은 요청을 다시 보내지 않습니다. 검색은 1시간, 상세는 7일 동안 씁니다. 만료된 항목은 쓰지 않습니다. 법령(law.go.kr)은 인증키(OC)를 쓰는 원천이라 캐시하지 않고 매번 원천에서 읽습니다.
+국세법령정보시스템에서 받은 응답을 SQLite 파일 `cache.sqlite3` 하나에 저장해 같은 요청을 다시 보내지 않습니다. 검색은 1시간, 상세는 7일 동안 씁니다. 만료된 항목은 쓰지 않습니다. 법령·판례·헌재결정례(law.go.kr)는 인증키(OC)를 쓰는 원천이라 캐시하지 않고 매번 원천에서 읽습니다.
 
 | 운영체제 | 위치 |
 |---|---|

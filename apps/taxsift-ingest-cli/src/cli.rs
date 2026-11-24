@@ -3,7 +3,7 @@
 
 use clap::builder::PossibleValuesParser;
 use clap::{ArgGroup, Args, ColorChoice, CommandFactory, Parser, Subcommand, ValueEnum};
-use taxsift_ingest_core::law::LawPart;
+use taxsift_ingest_core::law::{CaseScope, CaseType, LawPart};
 use taxsift_ingest_core::nts::{self, TaxCategory};
 
 /// 국세·법령 자료를 검색하고 원문을 조회한다.
@@ -42,6 +42,11 @@ pub enum Command {
     Law {
         #[command(subcommand)]
         command: LawCommand,
+    },
+    /// 법원 판결·헌법재판소 결정(국가법령정보)
+    Case {
+        #[command(subcommand)]
+        command: CaseCommand,
     },
     /// 캐시를 관리한다
     Cache {
@@ -96,6 +101,14 @@ pub enum LawCommand {
     Article(LawArticleArgs),
     /// 법령 하나의 시행본 목록(연혁·현행·시행예정)을 조회한다
     Versions(LawVersionsArgs),
+}
+
+#[derive(Subcommand, Debug)]
+pub enum CaseCommand {
+    /// 법원 판결이나 헌법재판소 결정을 검색한다
+    Search(CaseSearchArgs),
+    /// 법원 판결이나 헌법재판소 결정의 원문을 조회한다
+    Get(CaseGetArgs),
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -310,6 +323,90 @@ pub struct LawVersionsArgs {
     /// 법령ID(6자리)
     #[arg(long, required = true)]
     pub law_id: String,
+}
+
+/// `case --type` 값. 출력의 `type`과 같다.
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaseKind {
+    /// 법원 판결(데이터출처 대법원, 하급심 포함)
+    Court,
+    /// 헌법재판소 결정
+    Constitutional,
+}
+
+impl From<CaseKind> for CaseType {
+    fn from(kind: CaseKind) -> Self {
+        match kind {
+            CaseKind::Court => CaseType::Court,
+            CaseKind::Constitutional => CaseType::Constitutional,
+        }
+    }
+}
+
+/// `case search --scope` 값.
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaseScopeArg {
+    /// 사건명
+    Name,
+    /// 본문
+    Body,
+}
+
+impl CaseScopeArg {
+    /// 명령줄 값 이름. 출력의 `request.scope`다.
+    pub fn name(self) -> &'static str {
+        match self {
+            CaseScopeArg::Name => "name",
+            CaseScopeArg::Body => "body",
+        }
+    }
+}
+
+impl From<CaseScopeArg> for CaseScope {
+    fn from(scope: CaseScopeArg) -> Self {
+        match scope {
+            CaseScopeArg::Name => CaseScope::Name,
+            CaseScopeArg::Body => CaseScope::Body,
+        }
+    }
+}
+
+#[derive(Args, Debug)]
+pub struct CaseSearchArgs {
+    /// 검색어(앞뒤 공백을 지운 뒤 1자 이상 200자 이하)
+    pub query: String,
+    /// 자료 유형
+    #[arg(long = "type", value_enum, required = true)]
+    pub case_type: CaseKind,
+    /// 검색 범위. name은 사건명, body는 본문
+    #[arg(long, value_enum, default_value = "name")]
+    pub scope: CaseScopeArg,
+    /// 페이지 번호
+    #[arg(long, default_value_t = 1)]
+    pub page: u32,
+    /// 한 번에 받을 최대 건수
+    #[arg(long, default_value_t = 10)]
+    pub limit: u32,
+}
+
+#[derive(Args, Debug)]
+#[command(group(ArgGroup::new("target").required(true).args(["id", "number"])))]
+pub struct CaseGetArgs {
+    /// 자료 유형
+    #[arg(long = "type", value_enum, required = true)]
+    pub case_type: CaseKind,
+    /// 일련번호(검색 결과의 id, 숫자 1~10자)
+    #[arg(long)]
+    pub id: Option<String>,
+    /// 사건번호(법원·재판소 이름 없이 2021두55364처럼. 공백은 모두 지운다)
+    #[arg(long)]
+    pub number: Option<String>,
+    /// 본문에 넣을 최대 글자 수
+    #[arg(long, default_value_t = 20000)]
+    pub max_chars: usize,
+    /// 본문에서 건너뛸 글자 수
+    #[arg(long, default_value_t = 0)]
+    pub offset: usize,
 }
 
 /// 명령 정의. `capabilities`가 이 정의를 읽는다.

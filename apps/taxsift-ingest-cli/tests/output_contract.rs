@@ -30,6 +30,8 @@ fn branch_for_kind(kind: &str) -> Option<&'static str> {
         "law_version_list" => "law_version_list_result",
         "capabilities" => "capabilities",
         "cache_result" => "cache_result",
+        "case_search_result" => "case_search_result",
+        "case_document" => "case_document_result",
         "error" => "error_result",
         _ => return None,
     })
@@ -194,11 +196,11 @@ fn schema_requires_the_new_search_request_fields() {
 }
 
 #[test]
-fn every_example_declares_schema_version_one_point_six() {
+fn every_example_declares_schema_version_one_point_seven() {
     for entry in fs::read_dir(docs_dir().join("output-examples")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|x| x == "json") {
-            assert_eq!(load(&path)["schema_version"], "1.6", "{}", path.display());
+            assert_eq!(load(&path)["schema_version"], "1.7", "{}", path.display());
         }
     }
 }
@@ -606,4 +608,336 @@ fn schema_ties_each_part_to_include_and_checks_its_shape() {
         "{:?}",
         violations(&not_provided)
     );
+}
+
+// ---------- 1.7: case(판례·헌재결정례) ----------
+
+const CASE_EXAMPLES: [&str; 3] = [
+    "case-search.json",
+    "case-document.json",
+    "case-document-constitutional.json",
+];
+
+#[test]
+fn schema_accepts_the_case_examples() {
+    for name in CASE_EXAMPLES {
+        let doc = example(name);
+        assert!(
+            violations(&doc).is_empty(),
+            "{name}: {:?}",
+            violations(&doc)
+        );
+    }
+    assert_eq!(example("case-search.json")["kind"], "case_search_result");
+    assert_eq!(example("case-document.json")["kind"], "case_document");
+}
+
+#[test]
+fn schema_requires_every_case_field() {
+    for (name, fields) in [
+        (
+            "case-search.json",
+            &[
+                "source",
+                "request",
+                "retrieved_at",
+                "pagination",
+                "items",
+                "attribution",
+            ][..],
+        ),
+        (
+            "case-document.json",
+            &[
+                "source",
+                "request",
+                "retrieved_at",
+                "case",
+                "holdings",
+                "summary",
+                "referenced_provisions",
+                "referenced_cases",
+                "target_provisions",
+                "full_text",
+                "attribution",
+            ][..],
+        ),
+    ] {
+        for field in fields {
+            let missing = without(&example(name), "", field);
+            assert!(
+                !violations(&missing).is_empty(),
+                "{name}: {field} 없이 통과했다"
+            );
+        }
+    }
+    for field in ["type", "query", "scope", "page", "limit"] {
+        let missing = without(&example("case-search.json"), "/request", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "request.{field} 없이 통과했다"
+        );
+    }
+    for field in ["type", "by", "id", "number", "max_chars", "offset"] {
+        let missing = without(&example("case-document.json"), "/request", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "request.{field} 없이 통과했다"
+        );
+    }
+}
+
+#[test]
+fn schema_checks_the_case_item_shape() {
+    let doc = example("case-search.json");
+    let cases = [
+        ("/items/0/id", json!("1;x")),
+        ("/items/0/id", json!("")),
+        ("/items/0/id", json!("12345678901")),
+        ("/items/0/type", json!("tax")),
+        ("/items/0/case_number", json!("")),
+        ("/items/0/decided_date", json!("2024-01-25")),
+        ("/items/0/court_name", json!("헌법재판소")),
+        ("/items/0/decision_type", json!("결정")),
+        ("/request/scope", json!("all")),
+        ("/request/type", json!("review")),
+        ("/request/limit", json!(101)),
+        ("/request/query", json!("")),
+        ("/attribution", json!("다른 출처")),
+        ("/source", json!("taxlaw.nts.go.kr")),
+    ];
+    for (pointer, value) in cases {
+        let mut bad = doc.clone();
+        *bad.pointer_mut(pointer).unwrap() = value.clone();
+        assert!(!violations(&bad).is_empty(), "{pointer}={value}가 통과했다");
+    }
+    let mut with_url = doc.clone();
+    with_url["items"][0]["url"] = json!("/DRF/lawService.do");
+    assert!(
+        !violations(&with_url).is_empty(),
+        "case_item에 url이 통과했다"
+    );
+    let mut without_field = doc.clone();
+    without_field["items"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("case_type_name");
+    assert!(!violations(&without_field).is_empty());
+
+    // 법원 판결의 법원명·판결유형·사건종류명은 비어 있을 수 있다(null).
+    let mut court = doc.clone();
+    court["request"]["type"] = json!("court");
+    court["items"] = json!([court["items"][0].clone()]);
+    court["pagination"]["returned"] = json!(1);
+    court["items"][0]["type"] = json!("court");
+    court["items"][0]["court_name"] = Value::Null;
+    court["items"][0]["decision_type"] = Value::Null;
+    court["items"][0]["case_type_name"] = Value::Null;
+    assert!(violations(&court).is_empty(), "{:?}", violations(&court));
+}
+
+#[test]
+fn schema_ties_the_case_request_to_by_and_the_parts_to_the_type() {
+    let doc = example("case-document.json");
+    let mut by_number = doc.clone();
+    by_number["request"]["by"] = json!("number");
+    by_number["request"]["number"] = json!("2021두55364");
+    by_number["request"]["id"] = Value::Null;
+    assert!(
+        violations(&by_number).is_empty(),
+        "{:?}",
+        violations(&by_number)
+    );
+
+    let mut both = doc.clone();
+    both["request"]["number"] = json!("2021두55364");
+    assert!(!violations(&both).is_empty(), "by=id인데 number가 있다");
+    let mut neither = by_number.clone();
+    neither["request"]["number"] = Value::Null;
+    assert!(
+        !violations(&neither).is_empty(),
+        "by=number인데 number가 없다"
+    );
+    let mut bad_id = doc.clone();
+    bad_id["request"]["id"] = json!("1;x");
+    assert!(!violations(&bad_id).is_empty());
+
+    // target_provisions는 헌재 결정에만 있고, 법원 판결에서는 null이다.
+    let mut court_with_target = doc.clone();
+    court_with_target["target_provisions"] = json!({"status": "provided", "text": "조문"});
+    assert!(!violations(&court_with_target).is_empty());
+    let constitutional = example("case-document-constitutional.json");
+    let mut without_target = constitutional.clone();
+    without_target["target_provisions"] = Value::Null;
+    assert!(!violations(&without_target).is_empty());
+    let mut empty_provided = doc.clone();
+    empty_provided["holdings"] = json!({"status": "provided", "text": ""});
+    assert!(!violations(&empty_provided).is_empty());
+    let mut not_provided_with_text = doc.clone();
+    not_provided_with_text["summary"] = json!({"status": "not_provided", "text": "내용"});
+    assert!(!violations(&not_provided_with_text).is_empty());
+    let mut constitutional_court_name = constitutional.clone();
+    constitutional_court_name["case"]["court_name"] = json!("헌법재판소");
+    assert!(!violations(&constitutional_court_name).is_empty());
+}
+
+#[test]
+fn schema_does_not_accept_case_kinds_in_an_older_minor_version() {
+    for name in CASE_EXAMPLES {
+        for old in ["1.0", "1.5", "1.6"] {
+            let mut doc = example(name);
+            doc["schema_version"] = json!(old);
+            assert!(!violations(&doc).is_empty(), "{name} {old}가 통과했다");
+        }
+    }
+}
+
+fn case_item_json(id: &str) -> Value {
+    json!({
+        "type": "court",
+        "id": id,
+        "case_number": "2021두55364",
+        "case_name": "취득세등부과처분취소",
+        "court_name": "대법원",
+        "decided_date": { "value": "2025-12-04", "raw": "2025.12.04" },
+        "decision_type": "판결",
+        "case_type_name": "일반행정"
+    })
+}
+
+#[test]
+fn schema_accepts_case_error_details() {
+    let mut not_found = example("error-not-found.json");
+    for details in [
+        json!({"target": "case", "id": "608773"}),
+        json!({"target": "case", "number": "2021두55364"}),
+    ] {
+        not_found["error"]["details"] = details;
+        assert!(
+            violations(&not_found).is_empty(),
+            "{:?}",
+            violations(&not_found)
+        );
+    }
+    not_found["error"]["details"] = json!({"target": "decision"});
+    assert!(!violations(&not_found).is_empty());
+
+    let mut ambiguous = example("error-ambiguous.json");
+    ambiguous["error"]["details"]["candidates"] = json!([case_item_json("1"), case_item_json("2")]);
+    assert!(
+        violations(&ambiguous).is_empty(),
+        "{:?}",
+        violations(&ambiguous)
+    );
+    // 후보가 둘 미만이면 모호하지 않다.
+    ambiguous["error"]["details"]["candidates"] = json!([case_item_json("1")]);
+    assert!(!violations(&ambiguous).is_empty());
+    // 국세 후보와 case_item을 섞은 필드는 받지 않는다.
+    let mut mixed = case_item_json("1");
+    mixed["group"] = json!("ruling");
+    ambiguous["error"]["details"]["candidates"] = json!([mixed, case_item_json("2")]);
+    assert!(!violations(&ambiguous).is_empty());
+
+    let mut incomplete = example("error-lookup-incomplete.json");
+    incomplete["error"]["details"]["candidates"] = json!([case_item_json("618305")]);
+    for collection in ["prec", "detc"] {
+        incomplete["error"]["details"]["checked"] =
+            json!([{"collection": collection, "rows": 100, "complete": false}]);
+        assert!(
+            violations(&incomplete).is_empty(),
+            "{:?}",
+            violations(&incomplete)
+        );
+    }
+    incomplete["error"]["details"]["checked"] =
+        json!([{"collection": "decc", "rows": 100, "complete": false}]);
+    assert!(!violations(&incomplete).is_empty());
+    incomplete["error"]["details"]["checked"] =
+        json!([{"collection": "prec", "rows": 100, "complete": false}]);
+    incomplete["error"]["details"]["candidates"] = json!([]);
+    assert!(violations(&incomplete).is_empty());
+}
+
+#[test]
+fn schema_still_requires_nts_candidate_fields_from_one_point_three_on() {
+    let mut doc = example("error-ambiguous.json");
+    doc["error"]["details"]["candidates"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("produced_date");
+    assert!(!violations(&doc).is_empty());
+    doc["schema_version"] = json!("1.2");
+    assert!(violations(&doc).is_empty(), "{:?}", violations(&doc));
+}
+
+#[test]
+fn schema_accepts_case_types_in_capabilities_and_rejects_unknown_pairs() {
+    let doc = example("capabilities.json");
+    let types = doc["types"].as_array().unwrap();
+    for (group, value, code) in [
+        ("case", "court", "prec"),
+        ("case", "constitutional", "detc"),
+    ] {
+        assert!(
+            types
+                .iter()
+                .any(|t| t["group"] == group && t["value"] == value && t["code"] == code),
+            "{group} {value}가 예시에 없다"
+        );
+    }
+    for (pointer, value) in [("group", json!("other")), ("value", json!("decision"))] {
+        let mut bad = doc.clone();
+        let index = types.iter().position(|t| t["group"] == "case").unwrap();
+        bad["types"][index][pointer] = value;
+        assert!(!violations(&bad).is_empty());
+    }
+    let mut mismatched = doc.clone();
+    let index = types.iter().position(|t| t["group"] == "case").unwrap();
+    mismatched["types"][index]["value"] = json!("review");
+    assert!(
+        !violations(&mismatched).is_empty(),
+        "case 그룹에 국세 유형이 통과했다"
+    );
+    // court는 prec, constitutional은 detc와만 짝이 된다.
+    for (value, code) in [("court", "detc"), ("constitutional", "prec")] {
+        let mut crossed = doc.clone();
+        crossed["types"][index]["value"] = json!(value);
+        crossed["types"][index]["code"] = json!(code);
+        assert!(
+            !violations(&crossed).is_empty(),
+            "{{case, {value}, {code}}}가 통과했다"
+        );
+    }
+    for (value, code) in [("court", "prec"), ("constitutional", "detc")] {
+        let mut paired = doc.clone();
+        paired["types"][index]["value"] = json!(value);
+        paired["types"][index]["code"] = json!(code);
+        assert!(violations(&paired).is_empty(), "{:?}", violations(&paired));
+    }
+}
+
+#[test]
+fn schema_binds_case_search_items_to_the_request_type() {
+    let doc = example("case-search.json");
+    assert_eq!(doc["request"]["type"], "constitutional");
+    // 요청은 헌재인데 항목이 법원 판결이면 거절한다. 반대도 같다.
+    let mut court_item = doc.clone();
+    court_item["items"][1]["type"] = json!("court");
+    court_item["items"][1]["court_name"] = json!("대법원");
+    assert!(
+        !violations(&court_item).is_empty(),
+        "헌재 요청에 법원 항목이 통과했다"
+    );
+    let mut constitutional_item = doc.clone();
+    constitutional_item["request"]["type"] = json!("court");
+    assert!(
+        !violations(&constitutional_item).is_empty(),
+        "법원 요청에 헌재 항목이 통과했다"
+    );
+    // 비어 있는 목록은 어느 type이든 받는다.
+    let mut empty = doc.clone();
+    empty["items"] = json!([]);
+    empty["pagination"]["returned"] = json!(0);
+    empty["request"]["type"] = json!("court");
+    assert!(violations(&empty).is_empty(), "{:?}", violations(&empty));
 }
