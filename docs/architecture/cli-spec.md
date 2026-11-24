@@ -42,6 +42,8 @@ taxsift-ingest law search <QUERY> [--page <N>] [--limit <N>]
 taxsift-ingest law get --law-id <LAW_ID> [--as-of <DATE>] [--include <PART>]... [본문 옵션]
 taxsift-ingest law article --law-id <LAW_ID> --article <ARTICLE> [--as-of <DATE>]
 taxsift-ingest law versions --law-id <LAW_ID>
+taxsift-ingest case search <QUERY> --type <court|constitutional> [--scope <name|body>] [--page <N>] [--limit <N>]
+taxsift-ingest case get --type <court|constitutional> (--id <ID> | --number <CASE_NUMBER>) [--max-chars <N>] [--offset <N>]
 taxsift-ingest cache clear
 taxsift-ingest capabilities
 taxsift-ingest --help | -h
@@ -55,6 +57,7 @@ taxsift-ingest --version | -V
 | `ruling` | 해석례: 사전답변, 질의회신, 과세기준자문 | 국세법령정보시스템, 컬렉션 `question,question_gr` |
 | `precedent` | 결정례·판례: 심사청구, 심판청구, 법원 판례 | 국세법령정보시스템, 컬렉션 `precedent,precedent_gr` |
 | `law` | 법률·시행령·시행규칙, 조문, 시행본 | 국가법령정보 Open API |
+| `case` | 법원 판결(대법원·하급심), 헌법재판소 결정 | 국가법령정보 Open API(`target=prec`의 데이터출처 `대법원`, `target=detc`). 8절 "판례·헌재결정례" |
 
 `--format <json|text>`는 `capabilities`와 `cache clear`를 뺀 모든 명령에 쓸 수 있고 기본값은 `json`이다. `capabilities`와 `cache clear`는 JSON만 출력하며 `--format text`는 `invalid_argument`로 거절한다.
 
@@ -75,7 +78,7 @@ taxsift-ingest --version | -V
 
 `--type`은 `search`에서 반드시 줘야 한다. 기본값을 두면 유형이 늘어난 뒤에도 에이전트가 어떤 유형을 검색했는지 명령만으로 알 수 없기 때문이다.
 
-결정례·판례는 국세법령정보시스템에 수록된 자료만 찾는다. 전국 모든 결정·판결을 담고 있다고 보장하지 않는다. 같은 검색어 "부당행위계산부인"으로 2026-11-21에 심판청구 2,056건, 판례 1,114건, 심사청구 411건이 나왔다.
+결정례·판례는 국세법령정보시스템에 수록된 자료만 찾는다. 전국 모든 결정·판결을 담고 있다고 보장하지 않는다. 같은 검색어 "부당행위계산부인"으로 2026-11-21에 심판청구 2,056건, 판례 1,114건, 심사청구 411건이 나왔다. 국세법령정보시스템에 없는 법원 판결과 헌재 결정은 `case` 그룹으로 찾는다(8절). 두 그룹은 서로 다른 자료 유형이라 같은 사건이 양쪽에 나올 수 있다.
 
 ## 4. MVP 범위
 
@@ -94,8 +97,9 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `law get` | 예정 | #19 | `lawService.do?target=eflaw` | #2 6·8절 |
 | `law article` | 예정 | #19 | `lawService.do?target=law&JO=` 또는 `target=eflaw&MST=&efYd=&JO=` | #2 7·8절 |
 | `law versions` | 지원 | #53 | `lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes` | law-interface.md 8절 |
+| `case search`, `case get` | 예정 | #60 | `lawSearch.do?target=prec&datSrcNm=대법원`·`target=detc`, `lawService.do?target=prec`·`detc` | law-precedent-interface.md |
 
-지금은 예정 상태인 명령이 없다(#12로 모두 지원). `capabilities`의 `status`는 모두 `supported`다.
+`law`·`ruling`·`precedent`에는 예정 상태인 명령이 없다(#12로 모두 지원). `case` 명령은 #60에서 구현한다. 구현 전 CLI에는 `case`가 없고 `capabilities`에도 나오지 않는다.
 
 ## 5. 검색 (`ruling search`, `precedent search`)
 
@@ -200,7 +204,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 
 ## 8. 법령 (`law`)
 
-법령 명령은 국가법령정보 인증키가 있어야 한다. 키는 `TAXSIFT_INGEST_LAW_OC` → `LAW_OC` → `~/.config/taxsift-ingest/config.json`의 `law.oc` 순서로 읽는다. 셋 다 없으면 요청을 보내기 전에 `config_missing`으로 끝낸다. `ruling`·`precedent` 명령은 키를 읽지 않고, 키가 없어도 동작한다.
+법령 명령은 국가법령정보 인증키가 있어야 한다. 키는 `TAXSIFT_INGEST_LAW_OC` → `LAW_OC` → `~/.config/taxsift-ingest/config.json`의 `law.oc` 순서로 읽는다. 셋 다 없으면 요청을 보내기 전에 `config_missing`으로 끝낸다. `ruling`·`precedent` 명령은 키를 읽지 않고, 키가 없어도 동작한다. `case` 명령(아래 "판례·헌재결정례")도 같은 키를 같은 순서로 읽는다.
 
 | 명령·옵션 | 형식 | 기본값 | 검증 | 원천 매핑 |
 |---|---|---|---|---|
@@ -235,6 +239,49 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 
 조 번호는 1~9999, 가지 번호는 1~99다. 조 번호는 4자리, 가지 번호는 2자리로 0을 채워 `JO`를 만든다(#2 7절). 원천이 요청과 다른 조문을 돌려주면 출력하지 않고 원천 응답 오류로 처리한다(#2 7절, #19).
 
+### 판례·헌재결정례 (`case`)
+
+법원 판결과 헌법재판소 결정을 국가법령정보 Open API에서 찾고 원문을 읽는다(#60, 조사 law-precedent-interface.md). 국세법령정보시스템에 수록된 판례(`precedent --type court`)와 다른 자료 유형이다. 법령 명령과 같은 인증키를 쓰고, 키가 없으면 요청 전에 `config_missing`이다. 응답은 캐시하지 않는다(12절).
+
+| `--type` | 자료 | 목록 요청 | 본문 요청 |
+|---|---|---|---|
+| `court` | 법원 판결. 데이터출처명 `대법원` 행만 쓴다. 하급심 판결도 이 출처에 들어 있고 법원으로 거르지 않는다 | `lawSearch.do?target=prec&datSrcNm=대법원` | `lawService.do?target=prec&ID=` |
+| `constitutional` | 헌법재판소 결정 | `lawSearch.do?target=detc` | `lawService.do?target=detc&ID=` |
+
+| 인자·옵션 | 형식 | 기본값 | 검증 | 원천 매핑 |
+|---|---|---|---|---|
+| `--type` | `court`, `constitutional` | 없음(필수) | 이 두 값만 | 위 표 |
+| `case search <QUERY>` | 문자열 | 필수 | 앞뒤 공백을 지운 뒤 1자 이상 200자 이하 | `query` |
+| `case search --scope` | `name`, `body` | `name` | 이 두 값만 | `name`은 `search`를 보내지 않는다(응답 `section` `evtNm`, 사건명). `body`는 `search=2`(`section` `bdyText`, 본문). 실측: `court`(`datSrcNm=대법원`과 함께)와 `constitutional` 모두 두 값으로 결과가 왔다 |
+| `case search --page` | 정수 | `1` | 1 이상 1,000 이하 | `page`. 실측: `court`(`datSrcNm=대법원`과 함께)에서 `page=1`·`page=2`가 서로 다른 행을 줬고, `constitutional`은 `page=2`에 3행이 왔다 |
+| `case search --limit` | 정수 | `10` | 1 이상 100 이하 | `display`. 실측 100(`court`는 `name`·`body` 범위 모두, `constitutional`은 `body` 범위). 100보다 큰 값은 시험하지 않았다 |
+| `case get --id` | 숫자 문자열 | `--number`와 둘 중 하나 | 숫자 1자 이상 10자 이하. 앞의 0을 지우지 않는다. 실측 일련번호는 5~6자리이고 10자는 입력 검증용 상한이다 | `ID`(`판례일련번호`, `헌재결정례일련번호`) |
+| `case get --number` | 사건번호 | `--id`와 둘 중 하나 | 공백을 모두 지운 뒤 1자 이상 50자 이하 | `nb`(아래 흐름) |
+| `case get --max-chars`, `--offset` | 7절과 같음 | 7절과 같음 | 7절과 같음 | `판례내용`, `전문`에만 건다 |
+
+- 목록의 데이터출처: 국세법령정보시스템 출처 행은 본문을 받을 수 없고, 지방세법령정보시스템 출처 행은 같은 사건이 `대법원` 출처에도 있어서 뺀다(law-precedent-interface.md 5·11절). `constitutional`에는 출처 조건이 없다.
+- `--number` 흐름: `nb=<사건번호>`로 목록을 한 번 요청한다(`display=100`, `court`는 `datSrcNm=대법원`도 함께). 응답 행의 `사건번호`에서 공백을 지운 값이 입력과 같은 행만 일치로 본다. 원천 `totalCnt`만큼 받았으면 "끝까지 확인함"이다. 결과는 다음과 같다.
+  - 일치 1건이고 끝까지 확인했으면 그 일련번호로 본문을 조회한다.
+  - 일치 2건 이상이면 `ambiguous`다. 첫 건을 고르지 않는다. `complete`는 끝까지 확인했는지다. 같은 사건번호가 법원마다 겹치는지는 확인하지 못했다(2026-11-24 `상속세` 목록 100행에는 겹친 번호가 없었다).
+  - 일치 0건이고 끝까지 확인했으면 `not_found`다.
+  - 끝까지 확인하지 못했고 일치가 2건 미만이면 `lookup_incomplete`다. `checked[]`는 `{collection: "prec" 또는 "detc", rows: 받은 행 수, complete: false}` 하나다.
+- 사건번호 입력은 `2021두55364`, `2009헌바146`처럼 법원·재판소 이름 없이 준다. `대법원` 출처의 하급심 행도 사건번호에 법원 이름이 없다(실측 `2024구합56313` 서울행정법원, `2024누50423` 서울고등법원). 법원 이름이 붙은 `서울행정법원2025구합53359`는 국세법령정보시스템 출처 행에서 본 형식이고 이 유형에는 나오지 않는다. `대법원 2021두55364`처럼 이름을 붙이면 공백을 지운 값(`대법원2021두55364`)이 응답 사건번호와 같지 않아 `not_found`가 된다. 오류의 `hint`에 이 형식을 적는다.
+- `--id`는 원천 일련번호로 본문을 바로 읽는다. 본문 응답에는 `데이터출처명`이 없어 출처를 확인하지 못한다. 그래서 `case search`나 `--number`가 낸 `id`(`court`는 `대법원` 출처 행)를 넣는 것을 전제로 한다. 다른 출처 행의 일련번호를 넣으면 그 행이 나올 수 있다. 지방세법령정보시스템 출처 행은 본문이 오고(형식이 다르다), 국세법령정보시스템 출처 행은 원천이 본문을 주지 않아 `not_found`다(law-precedent-interface.md 6절). 출처를 확인하려고 요청을 더 보내지 않는다. 일련번호로 출처를 거르는 목록 요청이 없다.
+- 응답 판정:
+
+| 경우 | 결과 |
+|---|---|
+| 검색 결과 없음(`totalCnt` `"0"`, 행 키 없음) | 성공, 빈 목록 |
+| 행이 1개라 배열이 아닌 객체로 옴 | 배열과 같이 처리한다 |
+| 본문 응답의 최상위 키가 `Law`(없는 일련번호) | `not_found`(`target` `case`) |
+| 본문이 0바이트 | `source_format`(`not_json`) |
+| 최상위 키나 필수 필드가 다름(판례 `PrecService`, 헌재 `DetcService`가 아님 등) | `source_format`(`unexpected_structure`) |
+| 인증 실패 | `source_auth`(law-interface.md 10절과 같은 판정) |
+
+- 본문: `판시사항`, `판결요지`(헌재 `결정요지`), `참조조문`, `참조판례`, 헌재의 `심판대상조문`을 따로 낸다. 판결문 전문(`판례내용`, 헌재 `전문`)은 `full_text`로 내고 `--max-chars`·`--offset`을 적용한다. `<br/>`는 줄바꿈으로 바꾸고, 줄마다 앞뒤 공백을 지우고 빈 줄을 뺀다. 그 밖의 글자는 바꾸지 않는다.
+- 응답에 든 상세 링크(`판례상세링크`, `헌재결정례상세링크`)에는 `OC` 값이 들어 있어 출력하지 않는다.
+- 출력에는 출처(법제처 국가법령정보센터)를 남긴다. 판결문·결정문은 「저작권법」 제7조의 보호받지 못하는 저작물이다(law-precedent-interface.md 2절).
+
 ## 9. 출력과 오류
 
 ### stdout과 stderr
@@ -262,11 +309,11 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 |---|---|---|
 | `invalid_argument` | 형식이 틀린 값, 범위 밖 값, 함께 쓸 수 없는 옵션, 필수 값 누락, 모르는 옵션 | 허용 형식이나 범위 |
 | `unsupported` | 유형 표에 없는 문서구분 코드의 문서(구현 계획 없음) | 그 그룹에서 쓸 수 있는 유형 |
-| `config_missing` | 법령 명령에 인증키가 없음 | 키를 읽는 순서 |
-| `not_found` | 문서·법령·조문·시행본이 없음 | 검색 명령 |
-| `ambiguous` | 문서번호가 해당 그룹에서 2건 이상과 일치 | 후보별 `get --id` 명령 |
+| `config_missing` | 법령·`case` 명령에 인증키가 없음 | 키를 읽는 순서 |
+| `not_found` | 문서·법령·조문·시행본·판례·헌재결정례가 없음 | 검색 명령 |
+| `ambiguous` | 문서번호(`case`는 사건번호)가 해당 그룹·유형에서 2건 이상과 일치 | 후보별 `get --id` 명령 |
 | `type_mismatch` | 문서는 있지만 다른 그룹의 자료(`--id`는 상세 응답, `--number`는 다른 컬렉션 검색으로 판정) | 맞는 그룹의 명령 |
-| `lookup_incomplete` | 문서번호 확인 한도에 걸려 유일성이나 부재를 확정하지 못함 | 찾은 후보의 `get --id` 명령, 또는 `search`로 직접 찾기 |
+| `lookup_incomplete` | 문서번호(`case`는 사건번호) 확인 한도에 걸려 유일성이나 부재를 확정하지 못함 | 찾은 후보의 `get --id` 명령, 또는 `search`로 직접 찾기 |
 | `source_auth` | 법령 인증 실패(키 또는 IP 미등록, #2 10절) | 키와 서버 IP 등록 확인 |
 | `source_error` | 원천이 실패를 알림(`status!=SUCCESS`, 최상위 `result` 등) | 잠시 뒤 재시도 |
 | `source_format` | 원천 응답이 JSON이 아니거나 구조가 다름 | 재시도, 계속되면 이슈 보고 |
@@ -323,6 +370,11 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest law get --law-id 001561 --include supplementary-provisions --include revision-reason` | 성공. 부칙 63건과 제개정이유를 본문과 함께 낸다(2026-11-23 실측). `amendment_text`는 `null` |
 | `taxsift-ingest law get --law-id 001561 --include appendix` | `invalid_argument`. 허용 값 `supplementary-provisions`, `amendment-text`, `revision-reason` |
 | `taxsift-ingest law versions --law-id 1561` | `invalid_argument`. 추천 명령 `taxsift-ingest law versions --law-id 001561` |
+| `taxsift-ingest case get --type court --number 2021두55364` | 성공. 데이터출처 `대법원` 행 `618305`의 판결문(예정, #60) |
+| `taxsift-ingest case get --type constitutional --number 2009헌바146` | 성공. 헌재결정례 `17614`(예정, #60) |
+| `taxsift-ingest case search 상속세 --type court --scope body --limit 20` | 성공. 본문에 "상속세"가 든 법원 판결 최대 20건(예정, #60) |
+| `taxsift-ingest case get --type court --id 608773` | `not_found`. 국세법령정보시스템 출처 행이라 원천이 본문을 주지 않는다(예정, #60) |
+| `taxsift-ingest case search 상속세` | `invalid_argument`. `--type` 누락, 허용 값 `court`, `constitutional`(예정, #60) |
 | `taxsift-ingest capabilities` | 성공. 명령·옵션 목록 JSON |
 | `taxsift-ingest cache clear` | 성공. `cache_result` JSON(`removed`로 파일이 있었는지 알린다) |
 | `taxsift-ingest cache clear --no-cache` | `invalid_argument`. `--no-cache`는 원천을 읽는 명령에만 쓴다 |
@@ -331,7 +383,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 
 ## 12. 요청 한도·재시도·캐시
 
-원천 요청을 줄이고 일시적인 실패에서 회복하기 위한 규칙이다. 출력의 `diagnostics`(output-contract.md 2절)로 에이전트가 결과를 확인할 수 있다. "원천 읽기"는 국세법령정보시스템 `action.do` 요청 하나 또는 법령 `lawSearch.do`·`lawService.do` 호출 하나다. 법령 `--as-of`는 읽기 여러 개가 필요하다. 재시도·실행당 한도·요청 간격은 두 원천에 같게 적용하고, 캐시는 국세법령정보시스템 응답에만 쓴다. 법령은 인증키(OC)를 쓰는 원천이라 캐시하지 않는다. 저장하지 않으면 키가 디스크에 남을 길이 없다.
+원천 요청을 줄이고 일시적인 실패에서 회복하기 위한 규칙이다. 출력의 `diagnostics`(output-contract.md 2절)로 에이전트가 결과를 확인할 수 있다. "원천 읽기"는 국세법령정보시스템 `action.do` 요청 하나 또는 법령 `lawSearch.do`·`lawService.do` 호출 하나다. 법령 `--as-of`는 읽기 여러 개가 필요하다. 재시도·실행당 한도·요청 간격은 두 원천에 같게 적용하고, 캐시는 국세법령정보시스템 응답에만 쓴다. 법령과 `case`는 인증키(OC)를 쓰는 원천이라 캐시하지 않는다. 저장하지 않으면 키가 디스크에 남을 길이 없다. `case get --number`는 읽기 2회(목록, 본문)다.
 
 ### 재시도
 
@@ -354,7 +406,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 
 ### 요청 간격
 
-원천 요청은 국세법령정보시스템 3초, 법령 2초 간격을 둔다. 앞 요청이 끝난 시각부터 센다. 그래서 두 요청의 실제 시작 사이도 적어도 그만큼 벌어진다. 캐시 폴더에 원천별 간격 파일(`throttle-taxlaw.nts.go.kr.lock`, `throttle-law.go.kr.lock`)을 두고, 시도마다(재시도 포함) 다음 순서를 따른다.
+원천 요청은 국세법령정보시스템 3초, law.go.kr(법령·`case`) 2초 간격을 둔다. 앞 요청이 끝난 시각부터 센다. 그래서 두 요청의 실제 시작 사이도 적어도 그만큼 벌어진다. 캐시 폴더에 원천별 간격 파일(`throttle-taxlaw.nts.go.kr.lock`, `throttle-law.go.kr.lock`)을 두고, 시도마다(재시도 포함) 다음 순서를 따른다.
 
 1. 간격 파일을 배타 잠금으로 잡는다. 다른 프로세스가 잡고 있으면 50밀리초씩 다시 시도한다. 실행 시간 예산(단조 시계)이 끝날 때까지만 기다린다.
 2. 파일에 적힌 다음 허용 시각을 읽고 그 시각까지 기다린다(잠금을 쥔 채로).
@@ -386,15 +438,15 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 |---|---|
 | 국세 검색(`--number` 조회의 검색 포함) | 1시간 |
 | 국세 상세 | 7일 |
-| 법령(검색, 전문, 조문, 시행본 목록) | 캐시하지 않는다 |
+| 법령(검색, 전문, 조문, 시행본 목록), `case`(검색, 본문) | 캐시하지 않는다 |
 
 만료된 항목은 쓰지 않는다. 원천이 실패해도 낡은 항목으로 대신하지 않는다. 만료는 캐시 파일을 연 뒤(점검·잠금 대기 뒤)의 시각으로 판정한다.
 
 ### 캐시 동작
 
 - 키는 `"<캐시 형식 버전>|<crate 버전>|<원천>|<action>|<정규화한 매개변수>"` 문자열이다. 매개변수는 키를 정렬한 `paramData` JSON이다. 그래서 crate 버전이 바뀌면 이전 항목은 쓰이지 않는다.
-- 법령 응답은 저장하지 않는다. 인증키를 쓰는 원천의 응답을 저장하면, 원천이 키를 어떤 형태로든(인코딩, 숫자, 쓰지 않는 칸) 되돌려 보냈을 때 그것이 디스크에 남을 수 있다. 법령 명령은 `--no-cache`를 받지 않는다(`invalid_argument`). 할 일이 없는 옵션을 무시하지 않고 거절한다.
-- 법령 오류 출력(`source_result`, `source_message`, `content_type`)에 키가 들어 있으면 비운다. 그대로 든 키, 퍼센트 인코딩(대소문자 모두, `+` 포함), JSON `\uXXXX` 이스케이프로 쓴 키를 찾는다. 퍼센트 인코딩은 최대 4번 풀고, 그래도 더 풀리는 값은 끝까지 확인하지 못한 것이므로 키가 들어 있는 것으로 보고 비운다. 법령 결과 값에 키가 있으면 결과를 돌려주지 않고 `source_format`이다.
+- 법령·`case` 응답은 저장하지 않는다. 인증키를 쓰는 원천의 응답을 저장하면, 원천이 키를 어떤 형태로든(인코딩, 숫자, 쓰지 않는 칸) 되돌려 보냈을 때 그것이 디스크에 남을 수 있다. 법령·`case` 명령은 `--no-cache`를 받지 않는다(`invalid_argument`). 할 일이 없는 옵션을 무시하지 않고 거절한다.
+- 법령·`case` 오류 출력(`source_result`, `source_message`, `content_type`)에 키가 들어 있으면 비운다. 그대로 든 키, 퍼센트 인코딩(대소문자 모두, `+` 포함), JSON `\uXXXX` 이스케이프로 쓴 키를 찾는다. 퍼센트 인코딩은 최대 4번 풀고, 그래도 더 풀리는 값은 끝까지 확인하지 못한 것이므로 키가 들어 있는 것으로 보고 비운다. 법령·`case` 결과 값에 키가 있으면 결과를 돌려주지 않고 `source_format`이다.
 - `Content-Type`은 `application/json`, `text/json`, `text/plain`, `text/html`과 `charset` 매개변수만, 100자 이하일 때 저장한다. 그 밖의 값은 저장하지 않는다.
 - 봉투·JSON 검사를 통과하고 명령이 그 응답을 끝까지 해석해 성공한 뒤에만 저장한다. 실패, 5xx, 일시 오류, 파싱 오류, 구조가 예상과 다른 응답(`unexpected_structure`), `status!=SUCCESS`는 저장하지 않는다. 문서가 없는 상세(`dcmDVO`가 `null`)도 저장하지 않는다. 적중하면 저장된 본문에 같은 검사를 다시 한다.
 - `--no-cache`(국세 명령만): 캐시 읽기를 건너뛰고 새로 받은 결과는 쓴다. `diagnostics.cache`는 `bypass`다.
