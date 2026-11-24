@@ -181,7 +181,10 @@ impl<T: Transport> NtsClient<T> {
                 let candidate = parse_row(entry.get("dcm").unwrap_or(&Value::Null), group)
                     .ok_or_else(|| meta.unexpected())?;
                 // 쪽 사이에서 같은 문서가 두 쪽에 나올 수 있다. 같은 ID는 한 번만 센다.
-                if normalize(&candidate.document_number) == wanted
+                // 문서번호가 빈 행(실측: 문서구분 `31`)은 견줄 번호가 없으므로 후보가 아니다. 확인한 행 수에는 넣는다.
+                let found = normalize(&candidate.document_number);
+                if !found.is_empty()
+                    && found == wanted
                     && !checked.matches.iter().any(|m| m.id == candidate.id)
                 {
                     checked.matches.push(candidate);
@@ -203,6 +206,7 @@ impl<T: Transport> NtsClient<T> {
 }
 
 /// 검색 행 하나를 후보로 바꾼다. 필수 필드가 없거나 형식이 다르면 `None`.
+/// 문서번호는 키가 있으면 빈 문자열도 받는다. 대조는 `check_collection`이 한다.
 /// 문서 구분은 거르지 않는다(유형 필터 없이 검색하므로). 표에 없는 코드는 `type`이 `None`이다.
 fn parse_row(dcm: &Value, group: Group) -> Option<Candidate> {
     let required = |key: &str| {
@@ -217,7 +221,7 @@ fn parse_row(dcm: &Value, group: Group) -> Option<Candidate> {
     }
     Some(Candidate {
         id: id.to_string(),
-        document_number: required("NTST_DCM_DSCM_CNTN")?,
+        document_number: str_field(dcm, "NTST_DCM_DSCM_CNTN").map(strip_highlight)?,
         group,
         nts_type: NtsType::from_code(code),
         type_code: code.to_string(),
