@@ -590,6 +590,17 @@ fn row_without_document_id_is_source_format_unexpected_structure() {
 }
 
 #[test]
+fn row_without_the_document_number_key_is_source_format_unexpected_structure() {
+    // 빈 문서번호는 대조에서 빼지만(#64), 키가 없는 행은 형식이 다른 응답이다.
+    let mut bad = row("200000000000000001", NUMBER, "01");
+    bad["dcm"]
+        .as_object_mut()
+        .unwrap()
+        .remove("NTST_DCM_DSCM_CNTN");
+    expect_unexpected_structure(vec![search_body(vec![bad])]);
+}
+
+#[test]
 fn response_without_a_body_list_is_source_format_unexpected_structure() {
     let body = json!({"status": "SUCCESS", "data": {"ASIPDI002PR01": {"top": []}}}).to_string();
     expect_unexpected_structure(vec![body]);
@@ -784,4 +795,75 @@ fn checked_rows_count_what_the_source_sent_including_duplicates() {
         panic!("LookupIncomplete가 아니다: {error:?}");
     };
     assert_eq!(collections(&checked), [(Group::Ruling, 100, false)]);
+}
+
+/// 문서번호가 빈 행. 실측(#64): 문서구분 `31`(분류 `002_01`) 행은 `NTST_DCM_DSCM_CNTN`이 빈 문자열이고 제목은 있다.
+fn row_without_number(id: &str) -> Value {
+    let mut value = row(id, "", "31");
+    value["dcm"]["NTST_DCM_DSCM_CNTN"] = json!("");
+    value
+}
+
+#[test]
+fn row_without_a_document_number_is_skipped_and_the_matching_row_is_returned() {
+    // `기준-2025-법규재산-0116` 검색에 문서번호가 빈 행이 먼저 왔다(2026-11-23, 11-24 실측).
+    let (client, fake) = client(vec![
+        search_body(vec![
+            row_without_number("200000000000000150"),
+            row(DETAIL_ID, NUMBER, "03"),
+        ]),
+        detail_body(),
+    ]);
+
+    let document = client
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
+        .unwrap();
+
+    assert_eq!(document.id, DETAIL_ID);
+    assert_eq!(fake.requests.borrow().len(), 2, "검색 1회와 상세 1회");
+}
+
+#[test]
+fn rows_without_a_document_number_still_count_as_checked_rows() {
+    // 대조에서 빼도 원천이 보낸 행이므로 확인한 행 수와 다음 쪽 판단에 넣는다.
+    let page = || {
+        let mut rows = filler(50);
+        rows[3] = row_without_number("200000000000000150");
+        search_body(rows)
+    };
+    let (client, fake) = client(vec![page(), page()]);
+
+    let error = client
+        .get_by_number(Group::Ruling, NUMBER, 1000, 0, RelatedPage::default())
+        .unwrap_err();
+
+    let Error::LookupIncomplete { checked, .. } = error else {
+        panic!("LookupIncomplete가 아니다: {error:?}");
+    };
+    assert_eq!(collections(&checked), [(Group::Ruling, 100, false)]);
+    assert_eq!(fake.requests.borrow().len(), 2);
+}
+
+#[test]
+fn hyphen_only_input_does_not_match_a_row_without_a_number() {
+    // `-`만 준 입력은 견줄 형태가 빈 문자열이다. 문서번호가 빈 행과 같다고 보지 않는다.
+    let (client, fake) = client(vec![
+        search_body(vec![row_without_number("200000000000000150")]),
+        search_body(vec![]),
+    ]);
+
+    let error = client
+        .get_by_number(Group::Ruling, " - ", 1000, 0, RelatedPage::default())
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            &error,
+            Error::NotFound {
+                target: NotFoundTarget::DocumentNumber { .. }
+            }
+        ),
+        "{error:?}"
+    );
+    assert_eq!(fake.requests.borrow().len(), 2, "상세를 부르지 않는다");
 }
