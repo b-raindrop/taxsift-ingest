@@ -68,7 +68,7 @@
 
 네 키는 모두 필수이고, 다른 키는 넣지 않는다.
 
-"원천 읽기"는 국세법령정보시스템 `action.do` 요청 하나 또는 법령 `lawSearch.do`·`lawService.do` 호출 하나다. 법령 `--as-of`는 읽기 여러 개가 필요하다. 캐시는 국세법령정보시스템 읽기에만 쓴다. 법령은 인증키를 쓰는 원천이라 캐시하지 않는다(cli-spec.md 12절).
+"원천 읽기"는 국세법령정보시스템 `action.do` 요청 하나 또는 법령 `lawSearch.do`·`lawService.do` 호출 하나다. 법령 `--as-of`는 읽기 여러 개가 필요하다. 캐시는 국세법령정보시스템 읽기에만 쓴다. 법령과 `case`(1.7 예정)는 인증키를 쓰는 원천이라 캐시하지 않는다(cli-spec.md 12절).
 
 | `cache` | 뜻 |
 |---|---|
@@ -77,7 +77,7 @@
 | `partial` | 일부는 캐시에서, 일부는 네트워크로 읽었다 |
 | `bypass` | `--no-cache`를 줬다. 캐시 읽기를 건너뛰고 새로 받은 결과는 캐시에 쓴다 |
 | `unavailable` | 캐시 파일을 열거나 쓸 수 없었다(잠금 대기 시간 초과 같은 캐시 오류 포함). 명령은 캐시 없이, 또는 일부만 캐시를 쓰며 실행됐다 |
-| `none` | 캐시를 거치는 읽기가 없었다. 원천 읽기가 아예 없었거나(`capabilities`, `cache clear`, 인자 오류, 첫 읽기 전의 설정 오류), 캐시하지 않는 법령만 읽었다(`requests`는 1 이상일 수 있다) |
+| `none` | 캐시를 거치는 읽기가 없었다. 원천 읽기가 아예 없었거나(`capabilities`, `cache clear`, 인자 오류, 첫 읽기 전의 설정 오류), 캐시하지 않는 법령·`case`만 읽었다(`requests`는 1 이상일 수 있다) |
 
 - 여러 값이 겹치면 `bypass` > `unavailable` > `partial`·`hit`·`miss` > `none` 순으로 정한다.
 - 읽기가 없는 출력에서도 `diagnostics`를 생략하지 않고 `requests` 0, `retries` 0, `cache` `none`으로 쓴다. 필드가 있느냐 없느냐로 경우를 가를 필요가 없고, 에이전트가 모든 출력에서 같은 위치를 읽을 수 있기 때문이다.
@@ -312,6 +312,57 @@
 
 `law article`의 조문 텍스트는 자르지 않는다. 표본의 제18조의2는 위 규칙으로 2,753자였다.
 
+### 판례·헌재결정례 (`case`, 1.7 예정)
+
+`case search`와 `case get`의 출력이다(#60, cli-spec.md 8절 "판례·헌재결정례"). 구현 PR에서 `schema_version`을 1.7로 올리고 스키마·예시·변경 기록을 더한다. 그 전까지 CLI는 이 출력을 내지 않는다. `source`는 `law.go.kr`이고, 법령 출력처럼 최상위 `attribution`(`"법제처 국가법령정보센터"`)을 항상 넣는다.
+
+| `kind` | 명령 | 본문 필드 |
+|---|---|---|
+| `case_search_result` | `case search` | `pagination`(6절), `items[]`(`case_item`) |
+| `case_document` | `case get` | `case`(`case_item`), `holdings`, `summary`, `referenced_provisions`, `referenced_cases`, `target_provisions`, `full_text`(5절) |
+
+`request`:
+- `case_search_result`: `{type, query, scope, page, limit}`. `query`는 앞뒤 공백을 지운 값, `scope`는 `name` 또는 `body`다.
+- `case_document`: `{type, by, id, number, max_chars, offset}`. `by`는 `id` 또는 `number`이고 쓰지 않은 쪽은 `null`이다. `number`는 공백을 지운 값이다.
+
+`case_item`의 필드:
+
+| 필드 | 타입 | null | 원천(`court` / `constitutional`) |
+|---|---|---|---|
+| `type` | `court`, `constitutional` | 아님 | `--type` |
+| `id` | 숫자 문자열 | 아님 | 목록 `판례일련번호`·본문 `판례정보일련번호` / `헌재결정례일련번호`. `get --id`에 그대로 넣는다. 앞의 0을 지우지 않는다 |
+| `case_number` | 문자열 | 아님 | `사건번호` |
+| `case_name` | 문자열 | 아님 | `사건명` |
+| `court_name` | 문자열 | `constitutional`, 원천에 값이 없음 | `법원명` / 없음 |
+| `decided_date` | 날짜 | 아님 | `선고일자`(목록 `YYYY.MM.DD`, 본문 `YYYYMMDD`) / `종국일자`(같은 두 형식). 날짜로 해석하지 못하면 `value`가 `null`이다(헌재 목록에서 `"0"`을 봤다) |
+| `decision_type` | 문자열 | `constitutional`, 원천에 값이 없음 | `판결유형`(`판결`, `전원합의체 판결` 등) / 없음 |
+| `case_type_name` | 문자열 | 원천에 값이 없음(헌재 목록에는 이 필드가 없다) | `사건종류명` / `사건종류명`(본문만) |
+
+`case_document`의 본문 항목은 `{status, text}`다. 원천에 필드가 없거나 `<br/>`을 바꾸고 줄을 정리한 뒤 비면 `status`가 `not_provided`이고 `text`는 `null`이다. 줄 정리는 `<br/>`를 줄바꿈으로 바꾸고, 줄마다 앞뒤 공백을 지우고, 빈 줄을 빼는 것이다. 그 밖의 글자는 바꾸지 않는다.
+
+| 필드 | `court` | `constitutional` |
+|---|---|---|
+| `holdings` | `판시사항` | `판시사항` |
+| `summary` | `판결요지` | `결정요지` |
+| `referenced_provisions` | `참조조문` | `참조조문` |
+| `referenced_cases` | `참조판례` | `참조판례` |
+| `target_provisions` | 항상 `null`(원천에 없는 항목) | `심판대상조문` |
+| `full_text` | `판례내용` | `전문` |
+
+- `full_text`는 5절 구조이고 `--max-chars`·`--offset`을 적용한다. 5절 규칙대로 원천에 `판례내용`·`전문` 필드가 없거나 `null`이면 `not_provided`, 빈 문자열이면 `provided`이고 `total_chars`는 0이다. 다른 항목은 자르지 않는다. 공보에 실리지 않은 판결은 `판결요지`·`참조판례`가 빈 문자열로 와서 `not_provided`다(law-precedent-interface.md 6절).
+- 0바이트 응답 본문은 위의 "본문 없음"과 다르다. JSON이 아니므로 `source_format`(`not_json`)이다(cli-spec.md 8절).
+- `case_search_result`의 `pagination.total`은 원천 `totalCnt`(문자열을 정수로 바꾼 값)다. `has_more`·`next_page`는 6절 규칙을 따른다.
+- 목록과 본문의 상세 링크에는 `OC` 값이 들어 있어 어떤 필드에도 넣지 않는다. `case_item`에는 `url`이 없다.
+- 오류 상세(1.7부터):
+  - 없는 일련번호나 사건번호는 `not_found`다. `target`은 `case`이고 선택 키로 `id` 또는 `number`를 넣는다.
+  - 사건번호가 2건 이상과 일치하면 `ambiguous`다. `number`는 공백을 지운 입력, `complete`는 원천 `totalCnt`만큼 받았는지, `candidates[]`는 `case_item`(2건 이상)이다.
+  - 확인 한도에 걸리면 `lookup_incomplete`다. `checked[]`는 `{collection, rows, complete}` 한 항목이다. `collection`은 `prec` 또는 `detc`, `rows`는 받은 행 수, `complete`는 `false`다. `candidates[]`는 `case_item`(0~1건)이다.
+  - 스키마는 `candidates[]` 항목이 국세 후보(아래 8절)나 `case_item` 가운데 하나에 맞으면 받는다.
+- `capabilities`(1.7부터):
+  - `commands[]`에 `case search`, `case get`이 들어간다. 다른 지원 명령과 같이 `status`는 `supported`, `issue`는 `null`이고 `source`는 `law.go.kr`이다. `constraints[]`에는 법령 명령처럼 `not cached; --no-cache is not accepted`를 적는다.
+  - `types[]`에 `{group: "case", value: "court", code: "prec", name: "법원 판결"}`과 `{group: "case", value: "constitutional", code: "detc", name: "헌법재판소 결정"}`을 넣는다(`status` `supported`, `issue` `null`). 다른 그룹의 `code`는 국세 문서구분 코드이고, `case`의 `code`는 원천 `target` 값이다. 지금 스키마는 `types[].group`과 `value`를 국세 그룹·유형 값으로만 받으므로 구현 PR에서 넓힌다.
+  - `config.law_oc`는 `law`와 `case` 명령이 함께 쓴다.
+
 ## 8. 오류 (`kind`=`error`)
 
 | 필드 | 타입 | 뜻 |
@@ -331,7 +382,7 @@
 | `invalid_argument` | `argument`, `value`(값이 없으면 `null`) | `min`, `max`, `allowed_values`, `expected_format` |
 | `unsupported` | `issue`(구현 이슈 번호. `null`이면 구현 계획이 없다), `supported_values`, 그리고 `command`와 `argument` 중 하나 이상 | `value` |
 | `config_missing` | `sources_checked`(키를 찾아본 위치. 키 값은 넣지 않는다) | — |
-| `not_found` | `target`(`document`, `law`, `article`, `version`) | 찾은 값: `id`, `number`, `law_id`, `article`, `as_of` |
+| `not_found` | `target`(`document`, `law`, `article`, `version`. 1.7부터 `case`) | 찾은 값: `id`, `number`, `law_id`, `article`, `as_of` |
 | `ambiguous` | `number`, `complete`, `candidates[]`(2건 이상) | — |
 | `type_mismatch` | `expected_group`, `actual_group`, `candidates[]`(1건 이상) | — |
 | `lookup_incomplete` | `number`, `checked[]`(`collection`, `rows`, `complete`), `candidates[]`(0건 이상) | — |
