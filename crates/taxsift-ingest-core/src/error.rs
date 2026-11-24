@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use crate::http::TransportError;
+use crate::law::{CaseItem, CaseType};
 use crate::model::Source;
 use crate::nts::{Candidate, CheckedCollection, Group};
 
@@ -45,6 +46,21 @@ pub enum Error {
         checked: Vec<CheckedCollection>,
         candidates: Vec<Candidate>,
     },
+    /// 사건번호가 해당 `case` 유형에서 2건 이상과 일치한다. `complete`는 원천 `totalCnt`만큼 받았는지다.
+    #[error("사건번호 {number}와 일치하는 판결·결정이 {}건 이상이다", candidates.len())]
+    CaseAmbiguous {
+        number: String,
+        complete: bool,
+        candidates: Vec<CaseItem>,
+    },
+    /// 확인 한도에 걸려 사건번호의 유일성이나 부재를 확정하지 못했다. `collection`은 `prec` 또는 `detc`다.
+    #[error("사건번호 {number}를 확인 한도 안에서 확정하지 못했다")]
+    CaseLookupIncomplete {
+        number: String,
+        collection: &'static str,
+        rows: u64,
+        candidates: Vec<CaseItem>,
+    },
     /// 법령 인증 실패(OC 또는 IP 미등록, law-interface.md 10절).
     #[error("국가법령정보 사용자 검증에 실패했다")]
     SourceAuth {
@@ -85,6 +101,12 @@ pub enum NotFoundTarget {
     Article { law_id: String, article: String },
     #[error("법령 {law_id}의 {as_of} 기준 시행본")]
     Version { law_id: String, as_of: String },
+    /// `case` 판례·헌재결정례를 일련번호(`--id`)로 찾지 못했다.
+    #[error("판례·헌재결정례 {id}")]
+    CaseId { case_type: CaseType, id: String },
+    /// `case` 판례·헌재결정례를 사건번호(`--number`)로 찾지 못했다.
+    #[error("판례·헌재결정례 사건번호 {number}")]
+    CaseNumber { case_type: CaseType, number: String },
 }
 
 /// `source_format.reason`.
@@ -103,9 +125,11 @@ impl Error {
             Error::ConfigMissing { .. } | Error::ConfigUnreadable { .. } => "config_missing",
             Error::InvalidArgument { .. } => "invalid_argument",
             Error::NotFound { .. } => "not_found",
-            Error::Ambiguous { .. } => "ambiguous",
+            Error::Ambiguous { .. } | Error::CaseAmbiguous { .. } => "ambiguous",
             Error::TypeMismatch { .. } => "type_mismatch",
-            Error::LookupIncomplete { .. } => "lookup_incomplete",
+            Error::LookupIncomplete { .. } | Error::CaseLookupIncomplete { .. } => {
+                "lookup_incomplete"
+            }
             Error::SourceAuth { .. } => "source_auth",
             Error::SourceError { .. } => "source_error",
             Error::SourceFormat { .. } => "source_format",

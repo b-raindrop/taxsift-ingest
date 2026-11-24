@@ -3,7 +3,13 @@
 //! 모든 요청은 GET이고 `OC`는 `Request::query`로만 넣는다. 응답 판정은 law-interface.md 10절 순서를 따른다.
 //! 인증키를 쓰는 원천이라 응답을 캐시하지 않는다(cli-spec.md 12절). 저장하지 않으면 키가 디스크에 남을 길이 없다.
 
+mod case;
 mod text;
+
+pub use case::{
+    CaseDocument, CaseItem, CaseScope, CaseSearchResult, CaseType, normalize_case_number,
+    validate_case_id, validate_case_search,
+};
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -243,6 +249,11 @@ pub fn validate_search(query: &str, page: u32, limit: u32) -> Result<(), Error> 
     if query.trim().is_empty() || query.chars().count() > 200 {
         return Err(invalid("<QUERY>", query, "1자 이상 200자 이하여야 한다"));
     }
+    validate_page_limit(page, limit)
+}
+
+/// `--page`는 1 이상 1000 이하, `--limit`는 1 이상 100 이하.
+fn validate_page_limit(page: u32, limit: u32) -> Result<(), Error> {
     if !(1..=MAX_PAGE).contains(&page) {
         return Err(invalid(
             "--page",
@@ -917,14 +928,21 @@ fn percent_decode(text: &str) -> String {
 
 /// `LawSearch`의 전체 건수와 행. `law`는 배열, 객체 하나, 없음(0건) 중 하나다.
 fn search_rows(body: &Body) -> Result<(u64, Vec<&Value>), Error> {
-    let search = body
-        .value
-        .get("LawSearch")
-        .ok_or_else(|| body.unexpected())?;
+    collection_rows(body, "LawSearch", "law")
+}
+
+/// 최상위 `top`(`LawSearch`, `PrecSearch`, `DetcSearch`)의 전체 건수와 `row_key` 행.
+/// 행은 배열, 객체 하나, 없음(`totalCnt`가 0) 중 하나다.
+fn collection_rows<'a>(
+    body: &'a Body,
+    top: &str,
+    row_key: &str,
+) -> Result<(u64, Vec<&'a Value>), Error> {
+    let search = body.value.get(top).ok_or_else(|| body.unexpected())?;
     let total: u64 = text_field(search, "totalCnt")
         .and_then(|t| t.parse().ok())
         .ok_or_else(|| body.unexpected())?;
-    let rows: Vec<&Value> = match search.get("law") {
+    let rows: Vec<&Value> = match search.get(row_key) {
         Some(Value::Array(rows)) => rows.iter().collect(),
         Some(row @ Value::Object(_)) => vec![row],
         None if total == 0 => Vec::new(),

@@ -417,7 +417,7 @@ fn validated_command(request: &SearchRequest) -> Option<String> {
 }
 
 /// 셸에서 그대로 읽히도록 필요할 때만 작은따옴표로 감싼다.
-fn shell_quote(text: &str) -> String {
+pub(crate) fn shell_quote(text: &str) -> String {
     let safe = !text.is_empty()
         && text
             .chars()
