@@ -1767,6 +1767,29 @@ fn versions_empty_page_before_the_total_is_unexpected_structure() {
 }
 
 #[test]
+fn versions_empty_row_array_before_the_total_is_unexpected_structure() {
+    // `law` 키가 있고 빈 배열이면 형식 검사는 통과한다. 새 행이 없으므로 다음 쪽을 요청하지 않고 실패한다.
+    let rows = distinct_rows(5);
+    let client = versions_client(vec![lid_page(5, 1, &rows[..3]), lid_page(5, 2, &[])]);
+
+    assert_unexpected_structure(client.versions("001561").unwrap_err());
+    assert_eq!(requests(client.transport()).len(), 2);
+}
+
+#[test]
+fn versions_identical_rows_counted_in_the_total_is_unexpected_structure() {
+    // 완전히 같은 행은 한 항목으로 센다. 원천이 두 번 셌다면 전체 건수를 채우지 못해 실패한다(cli-spec.md 8절).
+    let row = distinct_rows(1).remove(0);
+    let client = versions_client(vec![
+        lid_page(2, 1, &[row.clone(), row]),
+        lid_page(2, 2, &[]),
+    ]);
+
+    assert_unexpected_structure(client.versions("001561").unwrap_err());
+    assert_eq!(requests(client.transport()).len(), 2);
+}
+
+#[test]
 fn versions_total_over_twenty_pages_fails_on_the_first_page() {
     let rows = distinct_rows(100);
     let client = versions_client(vec![lid_page(2001, 1, &rows)]);
