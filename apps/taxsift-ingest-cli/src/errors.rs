@@ -4,6 +4,7 @@ use clap::error::{ContextKind, ContextValue, ErrorKind};
 use serde_json::{Value, json};
 
 use taxsift_ingest_core::http::TransportError;
+use taxsift_ingest_core::law::CaseItem;
 use taxsift_ingest_core::model::Source;
 use taxsift_ingest_core::nts::{Candidate, Document, Group, NtsType};
 use taxsift_ingest_core::{Error, FormatReason, NotFoundTarget};
@@ -438,7 +439,58 @@ pub fn from_core(error: &Error, command: &str) -> CliError {
             json!({"number": number, "checked": checked, "candidates": candidates}),
             candidates,
         ),
+        Error::CaseAmbiguous {
+            number,
+            complete,
+            candidates,
+        } => with_commands(
+            error,
+            "ambiguous",
+            "첫 건을 고르지 않았다. 후보의 id로 다시 조회한다.",
+            json!({"number": number, "complete": complete, "candidates": candidates}),
+            case_commands(candidates),
+        ),
+        Error::CaseLookupIncomplete {
+            number,
+            collection,
+            rows,
+            candidates,
+        } => with_commands(
+            error,
+            "lookup_incomplete",
+            "후보가 맞으면 id로 조회한다. 아니면 search로 직접 찾는다.",
+            json!({
+                "number": number,
+                "checked": [{"collection": collection, "rows": rows, "complete": false}],
+                "candidates": candidates,
+            }),
+            case_commands(candidates),
+        ),
     }
+}
+
+/// 사건번호를 찾는 `case search` 명령. `-`로 시작하는 값은 옵션으로 읽히므로 `--` 뒤 맨 끝에 둔다.
+fn case_search_command(case_type: &str, number: &str) -> String {
+    let quoted = crate::commands::shell_quote(number);
+    if number.starts_with('-') {
+        format!("taxsift-ingest case search --type {case_type} -- {quoted}")
+    } else {
+        format!("taxsift-ingest case search {quoted} --type {case_type}")
+    }
+}
+
+/// 후보마다 `case get --type <유형> --id <id>`.
+fn case_commands(candidates: &[CaseItem]) -> Vec<String> {
+    candidates
+        .iter()
+        .map(|c| {
+            format!(
+                "taxsift-ingest case get --type {} --id {}",
+                c.case_type.as_str(),
+                c.id
+            )
+        })
+        .collect()
 }
 
 /// 설명과 고칠 방법만 있고 실행할 명령은 없는 오류.
@@ -460,14 +512,26 @@ fn with_candidates(
     details: Value,
     candidates: &[Candidate],
 ) -> CliError {
+    let commands = candidates
+        .iter()
+        .map(|c| format!("taxsift-ingest {} get --id {}", group_name(c.group), c.id))
+        .collect();
+    with_commands(error, code, hint, details, commands)
+}
+
+/// 실행할 명령 목록이 있는 오류.
+fn with_commands(
+    error: &Error,
+    code: &'static str,
+    hint: &str,
+    details: Value,
+    suggested_commands: Vec<String>,
+) -> CliError {
     CliError {
         code,
         message: format!("{error}."),
         hint: hint.to_string(),
-        suggested_commands: candidates
-            .iter()
-            .map(|c| format!("taxsift-ingest {} get --id {}", group_name(c.group), c.id))
-            .collect(),
+        suggested_commands,
         details,
     }
 }
@@ -485,12 +549,28 @@ fn not_found(error: &Error, target: &NotFoundTarget) -> CliError {
         NotFoundTarget::DocumentNumber { number } => {
             json!({"target": "document", "number": number})
         }
+        NotFoundTarget::CaseId { id, .. } => json!({"target": "case", "id": id}),
+        NotFoundTarget::CaseNumber { number, .. } => json!({"target": "case", "number": number}),
+    };
+    let (hint, suggested_commands) = match target {
+        NotFoundTarget::CaseNumber { case_type, number } => (
+            "사건번호는 법원·재판소 이름 없이 2021두55364처럼 준다. 대법원 2021두55364처럼 이름을 붙이면 일치하지 않는다. search로 사건번호를 확인한다.".to_string(),
+            vec![case_search_command(case_type.as_str(), number)],
+        ),
+        NotFoundTarget::CaseId { .. } => (
+            "case search나 사건번호(--number)로 일련번호를 다시 찾는다. 국세법령정보시스템 출처 행의 일련번호는 본문이 없다.".to_string(),
+            Vec::new(),
+        ),
+        _ => (
+            "검색으로 문서를 다시 찾아 결과의 id를 쓴다.".to_string(),
+            Vec::new(),
+        ),
     };
     CliError {
         code: "not_found",
         message: format!("{error}."),
-        hint: "검색으로 문서를 다시 찾아 결과의 id를 쓴다.".to_string(),
-        suggested_commands: Vec::new(),
+        hint,
+        suggested_commands,
         details,
     }
 }
@@ -561,6 +641,7 @@ mod tests {
 
     use serde_json::{Value, json};
 
+    use taxsift_ingest_core::law::CaseType;
     use taxsift_ingest_core::nts::CheckedCollection;
 
     use super::*;
@@ -751,6 +832,162 @@ mod tests {
         assert_eq!(
             document["error"]["details"],
             json!({"target": "document", "number": "서면-2099-법규재산-0001"})
+        );
+    }
+
+    // ---------- case(#60) 오류 ----------
+    // 스키마는 1.7에서 case 후보를 받도록 넓힌다(#60 CLI PR). 여기서는 details 모양만 확인한다.
+
+    fn case_item(id: &str) -> taxsift_ingest_core::law::CaseItem {
+        taxsift_ingest_core::law::CaseItem {
+            case_type: taxsift_ingest_core::law::CaseType::Court,
+            id: id.into(),
+            case_number: "2021두55364".into(),
+            case_name: "취득세등부과처분취소".into(),
+            court_name: Some("대법원".into()),
+            decided_date: taxsift_ingest_core::model::DateValue::from_source("2025.12.04"),
+            decision_type: Some("판결".into()),
+            case_type_name: None,
+        }
+    }
+
+    #[test]
+    fn case_not_found_by_id_hints_at_searching_again() {
+        let error = from_core(
+            &Error::NotFound {
+                target: NotFoundTarget::CaseId {
+                    case_type: CaseType::Court,
+                    id: "608773".into(),
+                },
+            },
+            "case get",
+        );
+        assert_eq!(error.exit_code(), 4);
+        let document = error.to_json();
+        assert_eq!(
+            document["error"]["details"],
+            json!({"target": "case", "id": "608773"})
+        );
+        assert!(
+            document["error"]["hint"]
+                .as_str()
+                .unwrap()
+                .contains("case search")
+        );
+        assert!(!document["error"]["hint"].as_str().unwrap().contains("문서"));
+        assert_eq!(document["error"]["suggested_commands"], json!([]));
+    }
+
+    #[test]
+    fn case_not_found_by_number_explains_the_number_format_and_suggests_search() {
+        let error = from_core(
+            &Error::NotFound {
+                target: NotFoundTarget::CaseNumber {
+                    case_type: CaseType::Constitutional,
+                    number: "2009헌바146".into(),
+                },
+            },
+            "case get",
+        );
+        assert_eq!(error.exit_code(), 4);
+        let document = error.to_json();
+        assert_eq!(
+            document["error"]["details"],
+            json!({"target": "case", "number": "2009헌바146"})
+        );
+        let hint = document["error"]["hint"].as_str().unwrap();
+        assert!(hint.contains("2021두55364"), "{hint}");
+        assert!(hint.contains("대법원 2021두55364"), "{hint}");
+        assert_eq!(
+            document["error"]["suggested_commands"],
+            json!(["taxsift-ingest case search 2009헌바146 --type constitutional"])
+        );
+    }
+
+    #[test]
+    fn case_not_found_suggested_search_quotes_the_number() {
+        let error = from_core(
+            &Error::NotFound {
+                target: NotFoundTarget::CaseNumber {
+                    case_type: CaseType::Court,
+                    number: "a;b".into(),
+                },
+            },
+            "case get",
+        );
+        assert_eq!(
+            error.to_json()["error"]["suggested_commands"],
+            json!(["taxsift-ingest case search 'a;b' --type court"])
+        );
+    }
+
+    #[test]
+    fn case_not_found_suggested_search_puts_a_dash_number_after_the_separator() {
+        let error = from_core(
+            &Error::NotFound {
+                target: NotFoundTarget::CaseNumber {
+                    case_type: CaseType::Court,
+                    number: "--type".into(),
+                },
+            },
+            "case get",
+        );
+        assert_eq!(
+            error.to_json()["error"]["suggested_commands"],
+            json!(["taxsift-ingest case search --type court -- --type"])
+        );
+    }
+
+    #[test]
+    fn case_ambiguous_lists_case_items_and_get_by_id_commands() {
+        let error = from_core(
+            &Error::CaseAmbiguous {
+                number: "2021두55364".into(),
+                complete: true,
+                candidates: vec![case_item("1"), case_item("2")],
+            },
+            "case get",
+        );
+        let document = error.to_json();
+        assert_eq!(error.exit_code(), 5);
+        assert_eq!(document["error"]["code"], "ambiguous");
+        assert_eq!(document["error"]["details"]["number"], "2021두55364");
+        assert_eq!(document["error"]["details"]["complete"], true);
+        assert_eq!(document["error"]["details"]["candidates"][1]["id"], "2");
+        assert_eq!(
+            document["error"]["details"]["candidates"][0]["type"],
+            "court"
+        );
+        assert_eq!(
+            document["error"]["suggested_commands"],
+            json!([
+                "taxsift-ingest case get --type court --id 1",
+                "taxsift-ingest case get --type court --id 2"
+            ])
+        );
+    }
+
+    #[test]
+    fn case_lookup_incomplete_has_one_checked_collection() {
+        let error = from_core(
+            &Error::CaseLookupIncomplete {
+                number: "2021두55364".into(),
+                collection: "prec",
+                rows: 100,
+                candidates: vec![case_item("618305")],
+            },
+            "case get",
+        );
+        let document = error.to_json();
+        assert_eq!(error.exit_code(), 5);
+        assert_eq!(document["error"]["code"], "lookup_incomplete");
+        assert_eq!(
+            document["error"]["details"]["checked"],
+            json!([{"collection": "prec", "rows": 100, "complete": false}])
+        );
+        assert_eq!(
+            document["error"]["suggested_commands"],
+            json!(["taxsift-ingest case get --type court --id 618305"])
         );
     }
 }
