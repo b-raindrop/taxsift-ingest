@@ -8,6 +8,7 @@ use std::any::TypeId;
 
 use clap::Arg;
 use serde_json::{Value, json};
+use taxsift_ingest_core::law::CaseType;
 use taxsift_ingest_core::nts::NtsType;
 
 use crate::spec;
@@ -41,13 +42,18 @@ pub fn build() -> Value {
             commands.push(command(group.get_name(), group));
         }
     }
+    let types: Vec<Value> = NTS_TYPES
+        .iter()
+        .map(|&t| type_entry(t))
+        .chain(CASE_TYPES.iter().map(|&t| case_type_entry(t)))
+        .collect();
     json!({
         "schema_version": SCHEMA_VERSION,
         "kind": "capabilities",
         "cli_version": env!("CARGO_PKG_VERSION"),
         "global_arguments": [format, no_cache, Some(flag("--help")), Some(flag("--version"))],
         "commands": commands,
-        "types": NTS_TYPES.iter().map(|&t| type_entry(t)).collect::<Vec<_>>(),
+        "types": types,
         "errors": spec::ERRORS
             .iter()
             .map(|&(code, exit_code, retryable)| json!({"code": code, "exit_code": exit_code, "retryable": retryable}))
@@ -79,6 +85,23 @@ const NTS_TYPES: [NtsType; 6] = [
     NtsType::Tribunal,
     NtsType::Court,
 ];
+
+/// `case` 그룹의 유형. `code`는 국세 문서구분 코드가 아니라 원천 `target` 값이다(출력 계약 7절).
+const CASE_TYPES: [(CaseType, &str); 2] = [
+    (CaseType::Court, "법원 판결"),
+    (CaseType::Constitutional, "헌법재판소 결정"),
+];
+
+fn case_type_entry((case_type, name): (CaseType, &str)) -> Value {
+    json!({
+        "group": "case",
+        "value": case_type.as_str(),
+        "code": case_type.collection(),
+        "name": name,
+        "status": SUPPORTED,
+        "issue": null,
+    })
+}
 
 fn type_entry(nts_type: NtsType) -> Value {
     json!({

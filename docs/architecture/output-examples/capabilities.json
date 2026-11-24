@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.6",
+  "schema_version": "1.7",
   "kind": "capabilities",
   "cli_version": "0.1.0",
   "global_arguments": [
@@ -136,6 +136,45 @@
       "constraints": ["requires LAW_OC", "--law-id is 6 digits with leading zeros", "not cached; --no-cache is not accepted"]
     },
     {
+      "name": "case search",
+      "status": "supported",
+      "issue": null,
+      "source": "law.go.kr",
+      "arguments": [
+        { "name": "QUERY", "kind": "positional", "value_type": "string", "required": true, "default": null, "min": 1, "max": 200, "values": null, "status": "supported", "issue": null },
+        { "name": "--type", "kind": "option", "value_type": "enum", "required": true, "default": null, "min": null, "max": null, "values": ["court", "constitutional"], "status": "supported", "issue": null },
+        { "name": "--scope", "kind": "option", "value_type": "enum", "required": false, "default": "name", "min": null, "max": null, "values": ["name", "body"], "status": "supported", "issue": null },
+        { "name": "--page", "kind": "option", "value_type": "integer", "required": false, "default": 1, "min": 1, "max": 1000, "values": null, "status": "supported", "issue": null },
+        { "name": "--limit", "kind": "option", "value_type": "integer", "required": false, "default": 10, "min": 1, "max": 100, "values": null, "status": "supported", "issue": null }
+      ],
+      "constraints": [
+        "requires LAW_OC",
+        "--type is court (data source 대법원, lower courts included) or constitutional",
+        "--scope name searches case names, body searches the full text",
+        "not cached; --no-cache is not accepted"
+      ]
+    },
+    {
+      "name": "case get",
+      "status": "supported",
+      "issue": null,
+      "source": "law.go.kr",
+      "arguments": [
+        { "name": "--type", "kind": "option", "value_type": "enum", "required": true, "default": null, "min": null, "max": null, "values": ["court", "constitutional"], "status": "supported", "issue": null },
+        { "name": "--id", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--number", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--max-chars", "kind": "option", "value_type": "integer", "required": false, "default": 20000, "min": 1, "max": 200000, "values": null, "status": "supported", "issue": null },
+        { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null }
+      ],
+      "constraints": [
+        "requires LAW_OC",
+        "exactly one of --id or --number",
+        "--number is the case number without court name (2021두55364); whitespace is removed before matching",
+        "--number reads the list first, then the body (2 source reads)",
+        "not cached; --no-cache is not accepted"
+      ]
+    },
+    {
       "name": "cache clear",
       "status": "supported",
       "issue": null,
@@ -158,7 +197,9 @@
     { "group": "ruling", "value": "standard-advice", "code": "03", "name": "과세기준자문", "status": "supported", "issue": null },
     { "group": "precedent", "value": "review", "code": "07", "name": "심사청구", "status": "supported", "issue": null },
     { "group": "precedent", "value": "tribunal", "code": "08", "name": "심판청구", "status": "supported", "issue": null },
-    { "group": "precedent", "value": "court", "code": "09", "name": "판례", "status": "supported", "issue": null }
+    { "group": "precedent", "value": "court", "code": "09", "name": "판례", "status": "supported", "issue": null },
+    { "group": "case", "value": "court", "code": "prec", "name": "법원 판결", "status": "supported", "issue": null },
+    { "group": "case", "value": "constitutional", "code": "detc", "name": "헌법재판소 결정", "status": "supported", "issue": null }
   ],
   "errors": [
     { "code": "invalid_argument", "exit_code": 2, "retryable": false },

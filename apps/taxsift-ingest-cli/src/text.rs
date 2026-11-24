@@ -29,6 +29,8 @@ pub fn render(document: &Value) -> String {
         "law_document" => law_detail(document),
         "law_article" => law_article(document),
         "law_version_list" => law_versions(document),
+        "case_search_result" => case_search(document),
+        "case_document" => case_detail(document),
         _ => format!("{document}\n"),
     };
     // 법령 출력에는 출처를 남긴다(cli-spec 9절). JSON의 attribution을 그대로 쓴다.
@@ -220,6 +222,81 @@ fn detail(document: &Value) -> String {
         field(doc, "/id")
     );
     let full_text = &doc["full_text"];
+    match full_text["text"].as_str() {
+        Some(text) => out.push_str(text),
+        None => out.push_str("(원천이 본문을 제공하지 않았다)"),
+    }
+    out.push('\n');
+    if let Some(next) = full_text["next_offset"].as_u64() {
+        out.push_str(&format!("(본문이 잘렸다. 이어 읽기: --offset {next})\n"));
+    }
+    out
+}
+
+/// 판결·결정마다 한 줄: 사건번호, 사건명, 법원(헌재는 없음), 날짜, 일련번호.
+fn case_search(document: &Value) -> String {
+    let mut out = String::new();
+    for item in document["items"].as_array().into_iter().flatten() {
+        out.push_str(&format!(
+            "{}  {}  {}  {}  id {}\n",
+            field(item, "/case_number"),
+            field(item, "/case_name"),
+            field(item, "/court_name"),
+            date(item, "/decided_date"),
+            field(item, "/id")
+        ));
+    }
+    out.push_str(&page_info(document));
+    out
+}
+
+/// 사건 머리, 원천이 준 본문 항목, 전문. 비어 있는 항목은 쓰지 않는다.
+fn case_detail(document: &Value) -> String {
+    let case = &document["case"];
+    let constitutional = raw(case, "/type") == "constitutional";
+    let mut out = format!(
+        "사건번호: {}\n사건명: {}\n",
+        field(case, "/case_number"),
+        field(case, "/case_name")
+    );
+    for (label, pointer) in [
+        ("법원", "/court_name"),
+        ("유형", "/decision_type"),
+        ("사건종류", "/case_type_name"),
+    ] {
+        let value = field(case, pointer);
+        if !value.is_empty() {
+            out.push_str(&format!("{label}: {value}\n"));
+        }
+    }
+    let date_label = if constitutional {
+        "종국일자"
+    } else {
+        "선고일자"
+    };
+    out.push_str(&format!(
+        "{date_label}: {}\nID: {}\n",
+        date(case, "/decided_date"),
+        field(case, "/id")
+    ));
+    let summary = if constitutional {
+        "결정요지"
+    } else {
+        "판결요지"
+    };
+    for (title, key) in [
+        ("판시사항", "holdings"),
+        (summary, "summary"),
+        ("참조조문", "referenced_provisions"),
+        ("참조판례", "referenced_cases"),
+        ("심판대상조문", "target_provisions"),
+    ] {
+        if let Some(text) = document[key]["text"].as_str() {
+            out.push_str(&format!("\n[{title}]\n{text}\n"));
+        }
+    }
+    let full_text = &document["full_text"];
+    out.push_str("\n[본문]\n");
     match full_text["text"].as_str() {
         Some(text) => out.push_str(text),
         None => out.push_str("(원천이 본문을 제공하지 않았다)"),

@@ -1441,7 +1441,7 @@ fn law_get_include_returns_whole_requested_parts_deduplicated_in_a_fixed_order()
         extras_law_responses(&extras_sample()),
     );
     let value = success(&run);
-    assert_eq!(value["schema_version"], "1.6");
+    assert_eq!(value["schema_version"], "1.7");
     assert_eq!(
         value["request"]["include"],
         serde_json::json!(["supplementary-provisions", "revision-reason"])
@@ -1895,6 +1895,27 @@ fn law_auth_failure_is_source_auth_exit_six_without_leaking_the_key() {
         error["details"]["source_result"],
         "사용자 정보 검증에 실패하였습니다."
     );
+    for text in [&run.outcome.stdout, &run.outcome.stderr] {
+        assert!(!text.contains(SENTINEL_OC), "인증키가 출력에 있다: {text}");
+    }
+}
+
+#[test]
+fn law_auth_failure_that_echoes_the_key_is_blanked_and_never_printed() {
+    let body = serde_json::json!({
+        "result": format!("사용자 정보 검증에 실패하였습니다. OC={SENTINEL_OC}"),
+        "msg": format!("등록해 주세요 {SENTINEL_OC}"),
+    })
+    .to_string();
+    let run = run_law(&law_search_args(), vec![json_response(&body)]);
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 6);
+    assert_eq!(error["code"], "source_auth");
+    assert_eq!(error["details"]["source_result"], "");
+    assert!(error["details"]["source_message"].is_null());
+    for text in [&run.outcome.stdout, &run.outcome.stderr] {
+        assert!(!text.contains(SENTINEL_OC), "인증키가 출력에 있다: {text}");
+    }
 }
 
 #[test]
@@ -2524,7 +2545,7 @@ fn ruling_search_has_no_planned_arguments_and_exposes_filter_limits() {
 }
 
 #[test]
-fn schema_version_is_one_point_six_in_every_output_kind() {
+fn schema_version_is_one_point_seven_in_every_output_kind() {
     let search = success(&run_with(
         &["ruling", "search", "상속주택", "--type", "inquiry"],
         vec![json_response(&inquiry_page1())],
@@ -2541,7 +2562,7 @@ fn schema_version_is_one_point_six_in_every_output_kind() {
         ("capabilities", &caps),
         ("error", &error),
     ] {
-        assert_eq!(value["schema_version"], "1.6", "{kind}");
+        assert_eq!(value["schema_version"], "1.7", "{kind}");
     }
 }
 

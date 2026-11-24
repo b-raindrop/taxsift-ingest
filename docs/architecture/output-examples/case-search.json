@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.7",
+  "kind": "case_search_result",
+  "source": "law.go.kr",
+  "request": {
+    "type": "constitutional",
+    "query": "상속세",
+    "scope": "body",
+    "page": 1,
+    "limit": 3
+  },
+  "retrieved_at": "2026-11-24T05:12:09Z",
+  "pagination": {
+    "page": 1,
+    "limit": 3,
+    "returned": 3,
+    "total": 204,
+    "has_more": true,
+    "next_page": 2
+  },
+  "items": [
+    {
+      "type": "constitutional",
+      "id": "188327",
+      "case_number": "2020헌마65",
+      "case_name": "가족관계의 등록 등에 관한 법률 제11조 제2항 등 위헌확인",
+      "court_name": null,
+      "decided_date": { "value": "2024-01-25", "raw": "2024.01.25" },
+      "decision_type": null,
+      "case_type_name": null
+    },
+    {
+      "type": "constitutional",
+      "id": "144680",
+      "case_number": "95헌마262",
+      "case_name": "각하결정취소",
+      "court_name": null,
+      "decided_date": { "value": null, "raw": "0" },
+      "decision_type": null,
+      "case_type_name": null
+    },
+    {
+      "type": "constitutional",
+      "id": "134949",
+      "case_number": "90헌마149",
+      "case_name": "공매처분 등에 대한 헌법소원",
+      "court_name": null,
+      "decided_date": { "value": "1992-12-24", "raw": "1992.12.24" },
+      "decision_type": null,
+      "case_type_name": null
+    }
+  ],
+  "attribution": "법제처 국가법령정보센터"
+}
