@@ -329,6 +329,8 @@ struct VersionRow {
     serial_no: String,
     /// `YYYYMMDD`.
     effective: String,
+    /// (공포일자 `YYYYMMDD`, 공포번호). 시행일자가 같은 행 사이의 순서를 정한다(#65). 없거나 형식이 다르면 `None`.
+    promulgation: Option<(String, u64)>,
 }
 
 // ---------- 응답 ----------
@@ -740,6 +742,8 @@ impl<T: Transport> LawClient<T> {
     }
 
     /// 기준일 이하 시행일자 가운데 가장 늦은 시행본의 (법령일련번호, 시행일자).
+    /// 그 시행일자의 행이 여럿이면 공포일자, 다음으로 공포번호가 가장 늦은 행을 고른다(#65).
+    /// 둘 중 하나라도 없거나 둘 다 같은 행이 있으면 목록의 순서로 고르지 않고 실패한다.
     fn select_version(
         &self,
         law_id: &str,
@@ -757,21 +761,39 @@ impl<T: Transport> LawClient<T> {
             .filter(|name| !self.leaks(name))
             .ok_or_else(|| body.unexpected())?;
         let rows = self.list_versions(law_id, name, "1,2,3")?;
-        let mut best: Option<&VersionRow> = None;
-        for row in &rows {
-            if row.effective.as_str() <= as_of_compact
-                && best.is_none_or(|b| row.effective > b.effective)
-            {
-                best = Some(row);
-            }
-        }
-        best.map(|row| (row.serial_no.clone(), row.effective.clone()))
-            .ok_or_else(|| Error::NotFound {
+        let Some(effective) = rows
+            .iter()
+            .map(|row| row.effective.as_str())
+            .filter(|effective| *effective <= as_of_compact)
+            .max()
+        else {
+            return Err(Error::NotFound {
                 target: NotFoundTarget::Version {
                     law_id: law_id.to_string(),
                     as_of: as_of.to_string(),
                 },
-            })
+            });
+        };
+        let same: Vec<&VersionRow> = rows
+            .iter()
+            .filter(|row| row.effective == effective)
+            .collect();
+        let best = match same.as_slice() {
+            [only] => *only,
+            _ => {
+                let mut keyed = same
+                    .iter()
+                    .map(|row| row.promulgation.as_ref().map(|key| (key, *row)))
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or_else(|| body.unexpected())?;
+                keyed.sort_by(|a, b| b.0.cmp(a.0));
+                match keyed.as_slice() {
+                    [(latest, row), (next, _), ..] if latest != next => *row,
+                    _ => return Err(body.unexpected()),
+                }
+            }
+        };
+        Ok((best.serial_no.clone(), best.effective.clone()))
     }
 
     /// `target=eflaw` 목록을 전체 건수만큼 넘기며 `law_id`의 행만 모은다.
@@ -798,8 +820,10 @@ impl<T: Transport> LawClient<T> {
                     return Err(body.unexpected());
                 }
                 for row in &rows {
-                    seen_rows.insert(row.to_string());
-                    if text_field(row, "법령ID") != Some(law_id) {
+                    // 완전히 같은 행은 한 시행본이다. 다시 넣으면 시행일자가 같은 행 사이에서 동점이 된다(#65).
+                    if !seen_rows.insert(row.to_string())
+                        || text_field(row, "법령ID") != Some(law_id)
+                    {
                         continue;
                     }
                     // 시행일자와 일련번호는 다음 요청의 efYd·MST로 쓴다. 받는 즉시 형식과
@@ -812,9 +836,19 @@ impl<T: Transport> LawClient<T> {
                         .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
                         .filter(|s| !self.leaks(s))
                         .ok_or_else(|| body.unexpected())?;
+                    // 공포일자와 공포번호는 시행일자가 같은 행 사이의 순서에만 쓴다. 없으면 그때 실패한다.
+                    let promulgation = text_field(row, "공포일자")
+                        .filter(|d| d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit()))
+                        .zip(
+                            text_field(row, "공포번호")
+                                .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                                .and_then(|n| n.parse::<u64>().ok()),
+                        )
+                        .map(|(date, number)| (date.to_string(), number));
                     versions.push(VersionRow {
                         serial_no: serial_no.to_string(),
                         effective: effective.to_string(),
+                        promulgation,
                     });
                 }
                 total

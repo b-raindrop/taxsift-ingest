@@ -504,6 +504,140 @@ fn get_as_of_before_first_version_is_not_found_version() {
     );
 }
 
+/// 시행본 목록 행(법령ID 001561). 목록 fixture의 247439 행에서 일련번호·시행일자·공포일자·공포번호만 바꾼다.
+fn version_row(serial_no: &str, effective: &str, promulgated: &str, number: &str) -> Value {
+    let full: Value = serde_json::from_str(&fixture("eflaw-list-001561.json")).unwrap();
+    let mut row = full["LawSearch"]["law"][3].clone();
+    row["법령일련번호"] = json!(serial_no);
+    row["시행일자"] = json!(effective);
+    row["공포일자"] = json!(promulgated);
+    row["공포번호"] = json!(number);
+    row
+}
+
+/// 같은 행들을 원래 순서와 뒤집은 순서로 담은 두 목록 응답.
+fn both_orders(rows: Vec<Value>) -> [String; 2] {
+    let total = rows.len().to_string();
+    let mut reversed = rows.clone();
+    reversed.reverse();
+    [
+        json!({"LawSearch": {"totalCnt": total, "law": rows}}).to_string(),
+        json!({"LawSearch": {"totalCnt": total, "law": reversed}}).to_string(),
+    ]
+}
+
+#[test]
+fn get_as_of_same_effective_date_picks_the_latest_promulgation_in_any_order() {
+    // 실측(#65): 상속세 및 증여세법의 시행일 20230101 행은 247439(2022-12-31 공포)와 237879(2021-12-21 공포)다.
+    for list in both_orders(vec![
+        version_row("237879", "20230101", "20211221", "18591"),
+        version_row("247439", "20230101", "20221231", "19195"),
+    ]) {
+        let client = as_of_get_client(vec![list]);
+
+        client.get("001561", Some("2023-06-01"), &[]).unwrap();
+
+        let sent = requests(client.transport());
+        assert_eq!(param(sent.last().unwrap(), "MST"), Some("247439"));
+        assert_eq!(param(sent.last().unwrap(), "efYd"), Some("20230101"));
+    }
+}
+
+#[test]
+fn get_as_of_same_effective_and_promulgation_date_picks_the_larger_promulgation_number() {
+    // 실측(#65)에서는 개별소비세법 시행일 20260424가 이런 날이다(공포일자 같음, 공포번호 21206·21216). 여기서는 001561 행으로 같은 모양을 만든다.
+    for list in both_orders(vec![
+        version_row("247439", "20230101", "20221231", "19195"),
+        version_row("247438", "20230101", "20221231", "19190"),
+    ]) {
+        let client = as_of_get_client(vec![list]);
+
+        client.get("001561", Some("2023-06-01"), &[]).unwrap();
+
+        let sent = requests(client.transport());
+        assert_eq!(param(sent.last().unwrap(), "MST"), Some("247439"));
+    }
+}
+
+#[test]
+fn get_as_of_same_effective_date_that_cannot_be_ordered_is_unexpected_structure() {
+    // 같은 시행일자 행 가운데 하나라도 공포일자·공포번호가 없거나 형식이 다르거나, 가장 늦은 값이 둘이면 고르지 않는다.
+    let mut without_number = version_row("247440", "20230101", "20221231", "");
+    without_number.as_object_mut().unwrap().remove("공포번호");
+    let cases = [
+        (
+            "같은 공포일자·공포번호",
+            vec![version_row("247440", "20230101", "20221231", "19195")],
+        ),
+        (
+            "빈 공포일자",
+            vec![version_row("247440", "20230101", "", "19196")],
+        ),
+        (
+            "8자리가 아닌 공포일자",
+            vec![version_row("247440", "20230101", "2022123", "19196")],
+        ),
+        ("공포번호 키 없음", vec![without_number]),
+        (
+            "숫자가 아닌 공포번호",
+            vec![version_row("247440", "20230101", "20221231", "19A95")],
+        ),
+        (
+            "u64를 넘는 공포번호",
+            vec![version_row(
+                "247440",
+                "20230101",
+                "20221231",
+                "99999999999999999999",
+            )],
+        ),
+        (
+            "세 행 가운데 하나만 공포번호가 틀림",
+            vec![
+                version_row("237879", "20230101", "20211221", "18591"),
+                version_row("247440", "20230101", "20201231", "x"),
+            ],
+        ),
+    ];
+    for (label, others) in cases {
+        let mut rows = vec![version_row("247439", "20230101", "20221231", "19195")];
+        rows.extend(others);
+        for list in both_orders(rows) {
+            let client = as_of_get_client(vec![list]);
+
+            let error = client.get("001561", Some("2023-06-01"), &[]).unwrap_err();
+
+            assert!(
+                matches!(
+                    error,
+                    Error::SourceFormat {
+                        reason: FormatReason::UnexpectedStructure,
+                        ..
+                    }
+                ),
+                "{label}: {error:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn get_as_of_identical_repeated_row_is_one_version_not_a_tie() {
+    // 완전히 같은 행이 두 번 오면 한 시행본이다(`law versions`와 같은 규칙). 동점으로 보지 않는다.
+    let latest = version_row("247439", "20230101", "20221231", "19195");
+    let rows = [
+        latest.clone(),
+        version_row("237879", "20230101", "20211221", "18591"),
+        latest,
+    ];
+    let client = as_of_get_client(vec![list_page("2", &rows)]);
+
+    client.get("001561", Some("2023-06-01"), &[]).unwrap();
+
+    let sent = requests(client.transport());
+    assert_eq!(param(sent.last().unwrap(), "MST"), Some("247439"));
+}
+
 #[test]
 fn get_as_of_empty_object_response_is_not_found_version() {
     let client = client(FakeTransport::new(vec![
