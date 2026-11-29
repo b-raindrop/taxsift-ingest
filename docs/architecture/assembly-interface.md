@@ -96,7 +96,7 @@ GET https://open.assembly.go.kr/portal/openapi/<서비스 이름>?KEY=<키>&Type
 - 서비스별 인자(실측): `nzmimeepazxkubdpn`은 `AGE`, `BILL_NAME`, `COMMITTEE`, `PROC_RESULT`, `PROPOSER`를 받았다. `BILLINFODETAIL`, `BILLJUDGECONF`, `BILLRCPV2`, `VCONFBILLCONFLIST`는 `BILL_ID`를 받았다. `BPMBILLSUMMARY`는 `BILL_NO`를 받았다. `ALLBILLV2`는 `ERACO`와 함께 `BILL_ID`, `BILL_NO`, `BILL_NM`, `PPSR_KND`, `PPSL_DT`, `JRCMIT_NM`, `RGS_CONF_RSLT`를 받았다. `TVBPMBILL11`은 `AGE`와 함께 `BILL_ID`, `BILL_NO`, `BILL_ID_REF`, `PROC_DT`, `PROC_RESULT_CD`를 받았다.
 - 문자열 인자의 일치 방식이 서비스마다 다르다. `nzmimeepazxkubdpn`의 `BILL_NAME`은 #56 요청에서 정확히 같은 이름만 걸렀다. `ALLBILLV2`의 `BILL_NM=상속세 및 증여세법`은 `상속세 및 증여세법 일부개정법률안(대안)`도 걸렀다(부분 일치).
 - `ALLBILLV2`의 `PPSL_DT`는 부분 일치다. `2022-07-05`를 주면 그날 제안된 1건, `2022-07`을 주면 그달 제안된 2건이 왔다(`allbill-proposal-date-exact`, `allbill-proposal-date-month`). 앞부분 일치인지 포함 일치인지는 나누지 않았다. 11-24에 `BILL_NM`과 `PPSL_DT=2022-12`로 결과가 없었던 것은 조건에 맞는 행이 없었기 때문이다. 정부안 2117152의 제안일은 2022-09-01이고, 수정안 행은 `ALLBILLV2`에 없다(6절).
-- 위원회 이름이 바뀌면 `JRCMIT_NM`이 의안마다 다른 이름으로 온다. 22대 법인세법 의안 가운데 처리가 끝난 3건은 `기획재정위원회`로 왔다(`allbill-22-corp-passed`). `JRCMIT_NM=재정경제기획위원회`로 거르면 제안일 2024-06-05~2026-11-11의 40건이 왔고, 39건은 본회의 결과가 없었다(`allbill-22-renamed-committee`). 소관위원회로 거를 때는 두 이름을 모두 고려해야 한다.
+- 위원회 이름이 바뀌면 `JRCMIT_NM`이 의안마다 다른 이름으로 온다. 22대 법인세법 의안 가운데 본회의 원안가결 2건은 `기획재정위원회`로 왔다(`allbill-22-corp-passed`). 수정가결 1건(2204886)도 `기획재정위원회`였다(11-29 실측, 표본은 저장하지 않았다). `JRCMIT_NM=재정경제기획위원회`로 거르면 제안일 2024-06-05~2026-11-11의 40건이 왔고, 39건은 본회의 결과가 없었다(`allbill-22-renamed-committee`). 소관위원회로 거를 때는 두 이름을 모두 고려해야 한다.
 - 모든 응답은 HTTP 200이다. 성공과 오류 모두 `Content-Type: text/html;charset=UTF-8`로 왔다. JSON이어도 `application/json`이 아니므로 본문으로 판단해야 한다.
 - 재현 예(`<키>`에 발급받은 키를 넣는다. 키 없이 보내면 쪽당 5행만 온다):
 
