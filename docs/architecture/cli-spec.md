@@ -300,7 +300,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `bill search --result` | `passed`, `passed-original`, `passed-amended` | 없음(모두) | 이 세 값만 | `RGS_CONF_RSLT` `가결`, `원안가결`, `수정가결`. `가결`은 부분 일치라 원안가결과 수정가결이 함께 온다(실측) |
 | `bill search --page` | 정수 | `1` | 1 이상 1,000 이하 | `pIndex` |
 | `bill search --limit` | 정수 | `10` | 1 이상 100 이하 | `pSize`. 실측 100(명세서 상한 1,000) |
-| `bill get --id` | 의안ID | 필수 | `PRC_`, `ARC_`, `GOV_` 가운데 하나로 시작하고 뒤에 영문 대문자·숫자 30자(모두 34자) | 아래 흐름 |
+| `bill get --id` | 의안ID | 필수 | `PRC_`, `ARC_`, `GOV_` 가운데 하나로 시작하고 뒤에 영문 대문자·숫자 30자(모두 34자)이거나, 숫자 1자 이상 10자 이하(15·16대 표본의 형식. 아래 흐름에서 지원 대수 밖이면 `unsupported`) | 아래 흐름 |
 | `bill get --include` | `proposal-reason`, `meetings`, `merged-bills` | 없음 | 그 밖의 값은 `invalid_argument`(허용 값 안내). 여러 번 쓸 수 있고 같은 값은 한 번으로 친다 | 아래 표 |
 
 - 지원 대수는 17~22대다(2026-11-29 결정). 15·16대 자료는 같은 행이 반복되고 의안ID가 숫자이며, 15대는 공포 정보가 비어 있었다(assembly-interface.md 5절). 17·20·21·22대는 요청해 보았고 18·19대는 요청하지 않았다. 23대(2028-05-30 시작)가 시작되면 최댓값을 올린다.
@@ -310,7 +310,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
      - `BILL_ID`가 입력과 같은 행이 정확히 1개여야 한다. 아니면 `source_format`(`unexpected_structure`)이다. `ERACO`가 `제<N>대` 형식이 아니어도 같다.
      - 대수가 17~22 밖이면 `unsupported`다.
      - 결과가 없으면(`INFO-200`) `BILLINFODETAIL`(`BILL_ID`)을 한 번 더 부른다. 거기에도 없으면 `not_found`(`target` `bill`)이고, 있으면 `unsupported`다. 본회의 수정안처럼 의안정보 통합 API에 없는 의안이 여기에 해당한다(assembly-interface.md 6절, 2026-11-29 결정).
-  2. `ALLBILLV2`(`ERACO`, `BILL_ID`)로 상세를 받는다. `BILL_ID`가 입력과 같은 행이 정확히 1개여야 한다. 0개이거나 2개 이상이면 `source_format`(`unexpected_structure`)이다.
+  2. `ALLBILLV2`(`ERACO`, `BILL_ID`)로 상세를 받는다. `BILL_ID`가 입력과 같은 행이 정확히 1개여야 한다. 0개(결과 없음 포함)이면 의안정보 통합 API에 없는 의안이므로 1단계와 같은 `unsupported`이고, 2개 이상이면 `source_format`(`unexpected_structure`)이다.
   3. `--include`로 고른 것만 더 부른다.
 
 | `--include` | 원천 | 결과 |
@@ -327,7 +327,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | 경우 | 결과 |
 |---|---|
 | 본문이 JSON이 아님 | `source_format`(`not_json`) |
-| 최상위 `RESULT.CODE`가 `INFO-200`(결과 없음) | `bill search`는 빈 목록. `bill get`의 `BILLRCPV2`·`BILLINFODETAIL`은 위 흐름, 포함 목록은 빈 목록, `proposal-reason`은 `not_provided`. `ALLBILLV2` 상세 조회에서는 `source_format`(`unexpected_structure`) |
+| 최상위 `RESULT.CODE`가 `INFO-200`(결과 없음) | `bill search`는 빈 목록. `bill get`의 `BILLRCPV2`·`BILLINFODETAIL`·`ALLBILLV2`는 위 흐름, 포함 목록은 빈 목록, `proposal-reason`은 `not_provided` |
 | `ERROR-290`(인증키 무효), `ERROR-990`(인증서 폐기), `INFO-300`(관리자가 키 사용을 제한) | `source_auth` |
 | 그 밖의 `ERROR-*`(`ERROR-337` 일별 호출 한도 초과, `ERROR-300` 필수 값 누락, `ERROR-500` 서버 오류 등) | `source_error`. 원천 코드와 문구를 오류에 넣는다 |
 | 최상위 키가 부른 서비스 이름이 아니거나 `head`·`row` 구조가 다르거나, `head`의 결과 코드가 `INFO-000`이 아님 | `source_format`(`unexpected_structure`) |

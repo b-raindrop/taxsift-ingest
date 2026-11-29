@@ -226,6 +226,7 @@
 
 - 국세 검색의 `total`은 `top[0].categoryMap.SUB_ID_CATEGORY`에서 `--type`의 코드(`001_<코드>`) 행의 `count`다(#1 5절). 그 행이 없으면 `null`이다. 다만 결과가 0건이고 목록 자체가 비어 있으면 0이다(#1 5절의 빈 결과).
 - 법령 검색의 `total`은 `LawSearch.totalCnt`다(#2 5절).
+- 의안 검색(`bill_search_result`, 1.8 예정)의 `total`은 `ALLBILLV2`의 `head[0].list_total_count`다. 결과 없음(최상위 `RESULT.CODE` `INFO-200`)이면 0이다. `has_more`·`next_page`는 아래 규칙을 따른다.
 - `has_more`는 `total`을 알면 `page × limit < total`이다. `total`이 `null`이면 `returned`가 `limit`보다 작을 때 `false`, 같을 때 `null`(알 수 없음)이다.
 - `next_page`는 `has_more`가 `false`가 아니고 `page + 1`이 1,000 이하일 때 `page + 1`이다. `has_more`가 `null`이면 그 페이지는 비어 있을 수 있다.
 - `has_more`가 `true`인데 `next_page`가 `null`이면 페이지 상한(cli-spec.md 5절의 `--page` 최댓값)에 걸린 것이다. 더 넘기지 말고 검색어나 날짜 범위를 좁힌다.
