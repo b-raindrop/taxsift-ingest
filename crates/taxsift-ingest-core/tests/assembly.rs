@@ -575,6 +575,34 @@ fn non_success_http_status_is_http_status() {
 }
 
 #[test]
+fn other_2xx_status_with_a_valid_body_is_still_http_status() {
+    let body = wrap("ALLBILLV2", 1, vec![allbill_row(json!({}))]);
+    for status in [201, 204] {
+        let client = client(FakeTransport::new(vec![Ok(response(
+            status,
+            Some("text/html;charset=UTF-8"),
+            if status == 204 { "" } else { &body },
+        ))]));
+
+        let error = client
+            .bill_search(&query("종합부동산세법", 21))
+            .unwrap_err();
+
+        assert!(
+            matches!(
+                error,
+                Error::SourceFormat {
+                    http_status: Some(s),
+                    reason: FormatReason::HttpStatus,
+                    ..
+                } if s == status
+            ),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
 fn transport_failure_is_network_for_the_assembly_source() {
     let client = client(FakeTransport::new(vec![Err(TransportError::Timeout)]));
 
@@ -645,6 +673,45 @@ fn response_that_echoes_the_key_is_rejected_without_returning_it() {
         assert!(!error.to_string().contains(KEY), "{error}");
         assert_unexpected_structure(error);
     }
+}
+
+#[test]
+fn numeric_key_echoed_as_a_json_number_is_rejected() {
+    const NUMERIC_KEY: &str = "1234567890123456789";
+    let key = resolve_assembly_key(
+        |k| (k == "TAXSIFT_INGEST_ASSEMBLY_KEY").then(|| NUMERIC_KEY.to_string()),
+        None,
+    )
+    .unwrap();
+    let body = wrap(
+        "ALLBILLV2",
+        NUMERIC_KEY.parse().unwrap(),
+        vec![allbill_row(json!({}))],
+    );
+    let client = AssemblyClient::new(FakeTransport::new(vec![html_ok(&body)]), BASE, key);
+
+    let error = client
+        .bill_search(&query("종합부동산세법", 21))
+        .unwrap_err();
+
+    assert!(!format!("{error:?}").contains(NUMERIC_KEY), "{error:?}");
+    assert_unexpected_structure(error);
+}
+
+#[test]
+fn search_page_with_more_rows_than_the_limit_is_unexpected_structure() {
+    let rows = vec![allbill_row(json!({})); 11];
+    let client = client(FakeTransport::new(vec![html_ok(&wrap(
+        "ALLBILLV2",
+        100,
+        rows,
+    ))]));
+
+    let error = client
+        .bill_search(&query("종합부동산세법", 21))
+        .unwrap_err();
+
+    assert_unexpected_structure(error);
 }
 
 // ---------- 상세 ----------

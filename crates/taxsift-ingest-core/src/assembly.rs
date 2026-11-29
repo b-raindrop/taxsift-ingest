@@ -365,6 +365,10 @@ impl<T: Transport> AssemblyClient<T> {
         }
         let page = self.fetch("ALLBILLV2", &params)?;
         let (total, rows) = page.rows.clone().unwrap_or_default();
+        // 요청한 쪽 크기보다 많은 행은 원천이 요청을 따르지 않은 것이다. 출력 상한을 넘기지 않는다.
+        if rows.len() as u64 > u64::from(query.limit) {
+            return Err(page.unexpected());
+        }
         let items = rows
             .iter()
             .map(|row| bill_item(row, query.assembly).ok_or_else(|| page.unexpected()))
@@ -638,14 +642,14 @@ impl<T: Transport> AssemblyClient<T> {
             content_type: content_type.clone(),
             reason,
         };
-        if !(200..300).contains(&response.status) {
+        if response.status != 200 {
             return Err(format_error(FormatReason::HttpStatus));
         }
         // 성공과 오류 모두 text/html로 온다(실측). Content-Type이 아니라 본문으로 판단한다.
         let value: Value = serde_json::from_slice(&response.body)
             .map_err(|_| format_error(FormatReason::NotJson))?;
         // 인증키가 되돌아온 응답은 판정 전에 거절한다. 오류 문구에도 남기지 않는다.
-        if any_string_leaks(&value, key) {
+        if value_leaks(&value, key) {
             return Err(page.unexpected());
         }
         if let Some(result) = value.get("RESULT") {
@@ -705,14 +709,16 @@ impl<T: Transport> AssemblyClient<T> {
     }
 }
 
-fn any_string_leaks(value: &Value, key: &str) -> bool {
+/// 해석한 JSON의 문자열 값, 숫자 값(숫자만으로 된 키가 건수 칸으로 돌아오는 경우), 키 이름에서 인증키를 찾는다.
+fn value_leaks(value: &Value, key: &str) -> bool {
     match value {
         Value::String(s) => text_leaks(s, key),
-        Value::Array(items) => items.iter().any(|v| any_string_leaks(v, key)),
+        Value::Number(n) => text_leaks(&n.to_string(), key),
+        Value::Array(items) => items.iter().any(|v| value_leaks(v, key)),
         Value::Object(map) => map
             .iter()
-            .any(|(k, v)| text_leaks(k, key) || any_string_leaks(v, key)),
-        _ => false,
+            .any(|(k, v)| text_leaks(k, key) || value_leaks(v, key)),
+        Value::Null | Value::Bool(_) => false,
     }
 }
 
