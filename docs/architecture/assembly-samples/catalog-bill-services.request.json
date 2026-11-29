@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/OPENSRVAPI",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "300"
+  },
+  "requested_at": "2026-11-24T14:45:27+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 174046,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. OPEN API 전체 현황 OPENSRVAPI. 전체 281행 가운데 이 문서가 다루는 의안 관련 서비스와 OPENSRVAPI 자신 25행만 남겼다. 행의 값은 고치지 않았다. CCL_NM이 이용허락조건, DDC_URL이 명세서 내려받기 주소다."
+}

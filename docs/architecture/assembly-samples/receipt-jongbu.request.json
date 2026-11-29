@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/BILLRCPV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "5",
+    "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8"
+  },
+  "requested_at": "2026-11-24T14:48:46+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 809,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 의안 접수목록 BILLRCPV2. 응답 전체. 의안원문 BOOK_HWPURL·BOOK_PDFURL이 likms.assembly.go.kr이다."
+}

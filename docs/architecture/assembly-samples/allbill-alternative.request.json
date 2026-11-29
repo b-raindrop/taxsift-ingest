@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/ALLBILLV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "5",
+    "ERACO": "제21대",
+    "BILL_NO": "2113613"
+  },
+  "requested_at": "2026-11-24T14:49:05+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 1125,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 기획재정위원장 대안 2113613. 응답 전체. PROM_NO 18591이고 보고서 파일 주소 칸은 모두 null이다."
+}

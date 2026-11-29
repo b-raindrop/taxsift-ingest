@@ -1,0 +1,56 @@
+{
+  "ALLBILLV2": [
+    {
+      "head": [
+        {
+          "list_total_count": 1
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "ERACO": "제20대",
+          "BILL_ID": "PRC_D2E0K0I5F1H9X1C3I3A3Y2I7W8O9X2",
+          "BILL_NO": "2024993",
+          "BILL_KND": "법률안",
+          "BILL_NM": "진실·화해를 위한 과거사정리 기본법 일부개정법률안(대안)",
+          "PPSR_KND": "위원장",
+          "PPSR_NM": "행정안전위원장",
+          "PPSL_SESS": "378",
+          "PPSL_DT": "2020-05-20",
+          "JRCMIT_NM": "행정안전위원회",
+          "JRCMIT_CMMT_DT": null,
+          "JRCMIT_PRSNT_DT": "2020-05-19",
+          "JRCMIT_PROC_DT": "2020-05-19",
+          "JRCMIT_PROC_RSLT": "번안가결",
+          "LAW_CMMT_DT": "2020-05-19",
+          "LAW_PRSNT_DT": "2020-05-20",
+          "LAW_PROC_DT": "2020-05-20",
+          "LAW_PROC_RSLT": "원안가결",
+          "RGS_PRSNT_DT": "2020-05-20",
+          "RGS_RSLN_DT": "2020-05-20",
+          "RGS_CONF_NM": "제378회 국회(임시회) 제1차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": "2020-05-29",
+          "PROM_LAW_NM": "진실·화해를 위한 과거사정리 기본법",
+          "PROM_DT": "2020-06-09",
+          "PROM_NO": "17392",
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_D2E0K0I5F1H9X1C3I3A3Y2I7W8O9X2",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": null,
+          "HWP_URL1": null,
+          "HWP_URL2": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=6D07D929-2BA6-E33E-C193-BE667B03283F&type=0",
+          "PDF_URL1": null,
+          "PDF_URL2": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=6D07D929-2BA6-E33E-C193-BE667B03283F&type=1"
+        }
+      ]
+    }
+  ]
+}

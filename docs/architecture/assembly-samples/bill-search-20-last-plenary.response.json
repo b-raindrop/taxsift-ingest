@@ -1,0 +1,151 @@
+{
+  "TVBPMBILL11": [
+    {
+      "head": [
+        {
+          "list_total_count": 75
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "BILL_ID": "PRC_B1L9V0K9P2L3B1Q9B4P3X5D8H0Q8W8",
+          "BILL_NO": "2024994",
+          "AGE": "20",
+          "BILL_NAME": "법률용어 정비를 위한 정보위원회 소관 2개 법률 일부개정을 위한 법률안",
+          "PROPOSER": "정보위원장",
+          "PROPOSER_KIND": "위원장",
+          "PROPOSE_DT": "2020-05-20",
+          "CURR_COMMITTEE_ID": "9700047",
+          "CURR_COMMITTEE": "정보위원회",
+          "COMMITTEE_DT": null,
+          "COMMITTEE_PROC_DT": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_B1L9V0K9P2L3B1Q9B4P3X5D8H0Q8W8",
+          "RST_PROPOSER": null,
+          "LAW_PROC_RESULT_CD": "수정가결",
+          "LAW_PROC_DT": "2020-05-20",
+          "LAW_PRESENT_DT": "2020-05-20",
+          "LAW_SUBMIT_DT": "2019-09-24",
+          "CMT_PROC_RESULT_CD": "원안가결",
+          "CMT_PROC_DT": "2019-09-24",
+          "CMT_PRESENT_DT": "2019-09-24",
+          "PROC_DT": "2020-05-20",
+          "RST_MONA_CD": null,
+          "PROC_RESULT_CD": "원안가결",
+          "PASS_GUBUN": "처리의안"
+        },
+        {
+          "BILL_ID": "PRC_D2E0K0I5F1H9X1C3I3A3Y2I7W8O9X2",
+          "BILL_NO": "2024993",
+          "AGE": "20",
+          "BILL_NAME": "진실·화해를 위한 과거사정리 기본법 일부개정법률안(대안)",
+          "PROPOSER": "행정안전위원장",
+          "PROPOSER_KIND": "위원장",
+          "PROPOSE_DT": "2020-05-20",
+          "CURR_COMMITTEE_ID": "9700480",
+          "CURR_COMMITTEE": "행정안전위원회",
+          "COMMITTEE_DT": null,
+          "COMMITTEE_PROC_DT": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_D2E0K0I5F1H9X1C3I3A3Y2I7W8O9X2",
+          "RST_PROPOSER": null,
+          "LAW_PROC_RESULT_CD": "원안가결",
+          "LAW_PROC_DT": "2020-05-20",
+          "LAW_PRESENT_DT": "2020-05-20",
+          "LAW_SUBMIT_DT": "2020-05-19",
+          "CMT_PROC_RESULT_CD": "번안가결",
+          "CMT_PROC_DT": "2020-05-19",
+          "CMT_PRESENT_DT": "2020-05-19",
+          "PROC_DT": "2020-05-20",
+          "RST_MONA_CD": null,
+          "PROC_RESULT_CD": "원안가결",
+          "PASS_GUBUN": "처리의안"
+        },
+        {
+          "BILL_ID": "PRC_B2E0Q0P5K1J4V1V8O1Q1J5Y2C1E5W0",
+          "BILL_NO": "2024992",
+          "AGE": "20",
+          "BILL_NAME": "화재예방, 소방시설 설치·유지 및 안전관리에 관한 법률 일부개정법률안(대안)",
+          "PROPOSER": "행정안전위원장",
+          "PROPOSER_KIND": "위원장",
+          "PROPOSE_DT": "2020-05-20",
+          "CURR_COMMITTEE_ID": "9700480",
+          "CURR_COMMITTEE": "행정안전위원회",
+          "COMMITTEE_DT": null,
+          "COMMITTEE_PROC_DT": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_B2E0Q0P5K1J4V1V8O1Q1J5Y2C1E5W0",
+          "RST_PROPOSER": null,
+          "LAW_PROC_RESULT_CD": "원안가결",
+          "LAW_PROC_DT": "2020-05-20",
+          "LAW_PRESENT_DT": "2020-05-20",
+          "LAW_SUBMIT_DT": "2020-05-19",
+          "CMT_PROC_RESULT_CD": "대안가결",
+          "CMT_PROC_DT": "2020-05-19",
+          "CMT_PRESENT_DT": "2020-05-19",
+          "PROC_DT": "2020-05-20",
+          "RST_MONA_CD": null,
+          "PROC_RESULT_CD": "원안가결",
+          "PASS_GUBUN": "처리의안"
+        },
+        {
+          "BILL_ID": "PRC_W2P0W0Q5H1E4I1V8J1X8L4D5G0S2G2",
+          "BILL_NO": "2024991",
+          "AGE": "20",
+          "BILL_NAME": "행정사법 일부개정법률안(대안)",
+          "PROPOSER": "행정안전위원장",
+          "PROPOSER_KIND": "위원장",
+          "PROPOSE_DT": "2020-05-20",
+          "CURR_COMMITTEE_ID": "9700480",
+          "CURR_COMMITTEE": "행정안전위원회",
+          "COMMITTEE_DT": null,
+          "COMMITTEE_PROC_DT": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_W2P0W0Q5H1E4I1V8J1X8L4D5G0S2G2",
+          "RST_PROPOSER": null,
+          "LAW_PROC_RESULT_CD": "원안가결",
+          "LAW_PROC_DT": "2020-05-20",
+          "LAW_PRESENT_DT": "2020-05-20",
+          "LAW_SUBMIT_DT": "2020-05-19",
+          "CMT_PROC_RESULT_CD": "대안가결",
+          "CMT_PROC_DT": "2020-05-19",
+          "CMT_PRESENT_DT": "2020-05-19",
+          "PROC_DT": "2020-05-20",
+          "RST_MONA_CD": null,
+          "PROC_RESULT_CD": "원안가결",
+          "PASS_GUBUN": "처리의안"
+        },
+        {
+          "BILL_ID": "PRC_J2N0I0X5I1Y4H1C8B1K6H0E7E1X7Z8",
+          "BILL_NO": "2024990",
+          "AGE": "20",
+          "BILL_NAME": "재난 및 안전관리 기본법 일부개정법률안(대안)",
+          "PROPOSER": "행정안전위원장",
+          "PROPOSER_KIND": "위원장",
+          "PROPOSE_DT": "2020-05-20",
+          "CURR_COMMITTEE_ID": "9700480",
+          "CURR_COMMITTEE": "행정안전위원회",
+          "COMMITTEE_DT": null,
+          "COMMITTEE_PROC_DT": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_J2N0I0X5I1Y4H1C8B1K6H0E7E1X7Z8",
+          "RST_PROPOSER": null,
+          "LAW_PROC_RESULT_CD": "원안가결",
+          "LAW_PROC_DT": "2020-05-20",
+          "LAW_PRESENT_DT": "2020-05-20",
+          "LAW_SUBMIT_DT": "2020-05-19",
+          "CMT_PROC_RESULT_CD": "대안가결",
+          "CMT_PROC_DT": "2020-05-19",
+          "CMT_PRESENT_DT": "2020-05-19",
+          "PROC_DT": "2020-05-20",
+          "RST_MONA_CD": null,
+          "PROC_RESULT_CD": "원안가결",
+          "PASS_GUBUN": "처리의안"
+        }
+      ]
+    }
+  ]
+}

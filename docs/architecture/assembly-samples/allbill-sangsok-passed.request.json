@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/ALLBILLV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "50",
+    "ERACO": "제21대",
+    "BILL_NM": "상속세 및 증여세법",
+    "RGS_CONF_RSLT": "원안가결"
+  },
+  "requested_at": "2026-11-24T14:47:24+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 3110,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 21대 상속세 및 증여세법, 본회의 원안가결. 응답 전체(3건, 모두 기획재정위원장 대안). BILL_NM은 부분 일치로 걸렀다."
+}

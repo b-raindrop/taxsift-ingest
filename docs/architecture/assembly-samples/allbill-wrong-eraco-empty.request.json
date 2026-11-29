@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/ALLBILLV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "5",
+    "ERACO": "제21대",
+    "BILL_ID": "ARC_S2A4K0W9K0Z2U1D6I4P8Q3H0W4H8G7"
+  },
+  "requested_at": "2026-11-29T19:40:55+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 82,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 22대 의안(2203526)의 BILL_ID에 ERACO=제21대를 줬다. 결과 없음(INFO-200)."
+}

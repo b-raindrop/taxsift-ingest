@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/BILLRCPV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "5",
+    "BILL_ID": "ARC_S2A4K0W9K0Z2U1D6I4P8Q3H0W4H8G7"
+  },
+  "requested_at": "2026-11-29T19:40:59+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 781,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. BILLRCPV2에 BILL_ID만 줬다. 응답 전체. ERACO(제22대)가 온다."
+}

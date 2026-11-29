@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/ALLBILLV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "5",
+    "ERACO": "제20대",
+    "BILL_NO": "2024993"
+  },
+  "requested_at": "2026-11-29T19:42:42+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 1404,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 20대 의안 2024993. 응답 전체. 공포일(2020-06-09)이 21대 임기(2020-05-30부터) 안이지만 ERACO=제20대로 조회된다. ERACO=제21대로는 조회하지 않았다."
+}

@@ -1,0 +1,19 @@
+{
+  "method": "POST",
+  "url": "https://open.assembly.go.kr/portal/bbs/noticeapi/selectBulletin.do",
+  "form": {
+    "page": "1",
+    "rows": "20",
+    "bbsCd": "NOTICEAPI",
+    "listSubCd": "",
+    "searchType": "",
+    "searchWord": "",
+    "seq": "3817",
+    "noticeYn": ""
+  },
+  "requested_at": "2026-11-29T19:25:49+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 3088,
+  "note": "공지 화면(selectBulletinPage.do?seq=3817)이 본문을 불러오는 요청(selectNotice.js의 selectNotice)을 화면의 양식 값 그대로 보냈다. 응답 전체. bbsCont가 HTML 본문이다. 2026-11-24에 같은 요청으로 같은 제목·본문을 받았고, 그 응답 파일을 잃어 다시 받았다."
+}

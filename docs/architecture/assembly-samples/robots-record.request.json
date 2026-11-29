@@ -1,0 +1,10 @@
+{
+  "method": "GET",
+  "url": "https://record.assembly.go.kr/robots.txt",
+  "params": {},
+  "requested_at": "2026-11-29T19:25:49+09:00",
+  "http_status": 404,
+  "content_type": "text/html; charset=UTF-8",
+  "response_bytes": 1164,
+  "note": "회의록 DOWN_URL 호스트의 robots.txt. HTTP 404 오류 화면(HTML)이 왔다. 응답 전체. 2026-11-24에도 404였다."
+}

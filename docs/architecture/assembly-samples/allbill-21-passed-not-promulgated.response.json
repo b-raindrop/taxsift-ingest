@@ -1,0 +1,91 @@
+{
+  "ALLBILLV2": [
+    {
+      "head": [
+        {
+          "list_total_count": 2
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "ERACO": "제21대",
+          "BILL_ID": "GOV_B2P3F1B2E2Z7E1B3V2H8K4A3Z4O4B1",
+          "BILL_NO": "2126666",
+          "BILL_KND": "법률안",
+          "BILL_NM": "전세사기피해자 지원 및 주거안정에 관한 특별법 일부개정법률안(대안)",
+          "PPSR_KND": "정부",
+          "PPSR_NM": "대통령",
+          "PPSL_SESS": "414",
+          "PPSL_DT": "2024-05-29",
+          "JRCMIT_NM": "본회의",
+          "JRCMIT_CMMT_DT": null,
+          "JRCMIT_PRSNT_DT": null,
+          "JRCMIT_PROC_DT": null,
+          "JRCMIT_PROC_RSLT": null,
+          "LAW_CMMT_DT": null,
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": null,
+          "RGS_RSLN_DT": "2024-05-29",
+          "RGS_CONF_NM": " ",
+          "RGS_CONF_RSLT": "임기만료폐기",
+          "GVRN_TRSF_DT": null,
+          "PROM_LAW_NM": null,
+          "PROM_DT": null,
+          "PROM_NO": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=GOV_B2P3F1B2E2Z7E1B3V2H8K4A3Z4O4B1",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": null,
+          "HWP_URL1": null,
+          "HWP_URL2": null,
+          "PDF_URL1": null,
+          "PDF_URL2": null
+        },
+        {
+          "ERACO": "제21대",
+          "BILL_ID": "PRC_B2P3F1B2E2Z7E1B3V2H8K4A3Z4O4B1",
+          "BILL_NO": "2126666",
+          "BILL_KND": "법률안",
+          "BILL_NM": "전세사기피해자 지원 및 주거안정에 관한 특별법 일부개정법률안(대안)",
+          "PPSR_KND": "위원장",
+          "PPSR_NM": "국토교통위원장",
+          "PPSL_SESS": "414",
+          "PPSL_DT": "2024-05-03",
+          "JRCMIT_NM": "국토교통위원회",
+          "JRCMIT_CMMT_DT": null,
+          "JRCMIT_PRSNT_DT": "2023-12-27",
+          "JRCMIT_PROC_DT": "2023-12-27",
+          "JRCMIT_PROC_RSLT": "대안가결",
+          "LAW_CMMT_DT": "2023-12-27",
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": "2024-05-28",
+          "RGS_RSLN_DT": "2024-05-28",
+          "RGS_CONF_NM": "제414회 국회(임시회) 제2차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": "2024-05-28",
+          "PROM_LAW_NM": null,
+          "PROM_DT": null,
+          "PROM_NO": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_B2P3F1B2E2Z7E1B3V2H8K4A3Z4O4B1",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": null,
+          "HWP_URL1": null,
+          "HWP_URL2": null,
+          "PDF_URL1": null,
+          "PDF_URL2": null
+        }
+      ]
+    }
+  ]
+}

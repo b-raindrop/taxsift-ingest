@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/ALLBILLV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "20",
+    "ERACO": "제21대",
+    "BILL_NM": "종합부동산세법",
+    "PPSL_DT": "2022-07"
+  },
+  "requested_at": "2026-11-29T19:42:54+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 3086,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. ALLBILLV2에 PPSL_DT=2022-07(연월)을 줬다. 응답 전체(2건). 2022-07-05와 2022-07-19 제안 의안이 함께 왔다."
+}

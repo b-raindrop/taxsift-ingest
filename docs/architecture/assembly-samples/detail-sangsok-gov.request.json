@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/BILLINFODETAIL",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "5",
+    "BILL_ID": "ARC_H2X2A0T9Z0A1J1J1P1F1G5F4V4Y0C0"
+  },
+  "requested_at": "2026-11-24T14:47:49+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 827,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 정부안 2117152(ARC_ ID)의 상세. 응답 전체. PROM_*가 법률 제19195호다. 소관위·법사위 처리 칸이 null이다."
+}

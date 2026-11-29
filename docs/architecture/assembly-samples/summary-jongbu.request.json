@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/BPMBILLSUMMARY",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "5",
+    "BILL_NO": "2116313"
+  },
+  "requested_at": "2026-11-24T14:45:15+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 1931,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 종합부동산세법 일부개정법률안(의안번호 2116313). 응답 전체. SUMMARY가 제안이유·주요내용 텍스트다."
+}

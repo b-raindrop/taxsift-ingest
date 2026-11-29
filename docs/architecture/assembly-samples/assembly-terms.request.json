@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/nokivirranikoinnk",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "30"
+  },
+  "requested_at": "2026-11-29T19:42:08+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 7198,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 역대 국회 선거일, 의원정수, 임기정보(nokivirranikoinnk). 전체 55행 가운데 pSize=30으로 받은 첫 쪽. 응답 전체. 날짜가 \"2024. 5. 30.\" 같은 문자열이고, 제20대·제21대 행이 형식을 달리해 두 번 나오며, 제15대 행의 임기는 제14대와 같은 1992~1996으로 적혀 있다."
+}

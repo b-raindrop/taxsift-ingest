@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "query": "상속세 및 증여세법",
+    "ancYd": "20211221~20211221",
+    "nw": "1,2,3"
+  },
+  "requested_at": "2026-11-24T14:48:45+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 1792,
+  "note": "국가법령정보. 공포일자를 2021-12-21 하루로 좁힌 상속세 및 증여세법 시행본 검색. 응답 전체. 같은 공포번호 18591에 시행일자가 다른 2행이 왔다. OC는 ***로 가렸다."
+}

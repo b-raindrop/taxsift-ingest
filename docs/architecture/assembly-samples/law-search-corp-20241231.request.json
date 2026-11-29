@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "query": "법인세법",
+    "ancYd": "20241231~20241231",
+    "nw": "1,2,3"
+  },
+  "requested_at": "2026-11-29T19:40:41+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 4049,
+  "note": "국가법령정보. 공포일자를 2024-12-31 하루로 좁힌 법인세법 시행본 검색. 응답 전체. 공포번호 20613 행이 시행일자별로 3행 왔고, 같은 날 공포된 20609(타법개정)와 법인세법 시행령도 함께 왔다. OC는 ***로 가렸다."
+}

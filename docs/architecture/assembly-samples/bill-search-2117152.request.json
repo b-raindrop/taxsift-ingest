@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/TVBPMBILL11",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "5",
+    "AGE": "21",
+    "BILL_NO": "2117152"
+  },
+  "requested_at": "2026-11-24T14:48:08+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 860,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 법률안 심사 및 처리(의안검색) TVBPMBILL11. 응답 전체. 정부안 ARC_ 행 1건만 왔다."
+}

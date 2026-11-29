@@ -1,0 +1,126 @@
+{
+  "ALLBILLV2": [
+    {
+      "head": [
+        {
+          "list_total_count": 7
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "ERACO": "제17대",
+          "BILL_ID": "PRC_R0P7Y1T0M0M2C1O3B0G9B2U9I1P4O2",
+          "BILL_NO": "177521",
+          "BILL_KND": "법률안",
+          "BILL_NM": "법인세법 일부개정법률안",
+          "PPSR_KND": "정부",
+          "PPSR_NM": "정부",
+          "PPSL_SESS": "269",
+          "PPSL_DT": "2007-10-02",
+          "JRCMIT_NM": "재정경제위원회",
+          "JRCMIT_CMMT_DT": "2007-10-04",
+          "JRCMIT_PRSNT_DT": "2007-11-06",
+          "JRCMIT_PROC_DT": "2007-12-27",
+          "JRCMIT_PROC_RSLT": "원안가결",
+          "LAW_CMMT_DT": "2007-12-27",
+          "LAW_PRSNT_DT": "2007-12-28",
+          "LAW_PROC_DT": "2007-12-28",
+          "LAW_PROC_RSLT": "원안가결",
+          "RGS_PRSNT_DT": "2007-12-28",
+          "RGS_RSLN_DT": "2007-12-28",
+          "RGS_CONF_NM": "제270회 국회(임시회) 제3차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": "2007-12-28",
+          "PROM_LAW_NM": "법인세법",
+          "PROM_DT": "2007-12-31",
+          "PROM_NO": "8831",
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_R0P7Y1T0M0M2C1O3B0G9B2U9I1P4O2",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": null,
+          "HWP_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=53142FE9-8628-93BC-555E-401A485E315B&type=0,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=E11BE4D4-FF35-CD9B-EBB9-3BC33F9164D5&type=0",
+          "HWP_URL2": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=CD69CB9A-D18E-F97B-A058-BA8E475C00A2&type=0",
+          "PDF_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=53142FE9-8628-93BC-555E-401A485E315B&type=1,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=E11BE4D4-FF35-CD9B-EBB9-3BC33F9164D5&type=1",
+          "PDF_URL2": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=CD69CB9A-D18E-F97B-A058-BA8E475C00A2&type=1"
+        },
+        {
+          "ERACO": "제17대",
+          "BILL_ID": "PRC_P0K7H0L4P2A5N1R1C4B4K3S0E6B3N1",
+          "BILL_NO": "176899",
+          "BILL_KND": "법률안",
+          "BILL_NM": "법인세법 일부개정법률안(대안)",
+          "PPSR_KND": "위원장",
+          "PPSR_NM": "재정경제위원장",
+          "PPSL_SESS": "268",
+          "PPSL_DT": "2007-06-19",
+          "JRCMIT_NM": "재정경제위원회",
+          "JRCMIT_CMMT_DT": "2007-04-25",
+          "JRCMIT_PRSNT_DT": "2007-04-26",
+          "JRCMIT_PROC_DT": "2007-04-26",
+          "JRCMIT_PROC_RSLT": "대안가결",
+          "LAW_CMMT_DT": "2007-04-26",
+          "LAW_PRSNT_DT": "2007-06-14",
+          "LAW_PROC_DT": "2007-06-14",
+          "LAW_PROC_RSLT": "수정가결",
+          "RGS_PRSNT_DT": "2007-06-20",
+          "RGS_RSLN_DT": "2007-06-20",
+          "RGS_CONF_NM": "제268회 국회(임시회) 제8차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": "2007-07-04",
+          "PROM_LAW_NM": "법인세법",
+          "PROM_DT": "2007-07-19",
+          "PROM_NO": "8519",
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_P0K7H0L4P2A5N1R1C4B4K3S0E6B3N1",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": null,
+          "HWP_URL1": null,
+          "HWP_URL2": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=5E9B3CB6-0FF5-4564-C62C-DA96804E0C11&type=0",
+          "PDF_URL1": null,
+          "PDF_URL2": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=5E9B3CB6-0FF5-4564-C62C-DA96804E0C11&type=1"
+        },
+        {
+          "ERACO": "제17대",
+          "BILL_ID": "PRC_I0M6C1V2E2V2Y2N0J1Z3M2O8P6M6D8",
+          "BILL_NO": "175836",
+          "BILL_KND": "법률안",
+          "BILL_NM": "법인세법 일부개정법률안(대안)",
+          "PPSR_KND": "위원장",
+          "PPSR_NM": "재정경제위원장",
+          "PPSL_SESS": "263",
+          "PPSL_DT": "2006-12-22",
+          "JRCMIT_NM": "재정경제위원회",
+          "JRCMIT_CMMT_DT": null,
+          "JRCMIT_PRSNT_DT": null,
+          "JRCMIT_PROC_DT": null,
+          "JRCMIT_PROC_RSLT": null,
+          "LAW_CMMT_DT": null,
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": "2006-12-22",
+          "RGS_RSLN_DT": "2006-12-22",
+          "RGS_CONF_NM": "제263회 국회(임시회) 제1차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": "2006-12-27",
+          "PROM_LAW_NM": "법인세법",
+          "PROM_DT": "2006-12-30",
+          "PROM_NO": "8141",
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_I0M6C1V2E2V2Y2N0J1Z3M2O8P6M6D8",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": null,
+          "HWP_URL1": null,
+          "HWP_URL2": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=439941A5-399C-C2B5-90CA-65263BF9A2E3&type=0",
+          "PDF_URL1": null,
+          "PDF_URL2": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=439941A5-399C-C2B5-90CA-65263BF9A2E3&type=1"
+        }
+      ]
+    }
+  ]
+}
