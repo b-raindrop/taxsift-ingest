@@ -172,6 +172,18 @@ fn request_debug_masks_oc_but_keeps_other_parameters() {
 }
 
 #[test]
+fn request_debug_masks_assembly_key_but_keeps_other_parameters() {
+    let request = Request::get("https://open.assembly.go.kr/portal/openapi/ALLBILLV2")
+        .query("KEY", "assembly-secret-key")
+        .query("ERACO", "제21대");
+
+    let debug = format!("{request:?}");
+
+    assert!(!debug.contains("assembly-secret-key"), "{debug}");
+    assert!(debug.contains("ERACO"), "{debug}");
+}
+
+#[test]
 fn response_debug_omits_body_content() {
     let response = support::response(200, Some("application/json"), r#"{"link":"OC=secret-key"}"#);
 

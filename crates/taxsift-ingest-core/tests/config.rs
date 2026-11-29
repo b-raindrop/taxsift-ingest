@@ -3,7 +3,8 @@ use std::path::PathBuf;
 
 use taxsift_ingest_core::Error;
 use taxsift_ingest_core::config::{
-    CACHE_DIR_ENV, Platform, default_config_path, resolve_cache_dir, resolve_law_oc,
+    ASSEMBLY_KEY_ENV, CACHE_DIR_ENV, Platform, default_config_path, resolve_assembly_key,
+    resolve_cache_dir, resolve_law_oc,
 };
 
 fn vars(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
@@ -151,6 +152,146 @@ fn law_oc_debug_output_hides_the_key() {
     let oc = resolve_law_oc(vars(&[("LAW_OC", "secret-key")]), None).unwrap();
 
     assert!(!format!("{oc:?}").contains("secret-key"));
+}
+
+// ---------- 열린국회정보 인증키(#74) ----------
+
+#[test]
+fn assembly_key_env_var_name_is_prefixed() {
+    assert_eq!(ASSEMBLY_KEY_ENV, "TAXSIFT_INGEST_ASSEMBLY_KEY");
+}
+
+#[test]
+fn assembly_key_env_var_wins_without_reading_config_file() {
+    let broken_file = config_file("not json");
+
+    let key = resolve_assembly_key(
+        vars(&[("TAXSIFT_INGEST_ASSEMBLY_KEY", "env-key")]),
+        Some(broken_file.path()),
+    )
+    .unwrap();
+
+    assert_eq!(key.expose(), "env-key");
+}
+
+#[test]
+fn assembly_key_is_read_from_config_file_when_env_var_is_absent() {
+    let file = config_file(
+        r#"{"_comment": "memo", "law": {"oc": "law-key"}, "assembly": {"key": "file-key"}}"#,
+    );
+
+    let key = resolve_assembly_key(vars(&[]), Some(file.path())).unwrap();
+
+    assert_eq!(key.expose(), "file-key");
+}
+
+#[test]
+fn empty_assembly_key_env_var_is_treated_as_unset() {
+    let file = config_file(r#"{"assembly": {"key": "file-key"}}"#);
+
+    let key = resolve_assembly_key(
+        vars(&[("TAXSIFT_INGEST_ASSEMBLY_KEY", "")]),
+        Some(file.path()),
+    )
+    .unwrap();
+
+    assert_eq!(key.expose(), "file-key");
+}
+
+#[test]
+fn law_oc_sources_do_not_supply_the_assembly_key() {
+    let file = config_file(r#"{"law": {"oc": "law-key"}}"#);
+
+    let err = resolve_assembly_key(
+        vars(&[("LAW_OC", "law-key"), ("TAXSIFT_INGEST_LAW_OC", "law-key")]),
+        Some(file.path()),
+    )
+    .unwrap_err();
+
+    assert_eq!(err.code(), "config_missing");
+    match err {
+        Error::AssemblyKeyMissing { sources_checked } => assert_eq!(
+            sources_checked,
+            vec![
+                "env:TAXSIFT_INGEST_ASSEMBLY_KEY".to_string(),
+                format!("file:{}#assembly.key", file.path().display()),
+            ]
+        ),
+        other => panic!("AssemblyKeyMissing가 아니다: {other:?}"),
+    }
+}
+
+#[test]
+fn missing_assembly_key_without_config_path_lists_only_the_env_var() {
+    let err = resolve_assembly_key(vars(&[]), None).unwrap_err();
+
+    match err {
+        Error::AssemblyKeyMissing { sources_checked } => assert_eq!(
+            sources_checked,
+            vec!["env:TAXSIFT_INGEST_ASSEMBLY_KEY".to_string()]
+        ),
+        other => panic!("AssemblyKeyMissing가 아니다: {other:?}"),
+    }
+}
+
+#[test]
+fn missing_config_file_means_missing_assembly_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing_file = dir.path().join("config.json");
+
+    let err = resolve_assembly_key(vars(&[]), Some(&missing_file)).unwrap_err();
+
+    assert!(matches!(err, Error::AssemblyKeyMissing { .. }), "{err:?}");
+}
+
+#[test]
+fn empty_assembly_key_in_config_file_is_treated_as_missing() {
+    let file = config_file(r#"{"assembly": {"key": ""}}"#);
+
+    let err = resolve_assembly_key(vars(&[]), Some(file.path())).unwrap_err();
+
+    assert!(matches!(err, Error::AssemblyKeyMissing { .. }), "{err:?}");
+}
+
+#[test]
+fn malformed_assembly_section_is_unreadable_without_leaking_the_value() {
+    for content in [
+        r#"{"assembly": {"key": "secret-key""#,
+        r#"{"assembly": "secret-key"}"#,
+    ] {
+        let file = config_file(content);
+
+        let err = resolve_assembly_key(vars(&[]), Some(file.path())).unwrap_err();
+
+        assert_eq!(err.code(), "config_missing");
+        assert!(matches!(err, Error::ConfigUnreadable { .. }), "{err:?}");
+        assert!(!err.to_string().contains("secret-key"), "Display: {err}");
+        assert!(!format!("{err:?}").contains("secret-key"), "Debug: {err:?}");
+    }
+}
+
+#[test]
+fn a_malformed_law_section_does_not_block_the_assembly_key() {
+    let file = config_file(r#"{"law": "not-an-object", "assembly": {"key": "file-key"}}"#);
+
+    let key = resolve_assembly_key(vars(&[]), Some(file.path())).unwrap();
+
+    assert_eq!(key.expose(), "file-key");
+}
+
+#[test]
+fn assembly_key_debug_output_hides_the_key() {
+    let key =
+        resolve_assembly_key(vars(&[("TAXSIFT_INGEST_ASSEMBLY_KEY", "secret-key")]), None).unwrap();
+
+    assert!(!format!("{key:?}").contains("secret-key"));
+}
+
+#[test]
+fn missing_assembly_key_message_names_the_assembly_key() {
+    let err = resolve_assembly_key(vars(&[]), None).unwrap_err();
+
+    assert!(err.to_string().contains("열린국회정보"), "{err}");
 }
 
 #[test]

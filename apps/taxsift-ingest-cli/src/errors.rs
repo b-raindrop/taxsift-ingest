@@ -3,6 +3,7 @@
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use serde_json::{Value, json};
 
+use taxsift_ingest_core::assembly::{BillUnsupportedReason, MAX_ASSEMBLY, MIN_ASSEMBLY};
 use taxsift_ingest_core::http::TransportError;
 use taxsift_ingest_core::law::CaseItem;
 use taxsift_ingest_core::model::Source;
@@ -325,6 +326,62 @@ pub fn from_core(error: &Error, command: &str) -> CliError {
             reason,
         } => invalid_from_core(error, command, argument, value, reason),
         Error::NotFound { target } => not_found(error, target),
+        Error::AssemblyKeyMissing { sources_checked } => simple(
+            error,
+            "config_missing",
+            "열린국회정보 인증키를 환경 변수 TAXSIFT_INGEST_ASSEMBLY_KEY나 설정 파일의 assembly.key에 설정한다. 키 값은 출력하지 않는다.",
+            json!({"sources_checked": sources_checked}),
+        ),
+        Error::AssemblyAuth {
+            source_result,
+            source_message,
+        } => simple(
+            error,
+            "source_auth",
+            "열린국회정보 인증키가 발급된 키인지, 폐기되거나 사용이 제한되지 않았는지 확인한다.",
+            json!({
+                "source": Source::Assembly.as_str(),
+                "source_result": source_result,
+                "source_message": source_message,
+            }),
+        ),
+        Error::AssemblySourceError {
+            source_result,
+            source_message,
+        } => simple(
+            error,
+            "source_error",
+            if source_result == "ERROR-337" {
+                "열린국회정보의 일별 호출 한도를 넘었다. 다음 날 같은 명령을 다시 실행한다."
+            } else {
+                "잠시 뒤 같은 명령을 다시 실행한다. 계속되면 이슈로 보고한다."
+            },
+            json!({
+                "source": Source::Assembly.as_str(),
+                "source_message": source_message,
+                "source_result": source_result,
+            }),
+        ),
+        Error::BillUnsupported { id, reason } => simple(
+            error,
+            "unsupported",
+            match reason {
+                BillUnsupportedReason::AssemblyOutOfRange { .. } => {
+                    "17~22대 의안만 지원한다. bill search --assembly 17~22로 찾은 의안의 id를 쓴다."
+                }
+                BillUnsupportedReason::NotInIntegratedApi => {
+                    "본회의 수정안처럼 의안정보 통합 API에 없는 의안이다. 원안이나 대안을 bill search로 찾아 그 id를 쓴다."
+                }
+            },
+            json!({
+                "issue": null,
+                "supported_values": (MIN_ASSEMBLY..=MAX_ASSEMBLY)
+                    .map(|n| n.to_string())
+                    .collect::<Vec<_>>(),
+                "argument": "--id",
+                "value": id,
+            }),
+        ),
         Error::ConfigMissing { sources_checked } => simple(
             error,
             "config_missing",
@@ -386,9 +443,12 @@ pub fn from_core(error: &Error, command: &str) -> CliError {
                 (TransportError::BudgetExceeded, Source::Nts) => {
                     "이미 받은 결과는 캐시에 남아 있다. 같은 명령을 다시 실행하면 더 적은 요청으로 끝난다."
                 }
-                // 법령은 캐시하지 않으므로 다시 실행하면 처음부터 다시 요청한다.
+                // 법령·열린국회정보는 캐시하지 않으므로 다시 실행하면 처음부터 다시 요청한다.
                 (TransportError::BudgetExceeded, Source::Law) => {
                     "한 번의 실행에서 요청 한도를 다 썼다. 잠시 뒤 같은 명령을 다시 실행한다(법령은 캐시하지 않아 처음부터 다시 요청한다)."
+                }
+                (TransportError::BudgetExceeded, Source::Assembly) => {
+                    "한 번의 실행에서 요청 한도를 다 썼다. 잠시 뒤 같은 명령을 다시 실행한다(열린국회정보는 캐시하지 않아 처음부터 다시 요청한다)."
                 }
                 _ => "네트워크 연결을 확인하고 잠시 뒤 다시 실행한다.",
             },
@@ -539,6 +599,7 @@ fn with_commands(
 fn not_found(error: &Error, target: &NotFoundTarget) -> CliError {
     let details = match target {
         NotFoundTarget::Document { id } => json!({"target": "document", "id": id}),
+        NotFoundTarget::Bill { id } => json!({"target": "bill", "id": id}),
         NotFoundTarget::Law { law_id } => json!({"target": "law", "law_id": law_id}),
         NotFoundTarget::Article { law_id, article } => {
             json!({"target": "article", "law_id": law_id, "article": article})
@@ -559,6 +620,10 @@ fn not_found(error: &Error, target: &NotFoundTarget) -> CliError {
         ),
         NotFoundTarget::CaseId { .. } => (
             "case search나 사건번호(--number)로 일련번호를 다시 찾는다. 국세법령정보시스템 출처 행의 일련번호는 본문이 없다.".to_string(),
+            Vec::new(),
+        ),
+        NotFoundTarget::Bill { .. } => (
+            "bill search로 의안을 다시 찾아 결과의 id를 쓴다.".to_string(),
             Vec::new(),
         ),
         _ => (
@@ -989,5 +1054,214 @@ mod tests {
             document["error"]["suggested_commands"],
             json!(["taxsift-ingest case get --type court --id 618305"])
         );
+    }
+
+    // ---------- 의안(#74) 오류 ----------
+    // 출력 스키마 1.8(의안 출처, `target` `bill`, `source_error.source_result`)은 CLI PR에서 올리므로
+    // 여기서는 스키마 검사를 하지 않고 output-contract.md 7절 "의안"의 값만 본다.
+
+    #[test]
+    fn missing_assembly_key_is_config_missing_naming_the_assembly_key() {
+        let error = from_core(
+            &Error::AssemblyKeyMissing {
+                sources_checked: vec!["env:TAXSIFT_INGEST_ASSEMBLY_KEY".into()],
+            },
+            "bill search",
+        );
+        let document = error.to_json();
+        assert_eq!(error.exit_code(), 3);
+        assert_eq!(document["error"]["code"], "config_missing");
+        assert_eq!(
+            document["error"]["details"],
+            json!({"sources_checked": ["env:TAXSIFT_INGEST_ASSEMBLY_KEY"]})
+        );
+        let hint = document["error"]["hint"].as_str().unwrap();
+        assert!(hint.contains("TAXSIFT_INGEST_ASSEMBLY_KEY"), "{hint}");
+        assert!(hint.contains("assembly.key"), "{hint}");
+        assert!(!hint.contains("LAW_OC"), "{hint}");
+        assert!(
+            document["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("열린국회정보")
+        );
+    }
+
+    #[test]
+    fn assembly_auth_is_exit_six_with_the_assembly_source_and_code() {
+        let error = from_core(
+            &Error::AssemblyAuth {
+                source_result: "ERROR-290".into(),
+                source_message: Some("인증키가 유효하지 않습니다.".into()),
+            },
+            "bill search",
+        );
+        let document = error.to_json();
+        assert_eq!(error.exit_code(), 6);
+        assert_eq!(document["error"]["code"], "source_auth");
+        assert_eq!(
+            document["error"]["details"],
+            json!({
+                "source": "open.assembly.go.kr",
+                "source_result": "ERROR-290",
+                "source_message": "인증키가 유효하지 않습니다."
+            })
+        );
+        assert!(!document["error"]["hint"].as_str().unwrap().contains("IP"));
+    }
+
+    #[test]
+    fn assembly_source_error_keeps_the_code_and_daily_limit_says_try_tomorrow() {
+        let daily = from_core(
+            &Error::AssemblySourceError {
+                source_result: "ERROR-337".into(),
+                source_message: Some("일별 트래픽 제한을 넘은 호출입니다.".into()),
+            },
+            "bill get",
+        );
+        let document = daily.to_json();
+        assert_eq!(daily.exit_code(), 7);
+        assert_eq!(document["error"]["code"], "source_error");
+        assert_eq!(
+            document["error"]["details"],
+            json!({
+                "source": "open.assembly.go.kr",
+                "source_message": "일별 트래픽 제한을 넘은 호출입니다.",
+                "source_result": "ERROR-337"
+            })
+        );
+        assert!(
+            document["error"]["hint"]
+                .as_str()
+                .unwrap()
+                .contains("다음 날")
+        );
+
+        let server = from_core(
+            &Error::AssemblySourceError {
+                source_result: "ERROR-500".into(),
+                source_message: None,
+            },
+            "bill get",
+        );
+        let document = server.to_json();
+        assert_eq!(document["error"]["details"]["source_message"], Value::Null);
+        assert_eq!(document["error"]["details"]["source_result"], "ERROR-500");
+        assert!(
+            !document["error"]["hint"]
+                .as_str()
+                .unwrap()
+                .contains("다음 날")
+        );
+    }
+
+    #[test]
+    fn unsupported_bills_name_the_id_and_the_supported_assemblies() {
+        use taxsift_ingest_core::assembly::BillUnsupportedReason;
+        let cases = [
+            (
+                "PRC_K2C2I1Y2A2F3F1P6M3H1J0V4Z8Y3U0",
+                BillUnsupportedReason::NotInIntegratedApi,
+                "수정안",
+            ),
+            (
+                "027395",
+                BillUnsupportedReason::AssemblyOutOfRange { assembly: 16 },
+                "17",
+            ),
+        ];
+        for (id, reason, hint_part) in cases {
+            let error = from_core(
+                &Error::BillUnsupported {
+                    id: id.into(),
+                    reason,
+                },
+                "bill get",
+            );
+            let document = error.to_json();
+            assert_eq!(error.exit_code(), 2);
+            assert_eq!(document["error"]["code"], "unsupported");
+            assert_eq!(
+                document["error"]["details"],
+                json!({
+                    "issue": null,
+                    "supported_values": ["17", "18", "19", "20", "21", "22"],
+                    "argument": "--id",
+                    "value": id
+                })
+            );
+            let hint = document["error"]["hint"].as_str().unwrap();
+            assert!(hint.contains(hint_part), "{hint}");
+            assert!(hint.contains("bill search"), "{hint}");
+        }
+    }
+
+    #[test]
+    fn missing_bill_is_not_found_with_the_id_and_a_search_hint() {
+        let error = from_core(
+            &Error::NotFound {
+                target: NotFoundTarget::Bill {
+                    id: "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8".into(),
+                },
+            },
+            "bill get",
+        );
+        assert_eq!(error.exit_code(), 4);
+        let document = error.to_json();
+        assert_eq!(
+            document["error"]["details"],
+            json!({"target": "bill", "id": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8"})
+        );
+        assert!(
+            document["error"]["hint"]
+                .as_str()
+                .unwrap()
+                .contains("bill search")
+        );
+        assert_eq!(document["error"]["suggested_commands"], json!([]));
+    }
+
+    #[test]
+    fn assembly_format_and_network_errors_name_the_assembly_source() {
+        use taxsift_ingest_core::FormatReason;
+        use taxsift_ingest_core::http::TransportError;
+        use taxsift_ingest_core::model::Source;
+
+        let format = from_core(
+            &Error::SourceFormat {
+                system: Source::Assembly,
+                http_status: Some(200),
+                content_type: Some("text/html;charset=UTF-8".into()),
+                reason: FormatReason::UnexpectedStructure,
+            },
+            "bill search",
+        );
+        assert_eq!(
+            format.to_json()["error"]["details"]["source"],
+            "open.assembly.go.kr"
+        );
+
+        let budget = |system| {
+            from_core(
+                &Error::Network {
+                    system,
+                    reason: TransportError::BudgetExceeded,
+                },
+                "bill get",
+            )
+        };
+        let assembly = budget(Source::Assembly);
+        assert_eq!(
+            assembly.to_json()["error"]["details"]["source"],
+            "open.assembly.go.kr"
+        );
+        // 열린국회정보도 법령처럼 캐시하지 않는다. 캐시가 남는다는 국세 안내를 쓰지 않는다.
+        assert!(assembly.hint.contains("요청 한도"), "{}", assembly.hint);
+        assert!(
+            assembly.hint.contains("열린국회정보는 캐시하지 않아"),
+            "{}",
+            assembly.hint
+        );
+        assert_ne!(assembly.hint, budget(Source::Nts).hint);
     }
 }

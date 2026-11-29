@@ -334,6 +334,8 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | 응답에 키 값이 들어 있음 | `source_format`(12절 "캐시 동작"과 같은 검사) |
 
 - 성공과 오류 모두 HTTP 200, `Content-Type: text/html;charset=UTF-8`로 온다(실측). `Content-Type`이 아니라 본문으로 판단한다. HTTP 200이 아니면 12절 재시도 뒤 `source_format`(`http_status`)이다.
+- 응답 행의 의안ID(`ALLBILLV2`·`TVBPMBILL11`의 `BILL_ID`)가 `bill get --id` 형식이 아니면 `source_format`(`unexpected_structure`)이다. 의안ID는 다음 요청의 인자와 오류의 제안 명령에 들어가기 때문이다. `ALLBILLV2` 행의 필수 칸(`BILL_ID`, `BILL_NO`, `BILL_NM`, `ERACO`)이 비었거나, 한 쪽에 `list_total_count`나 요청한 `pSize`보다 많은 행이 와도 같다.
+- 인증키 반사는 응답 JSON을 해석한 뒤 모든 문자열·숫자 값과 키 이름에서 본다(그대로, 퍼센트 인코딩, `\uXXXX` 이스케이프). 들어 있으면 오류 문구에도 남기지 않고 `source_format`(`unexpected_structure`)이다.
 - `ERROR-337`이면 그날은 더 부를 수 없다(명세서). 오류의 `hint`에 다음 날 다시 실행하라고 적는다. 명세서의 요청제한횟수 200000의 단위는 확인하지 못했다(assembly-interface.md 2절).
 - 출력에는 출처 `열린국회정보`를 남긴다(이용약관 제7조). 의안 서비스의 이용허락조건은 공공누리 제1유형(출처표시)이다. 보고서·의안원문 파일은 내려받지 않고 주소만 낸다(output-contract.md 7절).
 

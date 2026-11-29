@@ -1,8 +1,9 @@
 //! core 오류. 원인 코드는 docs/architecture/output-contract.md 8절의 값을 쓴다.
-//! 오류 문구와 필드에는 인증키(OC)와 원천 응답 본문을 넣지 않는다.
+//! 오류 문구와 필드에는 인증키(OC, 열린국회정보 KEY)와 원천 응답 본문을 넣지 않는다.
 
 use std::path::PathBuf;
 
+use crate::assembly::BillUnsupportedReason;
 use crate::http::TransportError;
 use crate::law::{CaseItem, CaseType};
 use crate::model::Source;
@@ -16,6 +17,9 @@ pub enum Error {
     /// 설정 파일이 있지만 읽거나 해석하지 못했다.
     #[error("설정 파일을 읽지 못했다: {path}: {reason}")]
     ConfigUnreadable { path: PathBuf, reason: String },
+    /// 열린국회정보 인증키를 어디에서도 찾지 못했다(#74). `sources_checked`는 찾아본 위치이고 키 값은 넣지 않는다.
+    #[error("열린국회정보 인증키를 찾지 못했다")]
+    AssemblyKeyMissing { sources_checked: Vec<String> },
     /// 응답을 받은 뒤에야 알 수 있는 입력 오류(예: 본문 길이를 넘는 offset).
     #[error("{argument} 값 {value}을(를) 쓸 수 없다: {reason}")]
     InvalidArgument {
@@ -73,6 +77,24 @@ pub enum Error {
         system: Source,
         source_message: Option<String>,
     },
+    /// 열린국회정보 인증 오류(`ERROR-290` 인증키 무효, `ERROR-990` 인증서 폐기, `INFO-300` 사용 제한, #74).
+    #[error("열린국회정보 인증키를 쓸 수 없다({source_result})")]
+    AssemblyAuth {
+        source_result: String,
+        source_message: Option<String>,
+    },
+    /// 열린국회정보가 그 밖의 `ERROR-*`로 실패를 알렸다(#74). `source_result`는 원천 코드다.
+    #[error("열린국회정보가 실패를 알렸다({source_result})")]
+    AssemblySourceError {
+        source_result: String,
+        source_message: Option<String>,
+    },
+    /// `bill get`의 의안을 이 프로그램이 다루지 않는다(#74, cli-spec.md 8절 "의안").
+    #[error("의안 {id}은(는) 지원하지 않는다({reason})")]
+    BillUnsupported {
+        id: String,
+        reason: BillUnsupportedReason,
+    },
     /// 원천 응답이 예상한 형식이 아니다.
     #[error("{} 응답 형식이 예상과 다르다({reason:?})", system.as_str())]
     SourceFormat {
@@ -107,6 +129,9 @@ pub enum NotFoundTarget {
     /// `case` 판례·헌재결정례를 사건번호(`--number`)로 찾지 못했다.
     #[error("판례·헌재결정례 사건번호 {number}")]
     CaseNumber { case_type: CaseType, number: String },
+    /// `bill` 의안을 의안ID로 찾지 못했다(#74).
+    #[error("의안 {id}")]
+    Bill { id: String },
 }
 
 /// `source_format.reason`.
@@ -122,7 +147,9 @@ impl Error {
     /// 출력 계약의 `error.code`.
     pub fn code(&self) -> &'static str {
         match self {
-            Error::ConfigMissing { .. } | Error::ConfigUnreadable { .. } => "config_missing",
+            Error::ConfigMissing { .. }
+            | Error::AssemblyKeyMissing { .. }
+            | Error::ConfigUnreadable { .. } => "config_missing",
             Error::InvalidArgument { .. } => "invalid_argument",
             Error::NotFound { .. } => "not_found",
             Error::Ambiguous { .. } | Error::CaseAmbiguous { .. } => "ambiguous",
@@ -130,10 +157,11 @@ impl Error {
             Error::LookupIncomplete { .. } | Error::CaseLookupIncomplete { .. } => {
                 "lookup_incomplete"
             }
-            Error::SourceAuth { .. } => "source_auth",
-            Error::SourceError { .. } => "source_error",
+            Error::SourceAuth { .. } | Error::AssemblyAuth { .. } => "source_auth",
+            Error::SourceError { .. } | Error::AssemblySourceError { .. } => "source_error",
             Error::SourceFormat { .. } => "source_format",
             Error::Network { .. } => "network",
+            Error::BillUnsupported { .. } => "unsupported",
         }
     }
 }
