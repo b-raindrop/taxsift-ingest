@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/BILLRCPV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "5",
+    "BILL_ID": "PRC_R0P7Y1T0M0M2C1O3B0G9B2U9I1P4O2"
+  },
+  "requested_at": "2026-11-29T21:07:59+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 780,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 17대 정부안 177521의 BILL_ID로 BILLRCPV2. 응답 전체. ERACO 제17대가 온다."
+}

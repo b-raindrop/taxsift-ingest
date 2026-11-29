@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/ALLBILLV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "100",
+    "ERACO": "제21대",
+    "BILL_NM": "조세특례제한법"
+  },
+  "requested_at": "2026-11-29T21:08:09+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 117230,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 21대 조세특례제한법, pSize=100. 원천 list_total_count 842, 받은 행 100개(BILL_ID 100개 모두 다름). 앞 3행만 남겼다(head는 그대로)."
+}

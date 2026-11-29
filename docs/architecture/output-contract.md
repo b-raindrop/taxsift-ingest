@@ -32,8 +32,8 @@
 | 필드 | 타입 | 필수 | 의미 |
 |---|---|---|---|
 | `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.7"`이다(11절) |
-| `kind` | 문자열 | 예 | `search_result`, `document`, `law_search_result`, `law_document`, `law_article`, `law_version_list`, `case_search_result`, `case_document`, `capabilities`, `cache_result`, `error` 중 하나 |
-| `source` | 문자열 | `capabilities`·`cache_result`·`error` 제외 필수 | `taxlaw.nts.go.kr` 또는 `law.go.kr` |
+| `kind` | 문자열 | 예 | `search_result`, `document`, `law_search_result`, `law_document`, `law_article`, `law_version_list`, `case_search_result`, `case_document`, `capabilities`, `cache_result`, `error` 중 하나. 1.8부터 `bill_search_result`, `bill_document`(7절 "의안", #74 예정) |
+| `source` | 문자열 | `capabilities`·`cache_result`·`error` 제외 필수 | `taxlaw.nts.go.kr` 또는 `law.go.kr`. 1.8부터 `open.assembly.go.kr`(`bill`) |
 | `request` | 객체 | `capabilities`·`cache_result`·`error` 제외 필수 | 실제로 실행한 요청. 기본값을 채우고 입력을 정규화한 값이다. 에이전트는 이 값으로 다음 페이지나 이어 읽기 명령을 만든다 |
 | `retrieved_at` | 문자열 | `capabilities`·`cache_result`·`error` 제외 필수 | 출력에 쓴 원천 자료를 원천에서 실제로 받은 가장 이른 시각. UTC, `YYYY-MM-DDThh:mm:ssZ`. 캐시에서 읽었으면 지금이 아니라 그 항목을 처음 받은 시각이다(아래 "진단 정보") |
 | `diagnostics` | 객체 | 아니오(1.2에서 추가) | 이번 실행의 요청 수·재시도 수·캐시 사용·소요 시간. 성공과 오류를 포함해 모든 JSON 출력에 들어간다(아래 "진단 정보") |
@@ -68,7 +68,7 @@
 
 네 키는 모두 필수이고, 다른 키는 넣지 않는다.
 
-"원천 읽기"는 국세법령정보시스템 `action.do` 요청 하나 또는 법령 `lawSearch.do`·`lawService.do` 호출 하나다. 법령 `--as-of`는 읽기 여러 개가 필요하다. 캐시는 국세법령정보시스템 읽기에만 쓴다. 법령과 `case`(1.7)는 인증키를 쓰는 원천이라 캐시하지 않는다(cli-spec.md 12절).
+"원천 읽기"는 국세법령정보시스템 `action.do` 요청 하나, 법령 `lawSearch.do`·`lawService.do` 호출 하나, 또는 열린국회정보 Open API 호출 하나(1.8 예정)다. 법령 `--as-of`는 읽기 여러 개가 필요하다. 캐시는 국세법령정보시스템 읽기에만 쓴다. 법령과 `case`(1.7), `bill`(1.8 예정)은 인증키를 쓰는 원천이라 캐시하지 않는다(cli-spec.md 12절).
 
 | `cache` | 뜻 |
 |---|---|
@@ -77,7 +77,7 @@
 | `partial` | 일부는 캐시에서, 일부는 네트워크로 읽었다 |
 | `bypass` | `--no-cache`를 줬다. 캐시 읽기를 건너뛰고 새로 받은 결과는 캐시에 쓴다 |
 | `unavailable` | 캐시 파일을 열거나 쓸 수 없었다(잠금 대기 시간 초과 같은 캐시 오류 포함). 명령은 캐시 없이, 또는 일부만 캐시를 쓰며 실행됐다 |
-| `none` | 캐시를 거치는 읽기가 없었다. 원천 읽기가 아예 없었거나(`capabilities`, `cache clear`, 인자 오류, 첫 읽기 전의 설정 오류), 캐시하지 않는 법령·`case`만 읽었다(`requests`는 1 이상일 수 있다) |
+| `none` | 캐시를 거치는 읽기가 없었다. 원천 읽기가 아예 없었거나(`capabilities`, `cache clear`, 인자 오류, 첫 읽기 전의 설정 오류), 캐시하지 않는 법령·`case`·`bill`만 읽었다(`requests`는 1 이상일 수 있다) |
 
 - 여러 값이 겹치면 `bypass` > `unavailable` > `partial`·`hit`·`miss` > `none` 순으로 정한다.
 - 읽기가 없는 출력에서도 `diagnostics`를 생략하지 않고 `requests` 0, `retries` 0, `cache` `none`으로 쓴다. 필드가 있느냐 없느냐로 경우를 가를 필요가 없고, 에이전트가 모든 출력에서 같은 위치를 읽을 수 있기 때문이다.
@@ -226,6 +226,7 @@
 
 - 국세 검색의 `total`은 `top[0].categoryMap.SUB_ID_CATEGORY`에서 `--type`의 코드(`001_<코드>`) 행의 `count`다(#1 5절). 그 행이 없으면 `null`이다. 다만 결과가 0건이고 목록 자체가 비어 있으면 0이다(#1 5절의 빈 결과).
 - 법령 검색의 `total`은 `LawSearch.totalCnt`다(#2 5절).
+- 의안 검색(`bill_search_result`, 1.8 예정)의 `total`은 `ALLBILLV2`의 `head[0].list_total_count`다. 결과 없음(최상위 `RESULT.CODE` `INFO-200`)이면 0이다. `has_more`·`next_page`는 아래 규칙을 따른다.
 - `has_more`는 `total`을 알면 `page × limit < total`이다. `total`이 `null`이면 `returned`가 `limit`보다 작을 때 `false`, 같을 때 `null`(알 수 없음)이다.
 - `next_page`는 `has_more`가 `false`가 아니고 `page + 1`이 1,000 이하일 때 `page + 1`이다. `has_more`가 `null`이면 그 페이지는 비어 있을 수 있다.
 - `has_more`가 `true`인데 `next_page`가 `null`이면 페이지 상한(cli-spec.md 5절의 `--page` 최댓값)에 걸린 것이다. 더 넘기지 말고 검색어나 날짜 범위를 좁힌다.
@@ -363,6 +364,63 @@
   - `types[]`에 `{group: "case", value: "court", code: "prec", name: "법원 판결"}`과 `{group: "case", value: "constitutional", code: "detc", name: "헌법재판소 결정"}`을 넣는다(`status` `supported`, `issue` `null`). 다른 그룹의 `code`는 국세 문서구분 코드이고, `case`의 `code`는 원천 `target` 값이다. 스키마는 `group`이 `case`일 때 `value`를 `court`·`constitutional`, `code`를 `prec`·`detc`로만 받는다.
   - `config.law_oc`는 `law`와 `case` 명령이 함께 쓴다.
 
+### 의안 (`bill`, 1.8 예정)
+
+`bill search`와 `bill get`의 출력이다(#74, cli-spec.md 8절 "의안"). 이 절은 명세다. `schema_version`, 스키마, 예시, 변경 기록은 #74의 CLI PR에서 1.8로 올린다. `source`는 `open.assembly.go.kr`이고, 최상위 `attribution`(`"열린국회정보"`)을 항상 넣는다(이용약관 제7조의 출처 표시).
+
+| `kind` | 명령 | 본문 필드 |
+|---|---|---|
+| `bill_search_result` | `bill search` | `pagination`(6절), `items[]`(`bill_item`) |
+| `bill_document` | `bill get` | `bill`(`bill_item`), `process`, `report_links`, `proposal_reason`, `meetings`, `merged_bills` |
+
+`request`:
+- `bill_search_result`: `{query, assembly, proposer_kind, result, page, limit}`. `query`는 앞뒤 공백을 지운 값이다. `proposer_kind`와 `result`는 주지 않았으면 `null`이다.
+- `bill_document`: `{id, include}`. `include`는 `--include`로 준 값을 중복 없이 `proposal-reason`, `meetings`, `merged-bills` 순서로 담는다. 주지 않았으면 `[]`다.
+
+`bill_item`의 필드(원천은 `ALLBILLV2` 행):
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `id` | 문자열 | 아님 | `BILL_ID`. `bill get --id`에 그대로 넣는다 |
+| `bill_no` | 숫자 문자열 | 아님 | `BILL_NO`. 한 의안만 가리키지 않을 수 있다(assembly-interface.md 6절). 의안 식별은 `id`로 한다 |
+| `assembly` | 정수 | 아님 | `ERACO`(`제21대` → 21) |
+| `name` | 문자열 | 아님 | `BILL_NM` |
+| `bill_kind` | 문자열 | 원천에 값이 없음 | `BILL_KND`(예: `법률안`) |
+| `proposer` | `{kind, kind_name, name}` | 아님 | `kind`는 `PPSR_KND`를 `member`(`의원`), `government`(`정부`), `committee-chair`(`위원장`)로 바꾼 값이고, 그 밖의 값이면 `null`이다. `kind_name`은 `PPSR_KND` 원천 값, `name`은 `PPSR_NM`(예: `류성걸의원 등 14인`, `기획재정위원장`)이다. 원천에 값이 없으면 각각 `null`이다 |
+| `proposed_date` | 날짜 | 원천에 값이 없음 | `PPSL_DT` |
+| `committee` | 문자열 | 원천에 값이 없음 | `JRCMIT_NM`. 22대 안에서 이름이 바뀐 위원회는 의안마다 다른 이름으로 온다 |
+| `plenary_result` | 문자열 | 본회의 결과가 없음 | `RGS_CONF_RSLT` 원천 값(예: `원안가결`, `수정가결`, `대안반영폐기`, `임기만료폐기`) |
+| `plenary_decided_date` | 날짜 | 원천에 값이 없음 | `RGS_RSLN_DT` |
+| `promulgation` | `{law_name, date, number}` | 세 값이 모두 없음(공포되지 않음) | `PROM_LAW_NM`, `PROM_DT`(날짜), `PROM_NO`(문자열). 일부만 있으면 객체로 두고 없는 값만 `null`이다. 공포 여부는 본회의 결과가 아니라 이 값으로 판단한다(2126666은 본회의에서 가결됐지만 공포 정보가 없다) |
+| `detail_url` | 문자열 | 원천에 값이 없음 | `LINK_URL`. 의안정보시스템 화면 주소다. 이 프로그램은 따라가지 않는다 |
+
+- 날짜는 2절의 날짜 구조다. `ALLBILLV2`의 날짜는 `YYYY-MM-DD`라 `value`와 `raw`가 같다.
+- 문자열은 앞뒤 공백을 지우고, 지운 뒤 비면 `null`로 둔다(`RGS_CONF_NM`이 공백 한 칸으로 온 적이 있다).
+
+`bill_document`의 필드:
+
+| 필드 | 원천 | 값 |
+|---|---|---|
+| `bill` | `ALLBILLV2` | `bill_item` |
+| `process` | `ALLBILLV2` | `{committee, judiciary_review, plenary, government_transfer_date}`. `committee`는 `{referred_date, presented_date, processed_date, result}`(`JRCMIT_CMMT_DT`, `JRCMIT_PRSNT_DT`, `JRCMIT_PROC_DT`, `JRCMIT_PROC_RSLT`), `judiciary_review`는 법사위 체계자구심사의 같은 네 값(`LAW_CMMT_DT`, `LAW_PRSNT_DT`, `LAW_PROC_DT`, `LAW_PROC_RSLT`)이다. `plenary`는 `{presented_date, decided_date, meeting_name, result}`(`RGS_PRSNT_DT`, `RGS_RSLN_DT`, `RGS_CONF_NM`, `RGS_CONF_RSLT`), `government_transfer_date`는 `GVRN_TRSF_DT`다. 값이 없으면 각각 `null`이다 |
+| `report_links` | `ALLBILLV2` | `{review_reports: {hwp, pdf}, legal_review_reports: {hwp, pdf}}`. `review_reports`는 검토보고서·심사보고서(`HWP_URL1`, `PDF_URL1`), `legal_review_reports`는 체계자구검토보고서(`HWP_URL2`, `PDF_URL2`)다. 각 값은 주소 배열이다. 원천 칸 하나에 쉼표로 이어진 주소를 나눠 담고, 값이 없으면 `[]`다. 파일은 의안정보시스템에 있어 받지 않는다 |
+| `proposal_reason` | `BPMBILLSUMMARY` | `include`에 `proposal-reason`이 없으면 `null`. 있으면 `{status, text}`. `status`는 `provided` 또는 `not_provided`이고, `text`는 `SUMMARY`를 줄 정리한 값이다(`not_provided`이면 `null`) |
+| `meetings` | `BILLJUDGECONF` | `include`에 `meetings`가 없으면 `null`. 있으면 `{total, items[]}`. `items[]`는 `{meeting_name, date, result}`(`JRCMIT_CONF_NM`, `JRCMIT_CONF_DT`, `JRCMIT_CONF_RSLT`)이고 원천 순서다 |
+| `merged_bills` | `TVBPMBILL11` | `include`에 `merged-bills`가 없으면 `null`. 있으면 `{total, items[]}`. `items[]`는 `{id, bill_no, name, proposer_kind_name, proposer_name, proposed_date, plenary_result}`(`BILL_ID`, `BILL_NO`, `BILL_NAME`, `PROPOSER_KIND`, `PROPOSER`, `PROPOSE_DT`, `PROC_RESULT_CD`)이고 원천 순서다 |
+
+- 줄 정리: `\r\n`과 `\r`을 줄바꿈으로 보고, 줄마다 앞뒤 공백을 지우고 빈 줄을 뺀 뒤 `\n`으로 잇는다(위 부칙·개정문·제개정이유와 같은 규칙). 그 밖의 글자는 바꾸지 않는다. 원천의 깨진 문자도 그대로 둔다(17대 표본의 `？`).
+- `proposal_reason`은 자르지 않는다. 실측한 원천 `SUMMARY`는 688~2,804자였다(줄 정리 전, 표본 5건).
+- `meetings.total`과 `merged_bills.total`은 `items`의 건수다. 원천 `list_total_count`만큼 모두 받았을 때만 출력한다(cli-spec.md 8절). 결과 없음이면 `{total: 0, items: []}`다.
+- 오류 상세(1.8 예정):
+  - 없는 의안은 `not_found`다. `target`은 `bill`이고 선택 키로 `id`를 넣는다.
+  - 지원 대수 밖이거나 의안정보 통합 API에 없는 의안(본회의 수정안 등)은 `unsupported`다. `argument`는 `--id`, `value`는 입력, `supported_values`는 지원 대수 `"17"`~`"22"`, `issue`는 `null`이다. 두 경우는 `message`로 구분한다.
+  - 열린국회정보 인증 오류는 `source_auth`다. `source`는 `open.assembly.go.kr`, `source_result`는 원천 코드(`ERROR-290`, `ERROR-990`, `INFO-300`), `source_message`는 원천 문구다.
+  - 그 밖의 원천 오류(`ERROR-*`)는 `source_error`다. 1.8부터 `details`에 선택 키 `source_result`(원천 코드, 예: `ERROR-337`)를 넣는다.
+- `capabilities`(1.8 예정):
+  - `commands[]`에 `bill search`, `bill get`이 들어간다. `source`는 `open.assembly.go.kr`이다. `constraints[]`에 인증키가 필요하다는 것과 `not cached; --no-cache is not accepted`를 적는다.
+  - `config.assembly_key`를 더한다. 구조는 `config.law_oc`와 같다(`env` `["TAXSIFT_INGEST_ASSEMBLY_KEY"]`, `file` `~/.config/taxsift-ingest/config.json`, `file_key` `assembly.key`).
+  - `bill`은 `--type`이 없어 `types[]`에 넣지 않는다.
+
 ## 8. 오류 (`kind`=`error`)
 
 | 필드 | 타입 | 뜻 |
@@ -382,12 +440,12 @@
 | `invalid_argument` | `argument`, `value`(값이 없으면 `null`) | `min`, `max`, `allowed_values`, `expected_format` |
 | `unsupported` | `issue`(구현 이슈 번호. `null`이면 구현 계획이 없다), `supported_values`, 그리고 `command`와 `argument` 중 하나 이상 | `value` |
 | `config_missing` | `sources_checked`(키를 찾아본 위치. 키 값은 넣지 않는다) | — |
-| `not_found` | `target`(`document`, `law`, `article`, `version`. 1.7부터 `case`) | 찾은 값: `id`, `number`, `law_id`, `article`, `as_of` |
+| `not_found` | `target`(`document`, `law`, `article`, `version`. 1.7부터 `case`, 1.8부터 `bill`) | 찾은 값: `id`, `number`, `law_id`, `article`, `as_of` |
 | `ambiguous` | `number`, `complete`, `candidates[]`(2건 이상). 1.7부터 `case`는 후보가 `case_item`(7절)이다 | — |
 | `type_mismatch` | `expected_group`, `actual_group`, `candidates[]`(1건 이상) | — |
 | `lookup_incomplete` | `number`, `checked[]`(`collection`, `rows`, `complete`), `candidates[]`(0건 이상). 1.7부터 `case`는 `collection`이 `prec` 또는 `detc`이고 후보가 `case_item`(7절)이다 | — |
-| `source_auth` | `source`(`law.go.kr`), `source_result`, `source_message` | — |
-| `source_error` | `source`, `source_message`(원천이 문구를 주지 않으면 `null`) | — |
+| `source_auth` | `source`(`law.go.kr`. 1.8부터 `open.assembly.go.kr`), `source_result`, `source_message` | — |
+| `source_error` | `source`, `source_message`(원천이 문구를 주지 않으면 `null`) | `source_result`(1.8부터. 열린국회정보 원천 코드) |
 | `source_format` | `source`, `http_status`, `content_type`(모르면 `null`), `reason`(`http_status`, `not_json`, `unexpected_structure`) | — |
 | `network` | `source`, `reason`(`timeout`, `connect`, `tls`, `budget_exceeded`) | — |
 
@@ -427,6 +485,7 @@
 | `types[]` | 자료 유형 값마다 `group`, `value`, `code`, `name`, `status`, `issue` |
 | `errors[]` | 원인 코드마다 `code`, `exit_code`, `retryable` |
 | `config.law_oc` | 인증키를 읽는 환경 변수와 설정 파일. 키 값과 설정 여부는 넣지 않는다 |
+| `config.assembly_key` | 1.8부터. 열린국회정보 인증키를 읽는 환경 변수와 설정 파일(`config.law_oc`와 같은 구조). 키 값과 설정 여부는 넣지 않는다 |
 | `config.cache_dir` | 캐시 디렉터리를 정하는 `env`(환경 변수 이름 배열), 운영체제별 기본 위치 `defaults`(`macos`, `linux`, `windows` 문자열), 파일 이름 `file_name`. 해석한 실제 경로는 넣지 않는다. 1.2부터 필수 |
 
 - `--type`의 `values`에는 그룹의 모든 값을 넣는다. 값마다 지원 여부는 `types[]`의 `status`로 확인한다.
@@ -520,3 +579,4 @@
 - #12(완료): 판례·심사청구의 안내 문장은 `notice_only`, 심판청구의 주문은 `provided`로 확인했다(2026-11-21 실측).
 - #19: 법령 출력. 현행 조문의 `effective_date`를 `eflaw` 기준으로 채운다(7절).
 - 예정: 원문 HTML을 그대로 출력하는 옵션, 첨부 정보(`attachments`).
+- #74: 의안 출력(7절 "의안")의 스키마·예시·변경 기록과 `schema_version` 1.8.
