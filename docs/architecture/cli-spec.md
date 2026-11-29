@@ -101,9 +101,9 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `law article` | 예정 | #19 | `lawService.do?target=law&JO=` 또는 `target=eflaw&MST=&efYd=&JO=` | #2 7·8절 |
 | `law versions` | 지원 | #53 | `lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes` | law-interface.md 8절 |
 | `case search`, `case get` | 지원 | #60 | `lawSearch.do?target=prec&datSrcNm=대법원`·`target=detc`, `lawService.do?target=prec`·`detc` | law-precedent-interface.md |
-| `bill search`, `bill get` | 예정 | #74 | `ALLBILLV2`, `BILLRCPV2`, `BILLINFODETAIL`, `BPMBILLSUMMARY`, `BILLJUDGECONF`, `TVBPMBILL11` | assembly-interface.md |
+| `bill search`, `bill get` | 지원 | #74 | `ALLBILLV2`, `BILLRCPV2`, `BILLINFODETAIL`, `BPMBILLSUMMARY`, `BILLJUDGECONF`, `TVBPMBILL11` | assembly-interface.md |
 
-`law`·`ruling`·`precedent`·`case`에는 예정 상태인 명령이 없다(`case`는 #60으로 지원). `case`는 `capabilities`에 나온다. `bill`은 #74의 구현 PR에서 지원하며, 그 전에는 `capabilities`에 없다.
+`law`·`ruling`·`precedent`·`case`·`bill`에는 예정 상태인 명령이 없다(`case`는 #60, `bill`은 #74로 지원). 두 그룹은 `capabilities`에 나온다.
 
 ## 5. 검색 (`ruling search`, `precedent search`)
 
@@ -545,4 +545,3 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - #7: `--number` 확인 한도와 `lookup_incomplete`(7절).
 - #8: `capabilities`, 예정 명령의 `unsupported` 처리, 날짜·옵션 사전 검증.
 - #19: `law` 명령 전체와 `--article` 변환.
-- #74: `bill` 명령의 코어와 CLI(8절 "의안", output-contract.md 7절 "의안").

@@ -4,6 +4,7 @@
 
 - 법령(법률·시행령·시행규칙, 조문): 국가법령정보 Open API. 인증키(OC)가 필요합니다. 환경 변수 `TAXSIFT_INGEST_LAW_OC`나 `LAW_OC`, 또는 `~/.config/taxsift-ingest/config.json`의 `law.oc`에 넣습니다.
 - 예규·해석례(질의회신·사전답변·과세기준자문)·심판례·판례: 국세법령정보시스템(taxlaw.nts.go.kr). 인증키가 필요 없습니다.
+- 국회 의안(법률안의 처리 경과, 공포 법률, 제안이유, 심사 회의, 대안에 반영된 의안): 열린국회정보 Open API. 인증키가 필요합니다. 환경 변수 `TAXSIFT_INGEST_ASSEMBLY_KEY`, 또는 `~/.config/taxsift-ingest/config.json`의 `assembly.key`에 넣습니다.
 
 ## AI 에이전트를 위한 CLI
 
@@ -21,7 +22,7 @@
 
 준비(설치, 인증키)부터 법령·해석례·판례를 이어서 조회하는 대표 절차와 에이전트용 판단 규칙은 [조회 가이드](docs/knowledge/cli-workflow.md)에 있습니다.
 
-출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). `law`·`case` 명령은 국가법령정보 인증키 `TAXSIFT_INGEST_LAW_OC`·`LAW_OC`·설정 파일 `law.oc`가 있어야 하며, 없으면 요청 전에 `config_missing`(종료 코드 3)으로 끝납니다. 국세 명령(`ruling`, `precedent`)은 키가 필요 없습니다.
+출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). `law`·`case` 명령은 국가법령정보 인증키 `TAXSIFT_INGEST_LAW_OC`·`LAW_OC`·설정 파일 `law.oc`가, `bill` 명령은 열린국회정보 인증키 `TAXSIFT_INGEST_ASSEMBLY_KEY`·설정 파일 `assembly.key`가 있어야 하며, 없으면 요청 전에 `config_missing`(종료 코드 3)으로 끝납니다. 국세 명령(`ruling`, `precedent`)은 키가 필요 없습니다.
 
 ```bash
 # 해석례 검색. --type은 inquiry(질의회신), advance-ruling(사전답변), standard-advice(과세기준자문) 중 하나다.
@@ -58,6 +59,11 @@ taxsift-ingest precedent get --number 서울행정법원-2025-구합-55962
 taxsift-ingest case search 상속세 --type court --scope body --limit 5
 taxsift-ingest case get --type court --number 2021두55364 --max-chars 3000
 taxsift-ingest case get --type constitutional --number 2009헌바146
+
+# 국회 의안(열린국회정보). --assembly는 국회 대수(17~22)이고 필수다. 의안명은 부분 일치로 찾는다.
+# 결과의 id를 bill get --id에 넣는다. --include로 제안이유, 심사 회의, 대안에 반영된 의안을 더 읽는다
+taxsift-ingest bill search "상속세 및 증여세법" --assembly 21 --result passed
+taxsift-ingest bill get --id ARC_H2X2A0T9Z0A1J1J1P1F1G5F4V4Y0C0 --include proposal-reason
 
 # 법령 검색. 이름이 같은 법령은 고르지 않고 모두 출력한다. 결과의 law_id(6자리)를 아래에 넣는다
 taxsift-ingest law search "상속세 및 증여세법"
@@ -98,11 +104,11 @@ taxsift-ingest ruling search 상속주택 --type inquiry --format text
 | 7 | `source_error`, `source_format` |
 | 8 | `network` |
 
-국세법령정보시스템 요청은 3초, 법령 요청은 2초 간격을 둡니다(앞 요청이 끝난 때부터). 같은 캐시 폴더를 쓰는 별도 프로세스끼리도 이 간격이 지켜집니다(`TAXSIFT_INGEST_CACHE_DIR`을 다르게 주면 따로 계산합니다).
+국세법령정보시스템 요청은 3초, 법령 요청은 2초, 열린국회정보 요청은 3초 간격을 둡니다(앞 요청이 끝난 때부터). 같은 캐시 폴더를 쓰는 별도 프로세스끼리도 이 간격이 지켜집니다(`TAXSIFT_INGEST_CACHE_DIR`을 다르게 주면 따로 계산합니다).
 
 ## 캐시
 
-국세법령정보시스템에서 받은 응답을 SQLite 파일 `cache.sqlite3` 하나에 저장해 같은 요청을 다시 보내지 않습니다. 검색은 1시간, 상세는 7일 동안 씁니다. 만료된 항목은 쓰지 않습니다. 법령·판례·헌재결정례(law.go.kr)는 인증키(OC)를 쓰는 원천이라 캐시하지 않고 매번 원천에서 읽습니다.
+국세법령정보시스템에서 받은 응답을 SQLite 파일 `cache.sqlite3` 하나에 저장해 같은 요청을 다시 보내지 않습니다. 검색은 1시간, 상세는 7일 동안 씁니다. 만료된 항목은 쓰지 않습니다. 법령·판례·헌재결정례(law.go.kr)와 의안(open.assembly.go.kr)은 인증키를 쓰는 원천이라 캐시하지 않고 매번 원천에서 읽습니다.
 
 | 운영체제 | 위치 |
 |---|---|
@@ -178,4 +184,4 @@ Windows에서는 인증키 설정 파일이 `%APPDATA%\taxsift-ingest\config.jso
 
 상업적 이용은 이 라이선스로 허락되지 않습니다. 필요하면 저작권자(GitHub [@b-raindrop](https://github.com/b-raindrop))와 별도 계약을 맺어야 합니다.
 
-이 라이선스는 소프트웨어에만 적용됩니다. 도구가 가져오는 자료의 이용 조건은 각 원천을 따릅니다. 법제처 국가법령정보의 이용 조건은 [법령 원천 문서](https://github.com/b-raindrop/taxsift-ingest/blob/main/docs/architecture/law-interface.md) 2절에 있습니다. 국세법령정보시스템은 이용약관을 확인하지 못했습니다([국세 원천 문서](https://github.com/b-raindrop/taxsift-ingest/blob/main/docs/architecture/source-interface.md) "자동 조회와 재이용 조건"). 의존 라이브러리는 각자의 라이선스를 따르며 배포 파일의 `THIRD_PARTY_LICENSES.txt`에 전문이 있습니다.
+이 라이선스는 소프트웨어에만 적용됩니다. 도구가 가져오는 자료의 이용 조건은 각 원천을 따릅니다. 법제처 국가법령정보의 이용 조건은 [법령 원천 문서](https://github.com/b-raindrop/taxsift-ingest/blob/main/docs/architecture/law-interface.md) 2절에, 열린국회정보의 이용 조건(출처 표시, 공공누리 제1유형)은 [의안 원천 문서](https://github.com/b-raindrop/taxsift-ingest/blob/main/docs/architecture/assembly-interface.md) 2절에 있습니다. 국세법령정보시스템은 이용약관을 확인하지 못했습니다([국세 원천 문서](https://github.com/b-raindrop/taxsift-ingest/blob/main/docs/architecture/source-interface.md) "자동 조회와 재이용 조건"). 의존 라이브러리는 각자의 라이선스를 따르며 배포 파일의 `THIRD_PARTY_LICENSES.txt`에 전문이 있습니다.

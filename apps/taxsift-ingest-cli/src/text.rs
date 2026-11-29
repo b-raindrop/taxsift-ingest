@@ -31,9 +31,11 @@ pub fn render(document: &Value) -> String {
         "law_version_list" => law_versions(document),
         "case_search_result" => case_search(document),
         "case_document" => case_detail(document),
+        "bill_search_result" => bill_search(document),
+        "bill_document" => bill_detail(document),
         _ => format!("{document}\n"),
     };
-    // 법령 출력에는 출처를 남긴다(cli-spec 9절). JSON의 attribution을 그대로 쓴다.
+    // 법령·의안 출력에는 출처를 남긴다(cli-spec 9절). JSON의 attribution을 그대로 쓴다.
     if document.get("attribution").is_some() {
         text.push_str(&format!("출처: {}\n", field(document, "/attribution")));
     }
@@ -304,6 +306,123 @@ fn case_detail(document: &Value) -> String {
     out.push('\n');
     if let Some(next) = full_text["next_offset"].as_u64() {
         out.push_str(&format!("(본문이 잘렸다. 이어 읽기: --offset {next})\n"));
+    }
+    out
+}
+
+/// 의안마다 한 줄: 의안번호, 의안명, 제안자, 본회의 결과, 의안ID.
+fn bill_search(document: &Value) -> String {
+    let mut out = String::new();
+    for item in document["items"].as_array().into_iter().flatten() {
+        out.push_str(&format!(
+            "{}  {}  {}  {}  id {}\n",
+            field(item, "/bill_no"),
+            field(item, "/name"),
+            field(item, "/proposer/name"),
+            field(item, "/plenary_result"),
+            field(item, "/id")
+        ));
+    }
+    out.push_str(&page_info(document));
+    out
+}
+
+/// 의안 머리, 처리 경과, 보고서 주소, `--include`로 요청한 항목. 값이 없는 줄과 요청하지 않은 항목은 쓰지 않는다.
+fn bill_detail(document: &Value) -> String {
+    let bill = &document["bill"];
+    let mut out = format!(
+        "의안명: {}\n의안번호: {} (제{}대)\n의안ID: {}\n",
+        field(bill, "/name"),
+        field(bill, "/bill_no"),
+        bill["assembly"],
+        field(bill, "/id")
+    );
+    // 값이 없는 줄은 쓰지 않는다. 여러 값을 잇는 줄은 있는 값만 공백으로 잇는다.
+    let line = |label: &str, values: &[String]| {
+        let present: Vec<&str> = values
+            .iter()
+            .map(String::as_str)
+            .filter(|v| !v.is_empty())
+            .collect();
+        if present.is_empty() {
+            String::new()
+        } else {
+            format!("{label}: {}\n", present.join(" "))
+        }
+    };
+    let plenary = &document["process"]["plenary"];
+    let promulgation = &bill["promulgation"];
+    for (label, values) in [
+        ("제안자", vec![field(bill, "/proposer/name")]),
+        ("제안일", vec![date(bill, "/proposed_date")]),
+        ("소관위원회", vec![field(bill, "/committee")]),
+        ("본회의", vec![field(plenary, "/meeting_name")]),
+        (
+            "본회의 결과",
+            vec![field(plenary, "/result"), date(plenary, "/decided_date")],
+        ),
+        (
+            "공포",
+            vec![
+                field(promulgation, "/law_name"),
+                field(promulgation, "/number"),
+                date(promulgation, "/date"),
+            ],
+        ),
+        ("상세 화면", vec![field(bill, "/detail_url")]),
+    ] {
+        out.push_str(&line(label, &values));
+    }
+    let links = &document["report_links"];
+    for (label, pointer) in [
+        ("검토·심사보고서", "/review_reports"),
+        ("체계자구검토보고서", "/legal_review_reports"),
+    ] {
+        for format in ["hwp", "pdf"] {
+            for url in links
+                .pointer(&format!("{pointer}/{format}"))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
+                out.push_str(&format!("{label}({format}): {}\n", escape_inline(url)));
+            }
+        }
+    }
+    if let Some(reason) = document["proposal_reason"].as_object() {
+        out.push_str("\n[제안이유]\n");
+        match reason.get("text").and_then(Value::as_str) {
+            Some(text) => out.push_str(text),
+            None => out.push_str("(원천이 주지 않았다)"),
+        }
+        out.push('\n');
+    }
+    if document["meetings"].is_object() {
+        let meetings = &document["meetings"];
+        out.push_str(&format!("\n[심사 회의] {}건\n", meetings["total"]));
+        for meeting in meetings["items"].as_array().into_iter().flatten() {
+            out.push_str(&format!(
+                "{}  {}  {}\n",
+                date(meeting, "/date"),
+                field(meeting, "/meeting_name"),
+                field(meeting, "/result")
+            ));
+        }
+    }
+    if document["merged_bills"].is_object() {
+        let merged = &document["merged_bills"];
+        out.push_str(&format!("\n[반영된 의안] {}건\n", merged["total"]));
+        for item in merged["items"].as_array().into_iter().flatten() {
+            out.push_str(&format!(
+                "{}  {}  {}  {}  id {}\n",
+                field(item, "/bill_no"),
+                field(item, "/name"),
+                field(item, "/proposer_name"),
+                field(item, "/plenary_result"),
+                field(item, "/id")
+            ));
+        }
     }
     out
 }

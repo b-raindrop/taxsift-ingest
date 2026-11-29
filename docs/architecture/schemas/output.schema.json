@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/b-raindrop/taxsift-ingest/blob/main/docs/architecture/schemas/output.schema.json",
   "title": "taxsift-ingest output",
-  "description": "taxsift-ingest의 JSON 출력 계약 1.x(현재 1.7). 성공은 stdout, 오류(kind=error)는 stderr에 한 줄로 쓴다. 모든 문서에 선택 필드 diagnostics(1.2부터 CLI가 항상 쓴다)가 올 수 있다. 설명: docs/architecture/output-contract.md",
+  "description": "taxsift-ingest의 JSON 출력 계약 1.x(현재 1.8). 성공은 stdout, 오류(kind=error)는 stderr에 한 줄로 쓴다. 모든 문서에 선택 필드 diagnostics(1.2부터 CLI가 항상 쓴다)가 올 수 있다. 설명: docs/architecture/output-contract.md",
   "oneOf": [
     { "$ref": "#/$defs/search_result" },
     { "$ref": "#/$defs/document_result" },
@@ -14,6 +14,8 @@
     { "$ref": "#/$defs/cache_result" },
     { "$ref": "#/$defs/case_search_result" },
     { "$ref": "#/$defs/case_document_result" },
+    { "$ref": "#/$defs/bill_search_result" },
+    { "$ref": "#/$defs/bill_document_result" },
     { "$ref": "#/$defs/error_result" }
   ],
   "allOf": [
@@ -143,6 +145,32 @@
         }
       },
       "then": false
+    },
+    {
+      "description": "bill_search_result와 bill_document는 1.8에서 생겼다. 그 전 minor로 표시한 문서에는 없다.",
+      "if": {
+        "required": ["kind", "schema_version"],
+        "properties": {
+          "kind": { "enum": ["bill_search_result", "bill_document"] },
+          "schema_version": { "enum": ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7"] }
+        }
+      },
+      "then": false
+    },
+    {
+      "description": "1.8부터 capabilities의 config에 assembly_key가 항상 들어 있다. 1.0~1.7 출력에는 없으므로 선택으로 둔다(minor는 기존 출력과 호환된다).",
+      "if": {
+        "required": ["kind", "schema_version"],
+        "properties": {
+          "kind": { "const": "capabilities" },
+          "schema_version": { "not": { "enum": ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7"] } }
+        }
+      },
+      "then": {
+        "properties": {
+          "config": { "required": ["assembly_key"] }
+        }
+      }
     }
   ],
   "$defs": {
@@ -742,6 +770,240 @@
         }
       ]
     },
+    "bill_id": { "type": "string", "pattern": "^(?:(?:PRC|ARC|GOV)_[A-Z0-9]{30}|[0-9]{1,10})$" },
+    "bill_no": { "type": "string", "pattern": "^[0-9]+$" },
+    "bill_assembly": { "type": "integer", "minimum": 17, "maximum": 22 },
+    "bill_attribution": { "const": "열린국회정보" },
+    "bill_text": { "type": ["string", "null"], "minLength": 1 },
+    "bill_date": { "oneOf": [{ "$ref": "#/$defs/date" }, { "type": "null" }] },
+    "bill_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "bill_no", "assembly", "name", "bill_kind", "proposer", "proposed_date", "committee", "plenary_result", "plenary_decided_date", "promulgation", "detail_url"],
+      "properties": {
+        "id": { "$ref": "#/$defs/bill_id" },
+        "bill_no": { "$ref": "#/$defs/bill_no" },
+        "assembly": { "$ref": "#/$defs/bill_assembly" },
+        "name": { "type": "string", "minLength": 1 },
+        "bill_kind": { "$ref": "#/$defs/bill_text" },
+        "proposer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "kind_name", "name"],
+          "properties": {
+            "kind": { "enum": ["member", "government", "committee-chair", null] },
+            "kind_name": { "$ref": "#/$defs/bill_text" },
+            "name": { "$ref": "#/$defs/bill_text" }
+          }
+        },
+        "proposed_date": { "$ref": "#/$defs/bill_date" },
+        "committee": { "$ref": "#/$defs/bill_text" },
+        "plenary_result": { "$ref": "#/$defs/bill_text" },
+        "plenary_decided_date": { "$ref": "#/$defs/bill_date" },
+        "promulgation": {
+          "oneOf": [
+            {
+              "description": "세 값이 모두 없으면 객체가 아니라 null이다.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["law_name", "date", "number"],
+              "properties": {
+                "law_name": { "$ref": "#/$defs/bill_text" },
+                "date": { "$ref": "#/$defs/bill_date" },
+                "number": { "$ref": "#/$defs/bill_text" }
+              },
+              "anyOf": [
+                { "properties": { "law_name": { "type": "string" } } },
+                { "properties": { "date": { "type": "object" } } },
+                { "properties": { "number": { "type": "string" } } }
+              ]
+            },
+            { "type": "null" }
+          ]
+        },
+        "detail_url": { "$ref": "#/$defs/bill_text" }
+      }
+    },
+    "bill_review_stage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["referred_date", "presented_date", "processed_date", "result"],
+      "properties": {
+        "referred_date": { "$ref": "#/$defs/bill_date" },
+        "presented_date": { "$ref": "#/$defs/bill_date" },
+        "processed_date": { "$ref": "#/$defs/bill_date" },
+        "result": { "$ref": "#/$defs/bill_text" }
+      }
+    },
+    "bill_file_links": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hwp", "pdf"],
+      "properties": {
+        "hwp": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "pdf": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "bill_search_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "source", "request", "retrieved_at", "pagination", "items", "attribution"],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "kind": { "const": "bill_search_result" },
+        "source": { "const": "open.assembly.go.kr" },
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["query", "assembly", "proposer_kind", "result", "page", "limit"],
+          "properties": {
+            "query": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "assembly": { "$ref": "#/$defs/bill_assembly" },
+            "proposer_kind": { "enum": ["member", "government", "committee-chair", null] },
+            "result": { "enum": ["passed", "passed-original", "passed-amended", null] },
+            "page": { "type": "integer", "minimum": 1, "maximum": 1000 },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+          }
+        },
+        "retrieved_at": { "$ref": "#/$defs/retrieved_at" },
+        "diagnostics": { "$ref": "#/$defs/diagnostics" },
+        "pagination": { "$ref": "#/$defs/pagination" },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/bill_item" } },
+        "attribution": { "$ref": "#/$defs/bill_attribution" }
+      }
+    },
+    "bill_document_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "source", "request", "retrieved_at", "bill", "process", "report_links", "proposal_reason", "meetings", "merged_bills", "attribution"],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "kind": { "const": "bill_document" },
+        "source": { "const": "open.assembly.go.kr" },
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "include"],
+          "properties": {
+            "id": { "$ref": "#/$defs/bill_id" },
+            "include": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "enum": ["proposal-reason", "meetings", "merged-bills"] }
+            }
+          }
+        },
+        "retrieved_at": { "$ref": "#/$defs/retrieved_at" },
+        "diagnostics": { "$ref": "#/$defs/diagnostics" },
+        "bill": { "$ref": "#/$defs/bill_item" },
+        "process": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["committee", "judiciary_review", "plenary", "government_transfer_date"],
+          "properties": {
+            "committee": { "$ref": "#/$defs/bill_review_stage" },
+            "judiciary_review": { "$ref": "#/$defs/bill_review_stage" },
+            "plenary": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["presented_date", "decided_date", "meeting_name", "result"],
+              "properties": {
+                "presented_date": { "$ref": "#/$defs/bill_date" },
+                "decided_date": { "$ref": "#/$defs/bill_date" },
+                "meeting_name": { "$ref": "#/$defs/bill_text" },
+                "result": { "$ref": "#/$defs/bill_text" }
+              }
+            },
+            "government_transfer_date": { "$ref": "#/$defs/bill_date" }
+          }
+        },
+        "report_links": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["review_reports", "legal_review_reports"],
+          "properties": {
+            "review_reports": { "$ref": "#/$defs/bill_file_links" },
+            "legal_review_reports": { "$ref": "#/$defs/bill_file_links" }
+          }
+        },
+        "proposal_reason": { "oneOf": [{ "$ref": "#/$defs/law_text_part" }, { "type": "null" }] },
+        "meetings": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["total", "items"],
+              "properties": {
+                "total": { "type": "integer", "minimum": 0 },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["meeting_name", "date", "result"],
+                    "properties": {
+                      "meeting_name": { "$ref": "#/$defs/bill_text" },
+                      "date": { "$ref": "#/$defs/bill_date" },
+                      "result": { "$ref": "#/$defs/bill_text" }
+                    }
+                  }
+                }
+              }
+            },
+            { "type": "null" }
+          ]
+        },
+        "merged_bills": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["total", "items"],
+              "properties": {
+                "total": { "type": "integer", "minimum": 0 },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["id", "bill_no", "name", "proposer_kind_name", "proposer_name", "proposed_date", "plenary_result"],
+                    "properties": {
+                      "id": { "$ref": "#/$defs/bill_id" },
+                      "bill_no": { "$ref": "#/$defs/bill_no" },
+                      "name": { "type": "string", "minLength": 1 },
+                      "proposer_kind_name": { "$ref": "#/$defs/bill_text" },
+                      "proposer_name": { "$ref": "#/$defs/bill_text" },
+                      "proposed_date": { "$ref": "#/$defs/bill_date" },
+                      "plenary_result": { "$ref": "#/$defs/bill_text" }
+                    }
+                  }
+                }
+              }
+            },
+            { "type": "null" }
+          ]
+        },
+        "attribution": { "$ref": "#/$defs/bill_attribution" }
+      },
+      "allOf": [
+        {
+          "description": "include에 든 항목만 객체이고 나머지는 null이다.",
+          "if": { "properties": { "request": { "properties": { "include": { "contains": { "const": "proposal-reason" } } } } } },
+          "then": { "properties": { "proposal_reason": { "type": "object" } } },
+          "else": { "properties": { "proposal_reason": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "request": { "properties": { "include": { "contains": { "const": "meetings" } } } } } },
+          "then": { "properties": { "meetings": { "type": "object" } } },
+          "else": { "properties": { "meetings": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "request": { "properties": { "include": { "contains": { "const": "merged-bills" } } } } } },
+          "then": { "properties": { "merged_bills": { "type": "object" } } },
+          "else": { "properties": { "merged_bills": { "type": "null" } } }
+        }
+      ]
+    },
     "capability_argument": {
       "type": "object",
       "additionalProperties": false,
@@ -792,7 +1054,7 @@
               "name": { "type": "string" },
               "status": { "enum": ["supported", "planned"] },
               "issue": { "type": ["integer", "null"] },
-              "source": { "enum": ["taxlaw.nts.go.kr", "law.go.kr", null] },
+              "source": { "enum": ["taxlaw.nts.go.kr", "law.go.kr", "open.assembly.go.kr", null] },
               "arguments": { "type": "array", "items": { "$ref": "#/$defs/capability_argument" } },
               "constraints": { "type": "array", "items": { "type": "string" } }
             }
@@ -849,6 +1111,16 @@
           "required": ["law_oc"],
           "properties": {
             "law_oc": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["env", "file", "file_key"],
+              "properties": {
+                "env": { "type": "array", "items": { "type": "string" } },
+                "file": { "type": "string" },
+                "file_key": { "type": "string" }
+              }
+            },
+            "assembly_key": {
               "type": "object",
               "additionalProperties": false,
               "required": ["env", "file", "file_key"],
@@ -944,7 +1216,7 @@
       "additionalProperties": false,
       "required": ["target"],
       "properties": {
-        "target": { "enum": ["document", "law", "article", "version", "case"] },
+        "target": { "enum": ["document", "law", "article", "version", "case", "bill"] },
         "id": { "type": "string" },
         "number": { "type": "string" },
         "law_id": { "type": "string" },
@@ -995,13 +1267,13 @@
         "candidates": { "$ref": "#/$defs/candidates_or_cases" }
       }
     },
-    "source": { "enum": ["taxlaw.nts.go.kr", "law.go.kr"] },
+    "source": { "enum": ["taxlaw.nts.go.kr", "law.go.kr", "open.assembly.go.kr"] },
     "details_source_auth": {
       "type": "object",
       "additionalProperties": false,
       "required": ["source", "source_result", "source_message"],
       "properties": {
-        "source": { "const": "law.go.kr" },
+        "source": { "enum": ["law.go.kr", "open.assembly.go.kr"] },
         "source_result": { "type": "string" },
         "source_message": { "type": ["string", "null"] }
       }
@@ -1012,7 +1284,8 @@
       "required": ["source", "source_message"],
       "properties": {
         "source": { "$ref": "#/$defs/source" },
-        "source_message": { "type": ["string", "null"] }
+        "source_message": { "type": ["string", "null"] },
+        "source_result": { "description": "1.8부터. 열린국회정보의 원천 결과 코드(예: ERROR-337).", "type": "string" }
       }
     },
     "details_source_format": {
