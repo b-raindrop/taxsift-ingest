@@ -1,0 +1,56 @@
+{
+  "ALLBILLV2": [
+    {
+      "head": [
+        {
+          "list_total_count": 1
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "ERACO": "제21대",
+          "BILL_ID": "ARC_H2X2A0T9Z0A1J1J1P1F1G5F4V4Y0C0",
+          "BILL_NO": "2117152",
+          "BILL_KND": "법률안",
+          "BILL_NM": "상속세 및 증여세법 일부개정법률안",
+          "PPSR_KND": "정부",
+          "PPSR_NM": "정부",
+          "PPSL_SESS": "400",
+          "PPSL_DT": "2022-09-01",
+          "JRCMIT_NM": "기획재정위원회",
+          "JRCMIT_CMMT_DT": "2022-09-02",
+          "JRCMIT_PRSNT_DT": "2022-11-18",
+          "JRCMIT_PROC_DT": null,
+          "JRCMIT_PROC_RSLT": null,
+          "LAW_CMMT_DT": null,
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": "2022-12-23",
+          "RGS_RSLN_DT": "2022-12-23",
+          "RGS_CONF_NM": "제401회 국회(임시회) 제2차 본회의",
+          "RGS_CONF_RSLT": "수정가결",
+          "GVRN_TRSF_DT": "2022-12-28",
+          "PROM_LAW_NM": "상속세 및 증여세법",
+          "PROM_DT": "2022-12-31",
+          "PROM_NO": "19195",
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=ARC_H2X2A0T9Z0A1J1J1P1F1G5F4V4Y0C0",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": null,
+          "HWP_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=815704FD-0BC4-E9FA-5634-F0F4D4528CB4&type=0",
+          "HWP_URL2": null,
+          "PDF_URL1": null,
+          "PDF_URL2": null
+        }
+      ]
+    }
+  ]
+}

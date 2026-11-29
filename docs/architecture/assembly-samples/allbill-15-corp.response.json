@@ -1,0 +1,126 @@
+{
+  "ALLBILLV2": [
+    {
+      "head": [
+        {
+          "list_total_count": 16
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "ERACO": "제15대",
+          "BILL_ID": "016075",
+          "BILL_NO": "152530",
+          "BILL_KND": "법률안",
+          "BILL_NM": "법인세법중개정법률안",
+          "PPSR_KND": "의원",
+          "PPSR_NM": "임채정의원등 32인",
+          "PPSL_SESS": "209",
+          "PPSL_DT": "1999-12-21",
+          "JRCMIT_NM": "재정경제위원회",
+          "JRCMIT_CMMT_DT": "1999-12-28",
+          "JRCMIT_PRSNT_DT": "1999-12-28",
+          "JRCMIT_PROC_DT": "1999-12-28",
+          "JRCMIT_PROC_RSLT": "원안가결",
+          "LAW_CMMT_DT": "1999-12-28",
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": "2000-01-14",
+          "RGS_RSLN_DT": "2000-01-14",
+          "RGS_CONF_NM": "제209회 국회(임시회) 제5차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": null,
+          "PROM_LAW_NM": null,
+          "PROM_DT": null,
+          "PROM_NO": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=016075",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": null,
+          "HWP_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=405707&type=0,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=408669&type=0",
+          "HWP_URL2": null,
+          "PDF_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=000510221&type=1,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=405707&type=1,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=408669&type=1",
+          "PDF_URL2": null
+        },
+        {
+          "ERACO": "제15대",
+          "BILL_ID": "016075",
+          "BILL_NO": "152530",
+          "BILL_KND": "법률안",
+          "BILL_NM": "법인세법중개정법률안",
+          "PPSR_KND": "의원",
+          "PPSR_NM": "임채정의원등 32인",
+          "PPSL_SESS": "209",
+          "PPSL_DT": "1999-12-21",
+          "JRCMIT_NM": "재정경제위원회",
+          "JRCMIT_CMMT_DT": "1999-12-28",
+          "JRCMIT_PRSNT_DT": "1999-12-28",
+          "JRCMIT_PROC_DT": "1999-12-28",
+          "JRCMIT_PROC_RSLT": "원안가결",
+          "LAW_CMMT_DT": "1999-12-28",
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": "2000-01-14",
+          "RGS_RSLN_DT": "2000-01-14",
+          "RGS_CONF_NM": "제209회 국회(임시회) 제5차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": null,
+          "PROM_LAW_NM": null,
+          "PROM_DT": null,
+          "PROM_NO": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=016075",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": null,
+          "HWP_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=405707&type=0,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=408669&type=0",
+          "HWP_URL2": null,
+          "PDF_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=000510221&type=1,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=405707&type=1,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=408669&type=1",
+          "PDF_URL2": null
+        },
+        {
+          "ERACO": "제15대",
+          "BILL_ID": "016075",
+          "BILL_NO": "152530",
+          "BILL_KND": "법률안",
+          "BILL_NM": "법인세법중개정법률안",
+          "PPSR_KND": "의원",
+          "PPSR_NM": "임채정의원등 32인",
+          "PPSL_SESS": "209",
+          "PPSL_DT": "1999-12-21",
+          "JRCMIT_NM": "재정경제위원회",
+          "JRCMIT_CMMT_DT": "1999-12-28",
+          "JRCMIT_PRSNT_DT": "1999-12-28",
+          "JRCMIT_PROC_DT": "1999-12-28",
+          "JRCMIT_PROC_RSLT": "원안가결",
+          "LAW_CMMT_DT": "1999-12-28",
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": "2000-01-14",
+          "RGS_RSLN_DT": "2000-01-14",
+          "RGS_CONF_NM": "제209회 국회(임시회) 제5차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": null,
+          "PROM_LAW_NM": null,
+          "PROM_DT": null,
+          "PROM_NO": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=016075",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": null,
+          "HWP_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=405707&type=0,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=408669&type=0",
+          "HWP_URL2": null,
+          "PDF_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=000510221&type=1,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=405707&type=1,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=408669&type=1",
+          "PDF_URL2": null
+        }
+      ]
+    }
+  ]
+}

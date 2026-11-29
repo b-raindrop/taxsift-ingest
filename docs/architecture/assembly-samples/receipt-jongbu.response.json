@@ -1,0 +1,38 @@
+{
+  "BILLRCPV2": [
+    {
+      "head": [
+        {
+          "list_total_count": 1
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "ERACO": "제21대",
+          "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "BILL_NO": "2116313",
+          "BILL_KIND": "법률안",
+          "BILL_NM": "종합부동산세법 일부개정법률안",
+          "PPSR_KIND": "의원",
+          "PPSL_DT": "2022-07-05",
+          "PROC_RSLT": "원안가결",
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "BOOK_HWPURL": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=D6BC98CC-D0DE-29D1-5613-8F26F65C855A&type=0",
+          "COST_HWPURL": null,
+          "PPSR_NM": "류성걸의원 등 14인",
+          "WTHD_DT": null,
+          "BOOK_PDFURL": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=D6BC98CC-D0DE-29D1-5613-8F26F65C855A&type=1",
+          "COST_PDFURL": null
+        }
+      ]
+    }
+  ]
+}

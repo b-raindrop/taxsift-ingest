@@ -1,0 +1,56 @@
+{
+  "ALLBILLV2": [
+    {
+      "head": [
+        {
+          "list_total_count": 1
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "ERACO": "제21대",
+          "BILL_ID": "PRC_H2N1X1L1J2H9P1B8E5L5T2X2B3N2N5",
+          "BILL_NO": "2113613",
+          "BILL_KND": "법률안",
+          "BILL_NM": "상속세 및 증여세법 일부개정법률안(대안)",
+          "PPSR_KND": "위원장",
+          "PPSR_NM": "기획재정위원장",
+          "PPSL_SESS": "391",
+          "PPSL_DT": "2021-12-01",
+          "JRCMIT_NM": "기획재정위원회",
+          "JRCMIT_CMMT_DT": null,
+          "JRCMIT_PRSNT_DT": "2021-11-30",
+          "JRCMIT_PROC_DT": "2021-11-30",
+          "JRCMIT_PROC_RSLT": "대안가결",
+          "LAW_CMMT_DT": "2021-11-30",
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": "2021-12-02",
+          "RGS_RSLN_DT": "2021-12-02",
+          "RGS_CONF_NM": "제391회 국회(정기회) 제12차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": "2021-12-10",
+          "PROM_LAW_NM": "상속세 및 증여세법",
+          "PROM_DT": "2021-12-21",
+          "PROM_NO": "18591",
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_H2N1X1L1J2H9P1B8E5L5T2X2B3N2N5",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": null,
+          "HWP_URL1": null,
+          "HWP_URL2": null,
+          "PDF_URL1": null,
+          "PDF_URL2": null
+        }
+      ]
+    }
+  ]
+}

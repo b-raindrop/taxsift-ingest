@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/TVBPMBILL11",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "5",
+    "BILL_NO": "2117152"
+  },
+  "requested_at": "2026-11-24T14:50:03+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 121,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. TVBPMBILL11에 AGE 없이 BILL_NO만 줬다. ERROR-300. 2025-11-12 공지의 변경 내용(AGE 필수)과 같다."
+}

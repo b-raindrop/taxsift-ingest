@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/ALLBILLV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "5",
+    "ERACO": "제21대",
+    "BILL_NO": "2126666"
+  },
+  "requested_at": "2026-11-29T19:42:31+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 2009,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 2024-05-28 원안가결 의안 2126666. 응답 전체. 같은 의안번호에 PRC_ 행(원안가결, 정부 이송 2024-05-28)과 GOV_ 행(임기만료폐기 2024-05-29)이 함께 오고, 둘 다 PROM_*가 null이다."
+}

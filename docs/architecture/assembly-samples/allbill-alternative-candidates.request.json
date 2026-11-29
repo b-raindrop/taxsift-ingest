@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/ALLBILLV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "50",
+    "ERACO": "제21대",
+    "BILL_NM": "상속세 및 증여세법",
+    "PPSR_KND": "위원장"
+  },
+  "requested_at": "2026-11-29T19:43:10+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 3110,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 21대 상속세 및 증여세법의 위원장 제안 의안. 응답 전체(대안 3건). 2112862의 소관위원회 처리일 다음 날(2021-12-01) 제안된 2113613이 그 의안을 반영한 대안이다(bill-search-alternative-ref)."
+}

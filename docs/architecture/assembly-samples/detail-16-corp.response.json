@@ -1,0 +1,47 @@
+{
+  "BILLINFODETAIL": [
+    {
+      "head": [
+        {
+          "list_total_count": 1
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "BILL_ID": "027395",
+          "BILL_NO": "162990",
+          "BILL_NM": "법인세법중개정법률안(대안)",
+          "PPSR_KIND": "위원장",
+          "PPSR": "재정경제위원장",
+          "PPSL_DT": "2003-12-08",
+          "PPSL_SESS": "243",
+          "JRCMIT_NM": "재정경제위원회",
+          "JRCMIT_CMMT_DT": "2003-12-08",
+          "JRCMIT_PRSNT_DT": null,
+          "JRCMIT_PROC_DT": null,
+          "JRCMIT_PROC_RSLT": "대안가결",
+          "LAW_CMMT_DT": "2003-11-25",
+          "LAW_PRSNT_DT": "2003-12-08",
+          "LAW_PROC_DT": "2003-12-08",
+          "LAW_PROC_RSLT": "수정가결",
+          "RGS_PRSNT_DT": "2003-12-09",
+          "RGS_RSLN_DT": "2003-12-09",
+          "RGS_CONF_NM": "제243회 국회(정기회) 제20차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": "2003-12-20",
+          "PROM_LAW_NM": "법인세법",
+          "PROM_DT": "2003-12-30",
+          "PROM_NO": "7005"
+        }
+      ]
+    }
+  ]
+}

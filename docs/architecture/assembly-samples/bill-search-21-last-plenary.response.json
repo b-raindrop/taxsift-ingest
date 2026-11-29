@@ -1,0 +1,125 @@
+{
+  "TVBPMBILL11": [
+    {
+      "head": [
+        {
+          "list_total_count": 4
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "BILL_ID": "PRC_K2F3G1W2J2P7W1O7O0Y3V5Y5I1T9N4",
+          "BILL_NO": "2126700",
+          "AGE": "21",
+          "BILL_NAME": "지속가능한 한우산업을 위한 지원법안(대안)",
+          "PROPOSER": "농림축산식품해양수산위원장",
+          "PROPOSER_KIND": "위원장",
+          "PROPOSE_DT": "2024-05-28",
+          "CURR_COMMITTEE_ID": "9700408",
+          "CURR_COMMITTEE": "농림축산식품해양수산위원회",
+          "COMMITTEE_DT": null,
+          "COMMITTEE_PROC_DT": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_K2F3G1W2J2P7W1O7O0Y3V5Y5I1T9N4",
+          "RST_PROPOSER": null,
+          "LAW_PROC_RESULT_CD": null,
+          "LAW_PROC_DT": null,
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": "2024-02-01",
+          "CMT_PROC_RESULT_CD": "대안가결",
+          "CMT_PROC_DT": "2024-02-01",
+          "CMT_PRESENT_DT": "2024-02-01",
+          "PROC_DT": "2024-05-28",
+          "RST_MONA_CD": null,
+          "PROC_RESULT_CD": "원안가결",
+          "PASS_GUBUN": "처리의안"
+        },
+        {
+          "BILL_ID": "PRC_A2M3M1P2V2U7D1N7U0D2I5Q0A3V9S7",
+          "BILL_NO": "2126699",
+          "AGE": "21",
+          "BILL_NAME": "농어업회의소법안(대안)",
+          "PROPOSER": "농림축산식품해양수산위원장",
+          "PROPOSER_KIND": "위원장",
+          "PROPOSE_DT": "2024-05-28",
+          "CURR_COMMITTEE_ID": "9700408",
+          "CURR_COMMITTEE": "농림축산식품해양수산위원회",
+          "COMMITTEE_DT": null,
+          "COMMITTEE_PROC_DT": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_A2M3M1P2V2U7D1N7U0D2I5Q0A3V9S7",
+          "RST_PROPOSER": null,
+          "LAW_PROC_RESULT_CD": null,
+          "LAW_PROC_DT": null,
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": "2024-02-01",
+          "CMT_PROC_RESULT_CD": "대안가결",
+          "CMT_PROC_DT": "2024-02-01",
+          "CMT_PRESENT_DT": "2024-02-01",
+          "PROC_DT": "2024-05-28",
+          "RST_MONA_CD": null,
+          "PROC_RESULT_CD": "원안가결",
+          "PASS_GUBUN": "처리의안"
+        },
+        {
+          "BILL_ID": "PRC_G2I3F1V2N1N3V1V7C1S1U1Z5E7D1E3",
+          "BILL_NO": "2126698",
+          "AGE": "21",
+          "BILL_NAME": "민주유공자 예우에 관한 법률안(대안)",
+          "PROPOSER": "정무위원장",
+          "PROPOSER_KIND": "위원장",
+          "PROPOSE_DT": "2024-05-28",
+          "CURR_COMMITTEE_ID": "9700008",
+          "CURR_COMMITTEE": "정무위원회",
+          "COMMITTEE_DT": null,
+          "COMMITTEE_PROC_DT": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_G2I3F1V2N1N3V1V7C1S1U1Z5E7D1E3",
+          "RST_PROPOSER": null,
+          "LAW_PROC_RESULT_CD": null,
+          "LAW_PROC_DT": null,
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": "2023-12-14",
+          "CMT_PROC_RESULT_CD": "대안가결",
+          "CMT_PROC_DT": "2023-12-14",
+          "CMT_PRESENT_DT": "2023-12-14",
+          "PROC_DT": "2024-05-28",
+          "RST_MONA_CD": null,
+          "PROC_RESULT_CD": "원안가결",
+          "PASS_GUBUN": "처리의안"
+        },
+        {
+          "BILL_ID": "PRC_B2P3F1B2E2Z7E1B3V2H8K4A3Z4O4B1",
+          "BILL_NO": "2126666",
+          "AGE": "21",
+          "BILL_NAME": "전세사기피해자 지원 및 주거안정에 관한 특별법 일부개정법률안(대안)",
+          "PROPOSER": "국토교통위원장",
+          "PROPOSER_KIND": "위원장",
+          "PROPOSE_DT": "2024-05-03",
+          "CURR_COMMITTEE_ID": "9700407",
+          "CURR_COMMITTEE": "국토교통위원회",
+          "COMMITTEE_DT": null,
+          "COMMITTEE_PROC_DT": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_B2P3F1B2E2Z7E1B3V2H8K4A3Z4O4B1",
+          "RST_PROPOSER": null,
+          "LAW_PROC_RESULT_CD": null,
+          "LAW_PROC_DT": null,
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": "2023-12-27",
+          "CMT_PROC_RESULT_CD": "대안가결",
+          "CMT_PROC_DT": "2023-12-27",
+          "CMT_PRESENT_DT": "2023-12-27",
+          "PROC_DT": "2024-05-28",
+          "RST_MONA_CD": null,
+          "PROC_RESULT_CD": "원안가결",
+          "PASS_GUBUN": "처리의안"
+        }
+      ]
+    }
+  ]
+}

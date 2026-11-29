@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/TVBPMBILL11",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "30",
+    "AGE": "21",
+    "BILL_ID_REF": "PRC_H2N1X1L1J2H9P1B8E5L5T2X2B3N2N5"
+  },
+  "requested_at": "2026-11-24T14:48:24+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 14271,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. TVBPMBILL11에 BILL_ID_REF로 대안 2113613의 의안ID를 줬다. 응답 전체(18건). 대안에 반영되어 폐기된 의원안 17건과 정부안 1건이다."
+}

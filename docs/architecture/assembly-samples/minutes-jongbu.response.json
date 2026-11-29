@@ -1,0 +1,65 @@
+{
+  "VCONFBILLCONFLIST": [
+    {
+      "head": [
+        {
+          "list_total_count": 4
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "BILL_NM": " 3. 종합부동산세법 일부개정법률안(류성걸 의원 대표발의)(의안번호 2116313)",
+          "CONF_KND": "국회본회의 회의록",
+          "CONF_ID": "052115",
+          "ERACO": "제21대",
+          "SESS": "제400회",
+          "DGR": "제2차",
+          "CONF_DT": "20220907        ",
+          "DOWN_URL": "https://record.assembly.go.kr/assembly/viewer/minutes/download/pdf.do?id=47061"
+        },
+        {
+          "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "BILL_NM": " 1. 종합부동산세법 일부개정법률안(류성걸 의원 대표발의)(의안번호 2116313)",
+          "CONF_KND": "상임위원회 회의록",
+          "CONF_ID": "052113",
+          "ERACO": "제21대",
+          "SESS": "제400회",
+          "DGR": "제2차",
+          "CONF_DT": "20220906        ",
+          "DOWN_URL": "https://record.assembly.go.kr/assembly/viewer/minutes/download/pdf.do?id=46758"
+        },
+        {
+          "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "BILL_NM": "1. 종합부동산세법 일부개정법률안(류성걸 의원 대표발의)(의안번호 2116313)",
+          "CONF_KND": "상임위원회 회의록",
+          "CONF_ID": "052104",
+          "ERACO": "제21대",
+          "SESS": "제400회",
+          "DGR": "제1차",
+          "CONF_DT": "20220901        ",
+          "DOWN_URL": "https://record.assembly.go.kr/assembly/viewer/minutes/download/pdf.do?id=46797"
+        },
+        {
+          "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "BILL_NM": "1. 종합부동산세법 일부개정법률안(류성걸 의원 대표발의)(의안번호 2116313)",
+          "CONF_KND": "상임위원회 회의록",
+          "CONF_ID": "052079",
+          "ERACO": "제21대",
+          "SESS": "제399회",
+          "DGR": "제1차",
+          "CONF_DT": "20220824        ",
+          "DOWN_URL": "https://record.assembly.go.kr/assembly/viewer/minutes/download/pdf.do?id=46700"
+        }
+      ]
+    }
+  ]
+}
