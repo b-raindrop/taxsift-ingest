@@ -63,7 +63,7 @@ Open API 응답의 상세 링크도 likms를 가리킨다. `nzmimeepazxkubdpn`�
 | 의안정보 통합 | `ALLBILLV2` | `ERACO`(예: `제21대`) | 됨 | #61 실측. 정부안, 위원장 대안, 처리 경과, 공포 법률(`PROM_*`), 보고서 파일 주소를 한 행에 준다. `BILL_NM`과 `PPSL_DT`는 부분 일치로 걸렀다. `ERACO`가 의안의 대수와 다르면 결과가 없다. 15·16·17·20·21·22대 자료가 왔다 |
 | 의안정보 통합(이전 판) | `ALLBILL` | `BILL_NO` | 요청 안 함 | 명세서만. 출력 항목은 `ALLBILLV2`의 33개에서 `PASSGUBN`, `PROC_STAGE_CD`, 보고서 파일 주소 4개를 뺀 27개다 |
 | 법률안 제안이유 및 주요내용 | `BPMBILLSUMMARY` | `BILL_NO` | 됨 | #61 실측. `SUMMARY`가 본문 텍스트다(7절) |
-| 법률안 심사 및 처리(의안검색) | `TVBPMBILL11` | `AGE`(2025-11-12부터) | 요청 안 함 | #61 실측. `PROPOSER_KIND`(예: `정부`)로 거를 수 있다. `BILL_ID_REF`(참조의안코드)에 대안의 의안ID를 주면 그 대안에 반영된 의안이 나온다(6절) |
+| 법률안 심사 및 처리(의안검색) | `TVBPMBILL11` | `AGE`(2025-11-12 공지로 필수가 됨) | 요청 안 함 | #61 실측. `BILL_ID_REF`(참조의안코드)에 대안의 의안ID를 주면 그 대안에 반영된 의안이 나온다(6절). 명세서에는 `PROPOSER_KIND`(예: `정부`) 인자도 있으나 보내지 않았다 |
 | 국회의원 발의법률안 | `nzmimeepazxkubdpn` | `AGE` | 됨 | #56 실측. 명세서 설명대로 의원 발의안만 있다 |
 | 의안 상세 | `BILLINFODETAIL` | `BILL_ID` | 됨 | #56, #61 실측. 본회의 수정안 ID와 16대의 숫자 `BILL_ID`로도 정상 응답이 왔다 |
 | 의안 위원회심사 회의정보 | `BILLJUDGECONF` | `BILL_ID` | 됨 | #56, #61 실측. 키 없이 5행, 키로 7행 전부를 받았다. 회의 이력만 있고 보고서 본문은 없다 |
@@ -95,7 +95,7 @@ GET https://open.assembly.go.kr/portal/openapi/<서비스 이름>?KEY=<키>&Type
 - 대수 인자의 형식이 서비스마다 다르다. `ALLBILLV2`의 `ERACO`는 `제21대`, `TVBPMBILL11`과 `nzmimeepazxkubdpn`의 `AGE`는 `21`이다(명세서 예시, 실측).
 - 서비스별 인자(실측): `nzmimeepazxkubdpn`은 `AGE`, `BILL_NAME`, `COMMITTEE`, `PROC_RESULT`, `PROPOSER`를 받았다. `BILLINFODETAIL`, `BILLJUDGECONF`, `BILLRCPV2`, `VCONFBILLCONFLIST`는 `BILL_ID`를 받았다. `BPMBILLSUMMARY`는 `BILL_NO`를 받았다. `ALLBILLV2`는 `ERACO`와 함께 `BILL_ID`, `BILL_NO`, `BILL_NM`, `PPSR_KND`, `PPSL_DT`, `JRCMIT_NM`, `RGS_CONF_RSLT`를 받았다. `TVBPMBILL11`은 `AGE`와 함께 `BILL_ID`, `BILL_NO`, `BILL_ID_REF`, `PROC_DT`, `PROC_RESULT_CD`를 받았다.
 - 문자열 인자의 일치 방식이 서비스마다 다르다. `nzmimeepazxkubdpn`의 `BILL_NAME`은 #56 요청에서 정확히 같은 이름만 걸렀다. `ALLBILLV2`의 `BILL_NM=상속세 및 증여세법`은 `상속세 및 증여세법 일부개정법률안(대안)`도 걸렀다(부분 일치).
-- `ALLBILLV2`의 `PPSL_DT`는 부분 일치다. `2022-07-05`를 주면 그날 제안된 1건, `2022-07`을 주면 그달 제안된 2건이 왔다(`allbill-proposal-date-exact`, `allbill-proposal-date-month`). 앞부분 일치인지 포함 일치인지는 나누지 않았다. 11-24에 `BILL_NM`과 `PPSL_DT=2022-12`로 결과가 없었던 것은 조건에 맞는 행이 없었기 때문이다. 정부안 2117152의 제안일은 2022-09-01이고, 수정안 행은 `ALLBILLV2`에 없다(6절).
+- `ALLBILLV2`의 `PPSL_DT`는 부분 일치다. `ERACO=제21대`, `BILL_NM=종합부동산세법`과 함께 `PPSL_DT=2022-07-05`를 주면 그날 제안된 1건, `PPSL_DT=2022-07`을 주면 그달 제안된 2건이 왔다(`allbill-proposal-date-exact`, `allbill-proposal-date-month`). 앞부분 일치인지 포함 일치인지는 나누지 않았다. 11-24에 `BILL_NM=상속세 및 증여세법`과 `PPSL_DT=2022-12`로 결과가 없었던 것(표본 없음)은 조건에 맞는 행이 없었기 때문으로 본다. 정부안 2117152의 제안일은 2022-09-01이고, 수정안 행은 `ALLBILLV2`에 없다(6절).
 - 위원회 이름이 바뀌면 `JRCMIT_NM`이 의안마다 다른 이름으로 온다. 22대 법인세법 의안 가운데 본회의 원안가결 2건은 `기획재정위원회`로 왔다(`allbill-22-corp-passed`). 수정가결 1건(2204886)도 `기획재정위원회`였다(11-29 실측, 표본은 저장하지 않았다). `JRCMIT_NM=재정경제기획위원회`로 거르면 제안일 2024-06-05~2026-11-11의 40건이 왔고, 39건은 본회의 결과가 없었다(`allbill-22-renamed-committee`). 소관위원회로 거를 때는 두 이름을 모두 고려해야 한다.
 - 모든 응답은 HTTP 200이다. 성공과 오류 모두 `Content-Type: text/html;charset=UTF-8`로 왔다. JSON이어도 `application/json`이 아니므로 본문으로 판단해야 한다.
 - 재현 예(`<키>`에 발급받은 키를 넣는다. 키 없이 보내면 쪽당 5행만 온다):
@@ -114,7 +114,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://open.assembly.go.kr/portal/
 {"<서비스 이름>":[{"head":[{"list_total_count":N},{"RESULT":{"CODE":"INFO-000","MESSAGE":"정상 처리되었습니다."}}]},{"row":[{...},...]}]}
 ```
 
-- `list_total_count`만 정수이고 나머지 값은 문자열이거나 `null`이다. 값이 없으면 키를 빼지 않고 `null`로 온다(국가법령정보는 키를 빼거나 빈 문자열로 온다). 예외로 수정안의 `SUMMARY`는 `null`이 아니라 빈 문자열이었다.
+- `list_total_count`만 정수이고 나머지 값은 문자열이거나 `null`이다. 값이 없으면 키를 빼지 않고 `null`로 온다(국가법령정보는 키를 빼거나 빈 문자열로 온다). 본회의 수정안의 `SUMMARY`도 `null`이었다.
 - 날짜는 대부분 `YYYY-MM-DD`다(국가법령정보는 `YYYYMMDD`). `VCONFBILLCONFLIST`의 `CONF_DT`는 `YYYYMMDD` 뒤에 공백 8자가 붙어 왔다.
 - 키 없는 호출은 한 쪽에 5행이 왔다. 가이드의 10건과 다르다. `BILLJUDGECONF`는 `list_total_count`가 7이었는데 키 없이는 첫 쪽에 5행이 왔고, 키로 `pSize=20`을 주면 7행이 왔다.
 - 파일 주소 칸 하나에 주소 여러 개가 쉼표로 이어져 올 수 있다(`allbill-jongbu`의 `HWP_URL1`·`PDF_URL1`은 각각 2개).
@@ -159,7 +159,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://open.assembly.go.kr/portal/
 | `PROM_LAW_NM`, `PROM_DT`, `PROM_NO` | `종합부동산세법`, `2022-09-15`, `18977` | 그 의안이 공포된 법률의 이름, 공포일, 공포번호. 공포되지 않았으면 `null` |
 | 법령 쪽 `법령명한글`, `공포일자`, `공포번호` | `종합부동산세법`, `20220915`, `18977` | 국가법령정보의 같은 값 |
 
-`BILL_NO`가 겹치는 경우: 의안번호 2117152에는 정부가 낸 원안(`ARC_H2X2...`)과 본회의 수정안(`PRC_K2C2...`, 신동근의원 등 40인, 2022-12-23 제안)이 함께 있다. `BPMBILLSUMMARY`에 `BILL_NO=2117152`를 주면 두 행이 오고, 수정안 행의 `SUMMARY`는 빈 문자열이다(`summary-sangsok-gov`). `ALLBILLV2`와 `TVBPMBILL11`은 같은 번호로 원안 한 행만 줬다(`allbill-2117152`, `bill-search-2117152`). 두 `BILL_ID`의 `BILLINFODETAIL`은 각각 원안(`PROM_*`가 법률 제19195호)과 수정안(`PROM_*`가 `null`, 소관위원회 칸이 `본회의`)을 줬다. 따라서 의안 식별자로는 `BILL_ID`를 써야 한다.
+`BILL_NO`가 겹치는 경우: 의안번호 2117152에는 정부가 낸 원안(`ARC_H2X2...`)과 본회의 수정안(`PRC_K2C2...`, 신동근의원 등 40인, 2022-12-23 제안)이 함께 있다. `BPMBILLSUMMARY`에 `BILL_NO=2117152`를 주면 두 행이 오고, 수정안 행의 `SUMMARY`는 `null`이다(`summary-sangsok-gov`). `ALLBILLV2`와 `TVBPMBILL11`은 같은 번호로 원안 한 행만 줬다(`allbill-2117152`, `bill-search-2117152`). 두 `BILL_ID`의 `BILLINFODETAIL`은 각각 원안(`PROM_*`가 법률 제19195호)과 수정안(`PROM_*`가 `null`, 소관위원회 칸이 `본회의`)을 줬다. 따라서 의안 식별자로는 `BILL_ID`를 써야 한다.
 
 의안번호 2126666도 같은 번호로 두 행이 왔다. `PRC_` 행은 본회의 원안가결(2024-05-28)과 정부 이송(2024-05-28), `GOV_` 행은 임기만료폐기(2024-05-29)였고, 두 ID는 접두어만 다르다(`allbill-21-passed-not-promulgated`). 이 의안은 본회의에서 가결되었지만 `PROM_*`가 비어 있다. 공포 여부는 본회의 결과가 아니라 `PROM_*`로 판단한다.
 
@@ -167,7 +167,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://open.assembly.go.kr/portal/
 
 법령에서 의안으로는 직접 이어지지 않는다. 국가법령정보 `법령` 응답에는 의안번호나 의안ID 필드가 없다(#56 실측). 상속세 및 증여세법 법률 제19195호(MST 247439, `efYd=20230101`)의 `기본정보`는 `법령ID` `001561`, `공포일자` `20221231`, `공포번호` `19195`, `제개정구분` `일부개정`을 주고, `개정문`은 공포문과 개정 조문, `제개정이유`는 개정 이유 문장이다. 두 곳 모두 의안번호나 의안ID를 담지 않는다. 그래서 `ALLBILLV2`를 대수(`ERACO`), 법령명(`BILL_NM`, 부분 일치), 본회의 결과(`RGS_CONF_RSLT`)로 걸러 행의 `PROM_*`를 대조한다. `ALLBILLV2`의 요청 인자에는 `PROM_NO` 같은 공포 정보가 없고 대수가 필수다(명세서).
 
-공포일에서 대수 정하기: 20대 마지막 본회의(2020-05-20)에서 가결된 2024993은 21대 임기가 시작된(2020-05-30) 뒤인 2020-06-09에 공포되었고, `ERACO=제20대`로만 나온다(`bill-search-20-last-plenary`, `allbill-20-promulgated-in-21`). 이 사례에서 의안의 대수는 공포일이 아니라 의안이 다뤄진 국회의 대수였다. 따라서 공포일이 속한 대수와 바로 앞 대수를 모두 검색해야 한다. 임기는 `nokivirranikoinnk`에서 제21대 2020-05-30~2024-05-29, 제22대 2024-05-30~2028-05-29로 확인했다(`assembly-terms`). 이 서비스는 날짜 문자열 형식이 섞여 있고(`2024. 5. 30.`, `2020.5.30.`), 제20대·제21대 행이 두 번 나온다. 제15대 임기는 제14대와 같은 1992~1996으로 잘못 적혀 있다. 실행 중에 이 서비스를 읽기보다 대수별 임기를 고정 표로 두는 편이 안전하다.
+공포일에서 대수 정하기: 20대 마지막 본회의(2020-05-20)에서 가결된 2024993은 21대 임기가 시작된(2020-05-30) 뒤인 2020-06-09에 공포되었고, `ERACO=제20대`로 조회된다(`bill-search-20-last-plenary`, `allbill-20-promulgated-in-21`). `ERACO=제21대`로는 조회하지 않았다. 이 사례에서 의안의 대수는 공포일이 속한 대수가 아니라 의안이 다뤄진 국회의 대수였다. 따라서 공포일이 속한 대수와 바로 앞 대수를 모두 검색해야 한다. 임기는 `nokivirranikoinnk`에서 제21대 2020-05-30~2024-05-29, 제22대 2024-05-30~2028-05-29로 확인했다(`assembly-terms`). 이 서비스는 날짜 문자열 형식이 섞여 있고(`2024. 5. 30.`, `2020.5.30.`), 제20대·제21대 행이 두 번 나온다. 제15대 임기는 제14대와 같은 1992~1996으로 잘못 적혀 있다. 실행 중에 이 서비스를 읽기보다 대수별 임기를 고정 표로 두는 편이 안전하다.
 
 의안ID에서 대수 정하기: `ALLBILLV2`는 `ERACO` 없이 `BILL_ID`만 주면 `ERROR-300`, 다른 대수를 주면 `INFO-200`이다(`error-allbill-bill-id-no-eraco`, `allbill-wrong-eraco-empty`). `BILLRCPV2`는 `BILL_ID`만으로 `ERACO`를 준다(`receipt-22-gov`). 본회의 수정안 ID는 `BILLRCPV2`, `ALLBILLV2`, `BILLJUDGECONF`, `TVBPMBILL11` 모두 결과가 없었고, `BILLINFODETAIL`만 상세를 줬다. `BILLINFODETAIL`에는 `ERACO`가 없지만 `BILL_NO`가 있으므로 앞 2자리로 대수를 정할 수 있다. 다만 이 앞 2자리 규칙은 표본으로만 확인했다.
 
@@ -193,10 +193,10 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://open.assembly.go.kr/portal/
 
 | 항목 | 결과 | 근거 |
 |---|---|---|
-| 제안이유·주요내용 | `BPMBILLSUMMARY`의 `SUMMARY`가 텍스트다. 줄바꿈은 `\n`이다. 제목 줄이 의안마다 다르다. 의원안 2116313은 `제안이유 및 주요내용` 한 제목, 정부안 2117152는 `제안이유`, `주요내용`, `참고사항` 세 제목, 대안 2113613은 `2. 대안의 제안이유`, `3. 대안의 주요내용`이다. 16대 대안 162990은 `■ 제안경위`로 시작한다. 17대 정부안 177521에는 깨진 문자(`？`)가 있다. 수정안은 빈 문자열이다 | #61 실측 |
+| 제안이유·주요내용 | `BPMBILLSUMMARY`의 `SUMMARY`가 텍스트다. 줄바꿈은 `\n`이다. 제목 줄이 의안마다 다르다. 의원안 2116313은 `제안이유 및 주요내용` 한 제목, 정부안 2117152는 `제안이유`, `주요내용`, `참고사항` 세 제목, 대안 2113613은 `2. 대안의 제안이유`, `3. 대안의 주요내용`이다. 16대 대안 162990은 `■ 제안경위`로 시작한다. 17대 정부안 177521에는 깨진 문자(`？`)가 있다. 수정안은 `null`이다 | #61 실측 |
 | 검토보고서·심사보고서 | `ALLBILLV2`의 `HWP_URL1`·`PDF_URL1`(검토보고서, 심사보고서)과 `HWP_URL2`·`PDF_URL2`(체계자구검토보고서). HWP 칸 주소는 `type=0`, PDF 칸 주소는 `type=1`로 끝난다. 의안마다 채워진 칸이 다르다. 2116313은 네 칸이 모두 있고, 2117152는 `HWP_URL1`만, 대안 2113613은 네 칸이 모두 `null`이다. 파일은 likms에 있어 받지 않았다. 실제 파일이 HWP·PDF인지는 칸 이름으로만 안다 | #61 실측, 막힘 |
 | 의안원문, 비용추계서 | `BILLRCPV2`의 `BOOK_HWPURL`·`BOOK_PDFURL`, `COST_HWPURL`·`COST_PDFURL`. 2116313은 의안원문 두 칸만 있고 비용추계서 칸은 `null`이다. likms 주소라 받지 않았다 | #61 실측, 막힘 |
-| 수정안 | 수정안의 `BILL_ID`로 `BILLRCPV2`를 부르면 결과가 없어(`amendment-receipt-empty`) API에서 수정안 원문 파일 주소를 찾지 못했다. 받을 수 있는 것은 의안 상세(`detail-sangsok-amendment`)와 빈 제안이유 행뿐이다 | #61 실측 |
+| 수정안 | 수정안의 `BILL_ID`로 `BILLRCPV2`를 부르면 결과가 없어(`amendment-receipt-empty`) API에서 수정안 원문 파일 주소를 찾지 못했다. 받을 수 있는 것은 의안 상세(`detail-sangsok-amendment`)와 `SUMMARY`가 `null`인 제안이유 행뿐이다 | #61 실측 |
 | 회의록 | `VCONFBILLCONFLIST`의 `DOWN_URL`(record.assembly.go.kr PDF). 2116313은 본회의 1건, 상임위원회 3건이었다. 받지 않았다 | #61 실측 |
 
 이슈의 제외 범위(PDF/HWP 변환)에 따라 파일 변환은 조사하지 않았다. 원천을 추가하면 보고서는 주소만 내고 텍스트를 추출하지 않는다(8절).
@@ -310,7 +310,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://open.assembly.go.kr/portal/
 | `allbill-22-renamed-committee` | #61, 11-29. `JRCMIT_NM=재정경제기획위원회` 결과(40행 가운데 3행) |
 | `error-allbill-bill-id-no-eraco`, `allbill-wrong-eraco-empty`, `receipt-22-gov` | #61, 11-29. `BILL_ID`만 준 `ALLBILLV2`(`ERROR-300`), 대수가 틀린 `ALLBILLV2`(`INFO-200`), `BILL_ID`만으로 `ERACO`를 주는 `BILLRCPV2` |
 | `amendment-receipt-empty`, `amendment-allbill-empty`, `amendment-judge-conf-empty`, `amendment-bill-search-empty` | #61, 11-29. 본회의 수정안 ID로 네 서비스 모두 `INFO-200` |
-| `allbill-17-corp`, `allbill-16-corp`, `allbill-15-corp` | #61, 11-29. 17·16·15대 법인세법 원안가결(6자리 의안번호, 숫자 `BILL_ID`, 반복 행) |
+| `allbill-17-corp`, `allbill-16-corp`, `allbill-15-corp` | #61, 11-29. 17·16·15대 법인세법 원안가결. 셋 다 의안번호가 6자리다. 15·16대는 `BILL_ID`가 숫자이고 같은 행이 반복된다 |
 | `summary-17-corp`, `summary-16-corp`, `detail-16-corp` | #61, 11-29. 17·16대 제안이유, 숫자 `BILL_ID`로 받은 상세 |
 | `assembly-terms` | #61, 11-29. 역대 국회 임기정보 첫 쪽 30행(전체 55행) |
 | `bill-search-21-last-plenary`, `allbill-21-passed-not-promulgated` | #61, 11-29. 21대 마지막 본회의 가결 의안, 같은 번호의 `PRC_`·`GOV_` 두 행 |

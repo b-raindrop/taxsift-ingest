@@ -12,5 +12,5 @@
   "http_status": 200,
   "content_type": "text/html;charset=UTF-8",
   "response_bytes": 5573,
-  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 의안번호 2117152. 응답 전체. 같은 의안번호에 행이 2개다. ARC_ 행은 정부안의 제안이유, PRC_ 행은 본회의 수정안(SUMMARY 빈 문자열)이다."
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 의안번호 2117152. 응답 전체. 같은 의안번호에 행이 2개다. ARC_ 행은 정부안의 제안이유, PRC_ 행은 본회의 수정안(SUMMARY null)이다."
 }
