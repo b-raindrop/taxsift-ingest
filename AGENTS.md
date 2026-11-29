@@ -48,6 +48,8 @@
   - 법령(법률·시행령·시행규칙, 조문, 시행일)은 국가법령정보 Open API에서 가져온다.
   - 예규·질의회신·사전답변·과세기준자문·심사청구·심판례·판례는 국세법령정보시스템에서 가져온다.
   - 법원 판결(국가법령정보의 데이터출처 `대법원` 행, 하급심 포함)과 헌법재판소 결정은 `case` 그룹(#60)으로 국가법령정보 Open API에서만 가져온다. 국세법령정보시스템에 수록된 판례(`precedent --type court`)와 다른 자료 유형이고, 그 유형은 그대로 국세법령정보시스템에서 가져온다.
+  - 의안(법률안의 제안이유·주요내용, 처리 경과, 공포 법률, 대안 반영 관계)은 `bill` 그룹(#74)으로 열린국회정보 Open API에서만 가져온다. 국가법령정보의 제개정이유와 의안의 제안이유는 다른 자료 유형이므로 서로 대체하지 않는다.
+  - 의안정보시스템(likms.assembly.go.kr)은 robots.txt가 막으므로 화면과 파일을 요청하지 않는다. 응답의 파일 주소는 링크로만 낸다.
   - 한 자료 유형은 한 출처에서만 가져온다. 한쪽 출처가 실패해도 다른 출처로 대체하지 않고 오류로 알린다.
 - 참고 프로젝트 코드:
   - 포크하지 않는다.
@@ -59,7 +61,11 @@
   - 읽는 순서: 환경 변수 `TAXSIFT_INGEST_LAW_OC` → 환경 변수 `LAW_OC` → 사용자 설정 파일 `~/.config/taxsift-ingest/config.json`의 `law.oc`. 앞에서 값을 찾으면 뒤는 읽지 않는다.
   - 설정 파일은 사용자 홈에만 두고 저장소에 넣지 않는다. Windows에서는 `%APPDATA%\taxsift-ingest\config.json`이다.
   - 키 값을 저장소, 로그, fixture, 오류 메시지, PR 본문에 남기지 않는다. 요청 URL을 기록할 때는 `OC` 값을 가린다. 법령·`case` 응답은 캐시하지 않는다(키를 쓰는 원천의 응답을 디스크에 남기지 않는다).
-- 두 원천 모두 공개 조회 기능만 사용한다. 인증이나 접근 제한을 우회하지 않고 대량 수집을 하지 않는다.
+- 열린국회정보 인증키:
+  - 읽는 순서: 환경 변수 `TAXSIFT_INGEST_ASSEMBLY_KEY` → 사용자 설정 파일 `~/.config/taxsift-ingest/config.json`의 `assembly.key`. 앞에서 값을 찾으면 뒤는 읽지 않는다. Windows 설정 파일 위치는 `LAW_OC`와 같다.
+  - 키가 없으면 오류로 알리고 키 없는(sample) 호출로 대신하지 않는다. 키 없는 호출은 쪽당 5행만 주므로 목록이 잘린다.
+  - 키 값을 저장소, 로그, fixture, 오류 메시지, PR 본문에 남기지 않는다. 요청 URL을 기록할 때는 `KEY` 값을 가린다. `bill` 응답은 캐시하지 않는다.
+- 세 원천 모두 공개 조회 기능만 사용한다. 인증이나 접근 제한을 우회하지 않고 대량 수집을 하지 않는다.
 - 라이선스는 PolyForm Noncommercial 1.0.0이다(`LICENSE.md`, 저작권자 결정 2026-11-22, #14). 원문을 고치지 않는다. 저작권 표시는 `LICENSE.md` 첫 줄의 `Required Notice:`에 있고, 배포 파일에 `LICENSE.md`를 넣는다. 새 의존성은 이 라이선스와 함께 배포할 수 있는 허용형 라이선스(MIT, Apache-2.0, BSD, ISC, Zlib 등)만 쓴다. GPL 같은 카피레프트처럼 배포 조건이 이 라이선스와 충돌할 수 있는 라이선스는 쓰기 전에 저작권자에게 확인한다.
 
 ## 리뷰 규칙
@@ -88,8 +94,8 @@
 - 테스트 위치와 이름 규칙: 패키지마다 `tests/`(공개 인터페이스 기준 통합 테스트)에 둔다. 가상 workspace 루트에는 테스트를 두지 않는다. 파일은 대상 모듈·기능 이름(`config.rs`, `http.rs`, `cli_basics.rs`), 함수는 조건과 기대 결과를 쓴 snake_case(`empty_env_var_is_treated_as_unset`)다.
 - core 테스트 도구: `core/tests/support/mod.rs`(각 테스트 파일에서 `mod support;`). 가짜 전송 `FakeTransport`, localhost 모의 서버 `MockServer`(요청을 받은 시각·응답을 쓰기 시작한 시각 기록), 원천 표본 읽기 `sample()`, 모델을 출력 계약 `$defs`로 검증하는 `assert_matches_schema_def()`가 있다. 시간이 걸리는 동작(재시도 대기, 요청 간격, 캐시 만료)은 가짜 시계 `FakeClock`, 실제로 자지 않고 시계만 보내는 `RecordingSleeper`, 상한 비율을 정하는 `FixedJitter`로 시험한다. 시험에서 실제로 자거나 네트워크에 가지 않는다. localhost 테스트는 `UreqTransport::without_proxy`를 써서 개발자 PC의 프록시 설정에 영향받지 않게 한다. CLI 테스트(`cli/tests/support/mod.rs`)는 `Setup`(캐시 폴더·시계·대기 배율)을 여러 실행이 이어 쓰게 해서 캐시 적중과 프로세스 사이의 간격을 시험한다.
 - 환경 변수를 바꿔야 하는 테스트는 테스트 하나만 든 별도 파일(`core/tests/http_proxy.rs`, `core/tests/http_https_only.rs`)에 둔다. 환경 변수는 프로세스 전체에 걸리므로 다른 테스트와 같은 실행 파일에 두지 않는다.
-- 인증키는 `Request`의 `query`·`form`에 `OC`로 넣는다. `Request`와 `Response`의 `Debug`는 `OC` 값과 응답 본문을 출력하지 않는다. URL 문자열에 직접 `OC=`를 붙이지 않는다.
-- 원천 응답 fixture: `docs/architecture/source-samples/`, `law-samples/`의 표본(OC·입력자 식별값을 이미 가림)을 `sample()`로 그대로 쓴다. 표본에 없는 응답이 필요하면 사용하는 패키지의 `tests/fixtures/`에 두고, `OC` 값과 입력자 식별값을 가린다.
+- 인증키는 `Request`의 `query`·`form`에 넣는다. 국가법령정보는 `OC`, 열린국회정보는 `KEY`다. `Request`와 `Response`의 `Debug`는 `OC`·`KEY` 값과 응답 본문을 출력하지 않는다. URL 문자열에 직접 `OC=`·`KEY=`를 붙이지 않는다.
+- 원천 응답 fixture: `docs/architecture/source-samples/`, `law-samples/`, `assembly-samples/`의 표본(OC·KEY·입력자 식별값을 이미 가림)을 `sample()`로 그대로 쓴다. 표본에 없는 응답이 필요하면 사용하는 패키지의 `tests/fixtures/`에 두고, `OC`·`KEY` 값과 입력자 식별값을 가린다.
 - snapshot·golden file 위치와 갱신 명령: 없음. 출력 계약 예시(`docs/architecture/output-examples/`)는 손으로 고치고 스키마 테스트로 검증한다.
 - flaky 테스트 격리 방법: `#[ignore = "flaky: <이슈 링크>"]`로 기본 실행에서 빼고 이슈를 만든다(T-07).
 - TDD(T-17)를 적용하지 않는 작업: 원천 시스템 조사(#1, #2)의 탐색용 요청과 스크립트

@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/ALLBILLV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "50",
+    "ERACO": "제21대",
+    "BILL_NM": "상속세 및 증여세법",
+    "PPSR_KND": "정부"
+  },
+  "requested_at": "2026-11-29T21:07:48+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 5086,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. PPSR_KND=정부. 응답 전체(4건). 21대 상속세 및 증여세법 정부안이다."
+}
