@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/BPMBILLSUMMARY",
+  "params": {
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "5",
+    "BILL_NO": "2116313"
+  },
+  "requested_at": "2026-11-29T19:28:18+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 1931,
+  "note": "KEY를 보내지 않고 명세서의 필수 인자 BILL_NO를 줬다. 정상 응답(INFO-000)이 왔다. #56의 ERROR-300은 BILL_NO가 없어서 났을 수 있다. 응답 전체."
+}

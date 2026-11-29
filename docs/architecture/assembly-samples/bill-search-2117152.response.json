@@ -1,0 +1,47 @@
+{
+  "TVBPMBILL11": [
+    {
+      "head": [
+        {
+          "list_total_count": 1
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "BILL_ID": "ARC_H2X2A0T9Z0A1J1J1P1F1G5F4V4Y0C0",
+          "BILL_NO": "2117152",
+          "AGE": "21",
+          "BILL_NAME": "상속세 및 증여세법 일부개정법률안",
+          "PROPOSER": "정부",
+          "PROPOSER_KIND": "정부",
+          "PROPOSE_DT": "2022-09-01",
+          "CURR_COMMITTEE_ID": "9700300",
+          "CURR_COMMITTEE": "기획재정위원회",
+          "COMMITTEE_DT": "2022-09-02",
+          "COMMITTEE_PROC_DT": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=ARC_H2X2A0T9Z0A1J1J1P1F1G5F4V4Y0C0",
+          "RST_PROPOSER": null,
+          "LAW_PROC_RESULT_CD": null,
+          "LAW_PROC_DT": null,
+          "LAW_PRESENT_DT": null,
+          "LAW_SUBMIT_DT": null,
+          "CMT_PROC_RESULT_CD": null,
+          "CMT_PROC_DT": null,
+          "CMT_PRESENT_DT": "2022-11-18",
+          "PROC_DT": "2022-12-23",
+          "RST_MONA_CD": null,
+          "PROC_RESULT_CD": "수정가결",
+          "PASS_GUBUN": "처리의안"
+        }
+      ]
+    }
+  ]
+}

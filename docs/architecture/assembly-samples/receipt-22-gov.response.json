@@ -1,0 +1,38 @@
+{
+  "BILLRCPV2": [
+    {
+      "head": [
+        {
+          "list_total_count": 1
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "ERACO": "제22대",
+          "BILL_ID": "ARC_S2A4K0W9K0Z2U1D6I4P8Q3H0W4H8G7",
+          "BILL_NO": "2203526",
+          "BILL_KIND": "법률안",
+          "BILL_NM": "법인세법 일부개정법률안",
+          "PPSR_KIND": "정부",
+          "PPSL_DT": "2024-09-02",
+          "PROC_RSLT": "원안가결",
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=ARC_S2A4K0W9K0Z2U1D6I4P8Q3H0W4H8G7",
+          "BOOK_HWPURL": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=70920C26-44BC-E45D-D0AA-FE8AC246EA8F&type=0",
+          "COST_HWPURL": null,
+          "PPSR_NM": "정부",
+          "WTHD_DT": null,
+          "BOOK_PDFURL": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=70920C26-44BC-E45D-D0AA-FE8AC246EA8F&type=1",
+          "COST_PDFURL": null
+        }
+      ]
+    }
+  ]
+}

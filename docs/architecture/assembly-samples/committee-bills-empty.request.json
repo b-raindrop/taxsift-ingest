@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/nxtkyptyaolzcbfwl",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "20",
+    "BILL_NAME": "상속세 및 증여세법"
+  },
+  "requested_at": "2026-11-24T14:47:14+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 82,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 법률안 심사 및 처리(위원회안, 대안) nxtkyptyaolzcbfwl. 상속세 및 증여세법으로 결과 없음(INFO-200). 명세서 설명은 위원회에서 의결하고 제출하기 전의 안이다."
+}

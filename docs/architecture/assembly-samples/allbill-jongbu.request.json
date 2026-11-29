@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/ALLBILLV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "5",
+    "ERACO": "제21대",
+    "BILL_NO": "2116313"
+  },
+  "requested_at": "2026-11-24T14:47:11+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 1765,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 의안번호 2116313. 응답 전체. PROM_*와 검토·심사보고서 HWP_URL1·PDF_URL1, 체계자구검토보고서 HWP_URL2·PDF_URL2가 있다. 파일 주소는 likms.assembly.go.kr이라 요청하지 않았다."
+}

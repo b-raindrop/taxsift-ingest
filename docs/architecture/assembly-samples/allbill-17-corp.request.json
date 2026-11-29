@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/ALLBILLV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "3",
+    "ERACO": "제17대",
+    "BILL_NM": "법인세법",
+    "RGS_CONF_RSLT": "원안가결"
+  },
+  "requested_at": "2026-11-29T19:41:30+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 4062,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 17대 법인세법, 본회의 원안가결. 전체 7건 가운데 3행. 응답 전체. 의안번호가 6자리이고, 정부안도 BILL_ID가 PRC_로 시작한다."
+}

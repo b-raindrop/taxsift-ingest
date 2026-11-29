@@ -1,0 +1,56 @@
+{
+  "ALLBILLV2": [
+    {
+      "head": [
+        {
+          "list_total_count": 1
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "ERACO": "제21대",
+          "BILL_ID": "PRC_X2H1Y1U0Y1H2D1P3Y5M8F2Q5P1X4I7",
+          "BILL_NO": "2112862",
+          "BILL_KND": "법률안",
+          "BILL_NM": "상속세 및 증여세법 일부개정법률안",
+          "PPSR_KND": "의원",
+          "PPSR_NM": "추경호의원 등 14인",
+          "PPSL_SESS": "391",
+          "PPSL_DT": "2021-10-15",
+          "JRCMIT_NM": "기획재정위원회",
+          "JRCMIT_CMMT_DT": "2021-10-18",
+          "JRCMIT_PRSNT_DT": "2021-11-11",
+          "JRCMIT_PROC_DT": "2021-11-30",
+          "JRCMIT_PROC_RSLT": "대안반영폐기",
+          "LAW_CMMT_DT": null,
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": null,
+          "RGS_RSLN_DT": "2021-12-02",
+          "RGS_CONF_NM": " ",
+          "RGS_CONF_RSLT": "대안반영폐기",
+          "GVRN_TRSF_DT": null,
+          "PROM_LAW_NM": null,
+          "PROM_DT": null,
+          "PROM_NO": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_X2H1Y1U0Y1H2D1P3Y5M8F2Q5P1X4I7",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": null,
+          "HWP_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=E5EE1019-B316-3E73-FB67-6A0717FB3D79&type=0,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=E8629275-00B5-AB0A-9DFC-CA0BCCCE33D2&type=0",
+          "HWP_URL2": null,
+          "PDF_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=E5EE1019-B316-3E73-FB67-6A0717FB3D79&type=1,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=E8629275-00B5-AB0A-9DFC-CA0BCCCE33D2&type=1",
+          "PDF_URL2": null
+        }
+      ]
+    }
+  ]
+}

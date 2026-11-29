@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/ALLBILLV2",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "50",
+    "ERACO": "제22대",
+    "BILL_NM": "법인세법",
+    "JRCMIT_NM": "재정경제기획위원회"
+  },
+  "requested_at": "2026-11-29T19:40:42+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 40886,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 22대 법인세법을 JRCMIT_NM=재정경제기획위원회로 거른 결과. 전체 40행 가운데 앞 3행만 남겼다(head는 그대로). 40행의 제안일은 2024-06-05~2026-11-11이고, 39행은 본회의 결과가 없고 1행은 대안반영폐기다. 처리가 끝난 22대 법인세법 의안 3건(allbill-22-corp-passed 등)은 JRCMIT_NM이 기획재정위원회로 왔다. 40행 가운데 5행은 BILL_ID가 PRC_ 뒤에 16진수 30자다."
+}

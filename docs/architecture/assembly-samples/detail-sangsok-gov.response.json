@@ -1,0 +1,47 @@
+{
+  "BILLINFODETAIL": [
+    {
+      "head": [
+        {
+          "list_total_count": 1
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "BILL_ID": "ARC_H2X2A0T9Z0A1J1J1P1F1G5F4V4Y0C0",
+          "BILL_NO": "2117152",
+          "BILL_NM": "상속세 및 증여세법 일부개정법률안",
+          "PPSR_KIND": "정부",
+          "PPSR": "정부",
+          "PPSL_DT": "2022-09-01",
+          "PPSL_SESS": "400",
+          "JRCMIT_NM": "기획재정위원회",
+          "JRCMIT_CMMT_DT": "2022-09-02",
+          "JRCMIT_PRSNT_DT": "2022-11-18",
+          "JRCMIT_PROC_DT": null,
+          "JRCMIT_PROC_RSLT": null,
+          "LAW_CMMT_DT": null,
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": "2022-12-23",
+          "RGS_RSLN_DT": "2022-12-23",
+          "RGS_CONF_NM": "제401회 국회(임시회) 제2차 본회의",
+          "RGS_CONF_RSLT": "수정가결",
+          "GVRN_TRSF_DT": "2022-12-28",
+          "PROM_LAW_NM": "상속세 및 증여세법",
+          "PROM_DT": "2022-12-31",
+          "PROM_NO": "19195"
+        }
+      ]
+    }
+  ]
+}

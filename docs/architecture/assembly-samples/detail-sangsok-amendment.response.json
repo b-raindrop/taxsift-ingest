@@ -1,0 +1,47 @@
+{
+  "BILLINFODETAIL": [
+    {
+      "head": [
+        {
+          "list_total_count": 1
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "BILL_ID": "PRC_K2C2I1Y2A2F3F1P6M3H1J0V4Z8Y3U0",
+          "BILL_NO": "2117152",
+          "BILL_NM": "상속세 및 증여세법 일부개정법률안",
+          "PPSR_KIND": "의원",
+          "PPSR": "신동근의원 등 40인",
+          "PPSL_DT": "2022-12-23",
+          "PPSL_SESS": "400",
+          "JRCMIT_NM": "본회의",
+          "JRCMIT_CMMT_DT": null,
+          "JRCMIT_PRSNT_DT": null,
+          "JRCMIT_PROC_DT": null,
+          "JRCMIT_PROC_RSLT": null,
+          "LAW_CMMT_DT": null,
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": "2022-12-23",
+          "RGS_RSLN_DT": "2022-12-23",
+          "RGS_CONF_NM": "제401회 국회(임시회) 제2차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": null,
+          "PROM_LAW_NM": null,
+          "PROM_DT": null,
+          "PROM_NO": null
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/BILLINFODETAIL",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "5",
+    "BILL_ID": "PRC_K2C2I1Y2A2F3F1P6M3H1J0V4Z8Y3U0"
+  },
+  "requested_at": "2026-11-24T14:48:05+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 775,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 같은 의안번호 2117152의 PRC_ ID 상세. 응답 전체. 신동근의원 등 40인의 본회의 수정안이고 PROM_*가 null이다."
+}

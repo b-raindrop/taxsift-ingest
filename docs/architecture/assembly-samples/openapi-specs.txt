@@ -1,0 +1,953 @@
+# 열린국회정보 Open API 명세서 첫 시트의 셀 값
+#
+# 명세서는 OPENSRVAPI의 DDC_URL(downloadOpenApiSpec.do)로 내려받았다. 파일 이름은 .xls이고 내용은 xlsx(zip)다.
+# 첫 시트의 비지 않은 행을 셀마다 탭으로 나눠 그대로 옮겼다. 둘째·셋째 시트는 비어 있었다.
+# 번호 칸의 "1.0" 같은 값은 파일에 저장된 숫자 그대로다. 셀 안의 줄바꿈은 공백으로 바꿨다.
+# 법률안 심사 및 처리(의안검색)는 2026-11-24에 받은 파일을 잃어 2026-11-29에 다시 받았다. 두 파일의 크기는 12,378바이트로 같았다.
+# 역대 국회 선거일, 의원정수, 임기정보는 2026-11-29에 받았다(마지막 절).
+
+## 법률안 심사 및 처리(의안검색) (O4K6HM0012064I15889)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=O4K6HM0012064I15889&infSeq=2  2026-11-29T19:25:52+09:00  HTTP 200  12378 bytes
+오픈 API 명세서
+(법률안 심사 및 처리(의안검색))
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/TVBPMBILL11
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+BILL_ID	STRING(선택)	의안ID	BILL_ID='PRC_Z2Z1Z0Z3X2L4M0H9A2V6K5R0V7P2H1'
+BILL_NO	STRING(선택)	의안번호	BILL_NO='2114286'
+AGE	STRING(필수)	대	AGE='21'
+BILL_NAME	STRING(선택)	의안명(한글)	BILL_NAME='의안명(한글) 검색어'  (예시) BILL_NAME="80년
+PROPOSER	STRING(선택)	제안자	PROPOSER='제안자 검색어'  (예시) PROPOSER=2012년
+PROPOSER_KIND	STRING(선택)	제안자구분	PROPOSER_KIND='정부'
+CURR_COMMITTEE_ID	STRING(선택)	소관위코드	CURR_COMMITTEE_ID='B002368'
+CURR_COMMITTEE	STRING(선택)	소관위	CURR_COMMITTEE='소관위 검색어'  (예시) CURR_COMMITTEE=2002
+PROC_DT	STRING(선택)	의결일	PROC_DT='2021-12-31'
+PROC_RESULT_CD	STRING(선택)	본회의심의결과	PROC_RESULT_CD='회기불계속폐기'
+BILL_ID_REF	STRING(선택)	참조의안코드
+• 출력값
+No	출력명	출력 설명	설명
+1.0	BILL_ID	의안ID	의안ID
+2.0	BILL_NO	의안번호	의안번호
+3.0	AGE	대	대
+4.0	BILL_NAME	의안명(한글)	의안명(한글)
+5.0	PROPOSER	제안자	제안자
+6.0	PROPOSER_KIND	제안자구분	제안자구분
+7.0	PROPOSE_DT	제안일	제안일
+8.0	CURR_COMMITTEE_ID	소관위코드	소관위코드
+9.0	CURR_COMMITTEE	소관위	소관위
+10.0	COMMITTEE_DT	소관위회부일	소관위회부일
+11.0	COMMITTEE_PROC_DT	위원회심사_처리일	위원회심사_처리일
+12.0	LINK_URL	의안상세정보_URL	의안상세정보_URL
+13.0	RST_PROPOSER	대표발의자	대표발의자
+14.0	LAW_PROC_RESULT_CD	법사위처리결과	법사위처리결과
+15.0	LAW_PROC_DT	법사위처리일	법사위처리일
+16.0	LAW_PRESENT_DT	법사위상정일	법사위상정일
+17.0	LAW_SUBMIT_DT	법사위회부일	법사위회부일
+18.0	CMT_PROC_RESULT_CD	소관위처리결과	소관위처리결과
+19.0	CMT_PROC_DT	소관위처리일	소관위처리일
+20.0	CMT_PRESENT_DT	소관위상정일	소관위상정일
+21.0	PROC_DT	의결일	처리일
+22.0	RST_MONA_CD	대표발의자코드	대표발의자코드
+23.0	PROC_RESULT_CD	본회의심의결과	처리결과코드
+24.0	PASS_GUBUN	의안구분	의안구분
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 의안정보 통합 API (OOWY4R001216HX11536)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OOWY4R001216HX11536&infSeq=1  2026-11-24T14:46:05+09:00  HTTP 200  12611 bytes
+오픈 API 명세서
+(의안정보 통합 API)
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/ALLBILLV2
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+ERACO	STRING(필수)	대수	ERACO='제22대'
+BILL_ID	STRING(선택)	의안ID	BILL_ID='PRC_L2J3K0I5Q1R1P0P9O4P2N1N6V1W8U9'
+BILL_NO	STRING(선택)	의안번호	BILL_NO='2123836'
+BILL_KND	STRING(선택)	의안종류	BILL_KND='의안종류 검색어'  (예시) BILL_KND=법률안
+BILL_NM	STRING(선택)	의안명	BILL_NM='의안명 검색어'  (예시) BILL_NM=환경친화
+PPSR_KND	STRING(선택)	제안자구분	PPSR_KND='제안자구분 검색어'  (예시) PPSR_KND=의원
+PPSL_DT	STRING(선택)	제안일	PPSL_DT='제안일 검색어'  (예시) PPSL_DT=2023
+JRCMIT_NM	STRING(선택)	소관위원회명	JRCMIT_NM='소관위원회명 검색어'  (예시) JRCMIT_NM=교육위원
+RGS_CONF_RSLT	STRING(선택)	본회의 심의결과	RGS_CONF_RSLT='본회의 심의결과 검색어'  (예시) RGS_CONF_RSLT=원안가결
+• 출력값
+No	출력명	출력 설명	설명
+1.0	ERACO	대수	대수
+2.0	BILL_ID	의안ID	의안ID
+3.0	BILL_NO	의안번호	의안번호
+4.0	BILL_KND	의안종류	의안종류
+5.0	BILL_NM	의안명	의안명
+6.0	PPSR_KND	제안자구분	제안자구분
+7.0	PPSR_NM	제안자명	제안자명
+8.0	PPSL_SESS	제안회기	제안회기
+9.0	PPSL_DT	제안일	제안일
+10.0	JRCMIT_NM	소관위원회명	소관위원회명
+11.0	JRCMIT_CMMT_DT	소관위원회 회부일	소관위원회 회부일
+12.0	JRCMIT_PRSNT_DT	소관위원회 상정일	소관위원회 상정일
+13.0	JRCMIT_PROC_DT	소관위원회 처리일	소관위원회 처리일
+14.0	JRCMIT_PROC_RSLT	소관위원회 처리결과	소관위원회 처리결과
+15.0	LAW_CMMT_DT	법사위 체계자구심사 회부일	법사위 체계자구심사 회부일
+16.0	LAW_PRSNT_DT	법사위 체계자구심사 상정일	법사위 체계자구심사 상정일
+17.0	LAW_PROC_DT	법사위 체계자구심사 처리일	법사위 체계자구심사 처리일
+18.0	LAW_PROC_RSLT	법사위 체계자구심사 처리결과	법사위 체계자구심사 처리결과
+19.0	RGS_PRSNT_DT	본회의 심의 상정일	본회의 심의 상정일
+20.0	RGS_RSLN_DT	본회의 심의 의결일	본회의 심의 의결일
+21.0	RGS_CONF_NM	본회의 심의 회의명	본회의 심의 회의명
+22.0	RGS_CONF_RSLT	본회의 심의결과	본회의 심의결과
+23.0	GVRN_TRSF_DT	정부 이송일	정부 이송일
+24.0	PROM_LAW_NM	공포 법률명	공포 법률명
+25.0	PROM_DT	공포일	공포일
+26.0	PROM_NO	공포번호	공포번호
+27.0	LINK_URL	링크URL	링크URL
+28.0	PASSGUBN	처리구분	처리구분
+29.0	PROC_STAGE_CD	심사진행상태	심사진행상태
+30.0	HWP_URL1	검토보고서, 심사보고서	검토보고서, 심사보고서
+31.0	HWP_URL2	체계자구검토보고서	체계자구검토보고서
+32.0	PDF_URL1	검토보고서, 심사보고서	검토보고서, 심사보고서
+33.0	PDF_URL2	체계자구검토보고서	체계자구검토보고서
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 의안정보 통합 API (OOWY4R001216HX11440)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OOWY4R001216HX11440&infSeq=2  2026-11-24T14:46:09+09:00  HTTP 200  12324 bytes
+오픈 API 명세서
+(의안정보 통합 API)
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/ALLBILL
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+BILL_ID	STRING(선택)	의안ID	BILL_ID='PRC_L2J3K0I5Q1R1P0P9O4P2N1N6V1W8U9'
+BILL_NO	STRING(필수)	의안번호	BILL_NO='2123836'
+BILL_KND	STRING(선택)	의안종류	BILL_KND='의안종류 검색어'  (예시) BILL_KND=법률안
+BILL_NM	STRING(선택)	의안명	BILL_NM='의안명 검색어'  (예시) BILL_NM=환경친화
+PPSR_KND	STRING(선택)	제안자구분	PPSR_KND='제안자구분 검색어'  (예시) PPSR_KND=의원
+PPSL_DT	STRING(선택)	제안일	PPSL_DT='제안일 검색어'  (예시) PPSL_DT=2023
+JRCMIT_NM	STRING(선택)	소관위원회명	JRCMIT_NM='소관위원회명 검색어'  (예시) JRCMIT_NM=교육위원
+RGS_CONF_RSLT	STRING(선택)	본회의 심의결과	RGS_CONF_RSLT='본회의 심의결과 검색어'  (예시) RGS_CONF_RSLT=원안가결
+• 출력값
+No	출력명	출력 설명	설명
+1.0	ERACO	대수	대수
+2.0	BILL_ID	의안ID	의안ID
+3.0	BILL_NO	의안번호	의안번호
+4.0	BILL_KND	의안종류	의안종류
+5.0	BILL_NM	의안명	의안명
+6.0	PPSR_KND	제안자구분	제안자구분
+7.0	PPSR_NM	제안자명	제안자명
+8.0	PPSL_SESS	제안회기	제안회기
+9.0	PPSL_DT	제안일	제안일
+10.0	JRCMIT_NM	소관위원회명	소관위원회명
+11.0	JRCMIT_CMMT_DT	소관위원회 회부일	소관위원회 회부일
+12.0	JRCMIT_PRSNT_DT	소관위원회 상정일	소관위원회 상정일
+13.0	JRCMIT_PROC_DT	소관위원회 처리일	소관위원회 처리일
+14.0	JRCMIT_PROC_RSLT	소관위원회 처리결과	소관위원회 처리결과
+15.0	LAW_CMMT_DT	법사위 체계자구심사 회부일	법사위 체계자구심사 회부일
+16.0	LAW_PRSNT_DT	법사위 체계자구심사 상정일	법사위 체계자구심사 상정일
+17.0	LAW_PROC_DT	법사위 체계자구심사 처리일	법사위 체계자구심사 처리일
+18.0	LAW_PROC_RSLT	법사위 체계자구심사 처리결과	법사위 체계자구심사 처리결과
+19.0	RGS_PRSNT_DT	본회의 심의 상정일	본회의 심의 상정일
+20.0	RGS_RSLN_DT	본회의 심의 의결일	본회의 심의 의결일
+21.0	RGS_CONF_NM	본회의 심의 회의명	본회의 심의 회의명
+22.0	RGS_CONF_RSLT	본회의 심의결과	본회의 심의결과
+23.0	GVRN_TRSF_DT	정부 이송일	정부 이송일
+24.0	PROM_LAW_NM	공포 법률명	공포 법률명
+25.0	PROM_DT	공포일	공포일
+26.0	PROM_NO	공포번호	공포번호
+27.0	LINK_URL	링크URL	링크URL
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 법률안 제안이유 및 주요내용 (OS46YD0012559515463)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OS46YD0012559515463&infSeq=1  2026-11-24T14:46:12+09:00  HTTP 200  11177 bytes
+오픈 API 명세서
+(법률안 제안이유 및 주요내용)
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/BPMBILLSUMMARY
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+BILL_NO	STRING(필수)	의안번호
+• 출력값
+No	출력명	출력 설명	설명
+1.0	BILL_NO	의안번호	의안번호
+2.0	BILL_NAME	의안명	의안명
+3.0	BILL_ID	의안ID	의안ID
+4.0	SUMMARY	주요내용	주요내용
+5.0	AGE	대수	대수
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 의안 상세정보 (OOWY4R001216HX11461)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OOWY4R001216HX11461&infSeq=2  2026-11-24T14:46:16+09:00  HTTP 200  11918 bytes
+오픈 API 명세서
+(의안 상세정보)
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/BILLINFODETAIL
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+BILL_ID	STRING(필수)	의안ID	BILL_ID='13987'
+• 출력값
+No	출력명	출력 설명	설명
+1.0	BILL_ID	의안ID	의안ID
+2.0	BILL_NO	의안번호	의안번호
+3.0	BILL_NM	의안명	의안명
+4.0	PPSR_KIND	제안자구분	제안자구분
+5.0	PPSR	제안자	제안자
+6.0	PPSL_DT	제안일	제안일
+7.0	PPSL_SESS	제안회기	제안회기
+8.0	JRCMIT_NM	소관위원회명	소관위원회명
+9.0	JRCMIT_CMMT_DT	소관위원회 회부일	소관위원회 회부일
+10.0	JRCMIT_PRSNT_DT	소관위원회 상정일	소관위원회 상정일
+11.0	JRCMIT_PROC_DT	소관위원회 처리일	소관위원회 처리일
+12.0	JRCMIT_PROC_RSLT	소관위원회 처리결과	소관위원회 처리결과
+13.0	LAW_CMMT_DT	법사위 체계자구심사 회부일	법사위 체계자구심사 회부일
+14.0	LAW_PRSNT_DT	법사위 체계자구심사 상정일	법사위 체계자구심사 상정일
+15.0	LAW_PROC_DT	법사위 체계자구심사 처리일	법사위 체계자구심사 처리일
+16.0	LAW_PROC_RSLT	법사위 체계자구심사 처리결과	법사위 체계자구심사 처리결과
+17.0	RGS_PRSNT_DT	본회의 심의 상정일	본회의 심의 상정일
+18.0	RGS_RSLN_DT	본회의 심의 의결일	본회의 심의 의결일
+19.0	RGS_CONF_NM	본회의 심의 회의명	본회의 심의 회의명
+20.0	RGS_CONF_RSLT	본회의 심의결과	본회의 심의결과
+21.0	GVRN_TRSF_DT	정부 이송일	정부 이송일
+22.0	PROM_LAW_NM	공포 법률명	공포 법률명
+23.0	PROM_DT	공포일	공포일
+24.0	PROM_NO	공포번호	공포번호
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 의안 위원회심사 회의정보 조회 (OOWY4R001216HX11492)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OOWY4R001216HX11492&infSeq=2  2026-11-24T14:49:53+09:00  HTTP 200  11390 bytes
+오픈 API 명세서
+(의안 위원회심사 회의정보 조회)
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/BILLJUDGECONF
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+BILL_ID	STRING(필수)	의안ID	BILL_ID='PRC_J2U3K0T8M0N1D1Q7E5T9P4L3G2S1C1'
+• 출력값
+No	출력명	출력 설명	설명
+1.0	ERACO	대수	대수
+2.0	BILL_ID	의안ID	의안ID
+3.0	BILL_NO	의안번호	의안번호
+4.0	BILL_NM	의안명	의안명
+5.0	PPSR	제안자	제안자
+6.0	PPSL_DT	제안일	제안일
+7.0	JRCMIT_CONF_NM	소관위원회 심사 회의명	소관위원회 심사 회의명
+8.0	JRCMIT_CONF_DT	소관위원회 심사 회의일	소관위원회 심사 회의일
+9.0	JRCMIT_CONF_RSLT	소관위원회 심사 회의결과	소관위원회 심사 회의결과
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 국회의원 발의법률안 (OK7XM1000938DS17215)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OK7XM1000938DS17215&infSeq=2  2026-11-24T14:49:56+09:00  HTTP 200  12328 bytes
+오픈 API 명세서
+(국회의원 발의법률안)
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/nzmimeepazxkubdpn
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+BILL_ID	STRING(선택)	의안ID	BILL_ID='PRC_Z2Z1Z0Z3X2L4M0H9A2V6K5R0V7P2H1'
+BILL_NO	STRING(선택)	의안번호	BILL_NO='2113663'
+BILL_NAME	STRING(선택)	법률안명
+COMMITTEE	STRING(선택)	소관위원회	COMMITTEE='소관위원회 검색어'  (예시) COMMITTEE=2012년
+PROC_RESULT	STRING(선택)	본회의심의결과	PROC_RESULT='대안반영폐기'
+AGE	STRING(필수)	대수	AGE='21'
+PROPOSER	STRING(선택)	제안자	PROPOSER='제안자 검색어'  (예시) PROPOSER=강경식의원
+COMMITTEE_ID	STRING(선택)	소관위원회ID	COMMITTEE_ID='9700516'
+• 출력값
+No	출력명	출력 설명	설명
+1.0	BILL_ID	의안ID	의안아이디-자동부여되는 키값
+2.0	BILL_NO	의안번호	의안종류
+3.0	BILL_NAME	법률안명	의안명
+4.0	COMMITTEE	소관위원회	소관위원회
+5.0	PROPOSE_DT	제안일	작성일
+6.0	PROC_RESULT	본회의심의결과	처리상태
+7.0	AGE	대수	대
+8.0	DETAIL_LINK	상세페이지	상세보기링크
+9.0	PROPOSER	제안자	제안자
+10.0	MEMBER_LIST	제안자목록링크	제안자목록링크
+11.0	LAW_PROC_DT	법사위처리일	법사위처리일
+12.0	LAW_PROC_RESULT_CD	법사위처리결과	법사위처리결과
+13.0	RST_MONA_CD	대표발의자코드	대표발의자코드
+14.0	LAW_PRESENT_DT	법사위상정일	법사위상정일
+15.0	LAW_SUBMIT_DT	법사위회부일	법사위회부일
+16.0	CMT_PROC_RESULT_CD	소관위처리결과	소관위처리결과
+17.0	CMT_PROC_DT	소관위처리일	소관위처리일
+18.0	CMT_PRESENT_DT	소관위상정일	소관위상정일
+19.0	COMMITTEE_DT	소관위회부일	소관위회부일
+20.0	PROC_DT	의결일	의결일
+21.0	COMMITTEE_ID	소관위원회ID	소관위원회ID
+22.0	PUBL_MONA_CD	공동발의자코드	공동발의자코드
+23.0	RST_PROPOSER	대표발의자	대표발의자
+24.0	PUBL_PROPOSER	공동발의자	공동발의자
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 법률안 심사 및 처리(위원회안, 대안) (OG88RA000978S210177)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OG88RA000978S210177&infSeq=2  2026-11-24T14:45:58+09:00  HTTP 200  11944 bytes
+오픈 API 명세서
+(법률안 심사 및 처리(위원회안, 대안))
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/nxtkyptyaolzcbfwl
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+BILL_ID	STRING(선택)	의안ID	BILL_ID='PRC_Z2C1D1G1Y2J5K1K3Y2U9T4N5G2H5E7'
+BILL_NO	STRING(선택)	의안번호	BILL_NO='DD10693'
+BILL_NAME	STRING(선택)	의안명	BILL_NAME='의안명 검색어'  (예시) BILL_NAME=가맹사업거래의
+PROPOSER	STRING(선택)	제안자	PROPOSER='제안자 검색어'  (예시) PROPOSER=교육위원
+PROPOSE_DT	STRING(선택)	제안일	PROPOSE_DT='2021-12-01'
+CURR_COMMITTEE_ID	STRING(선택)	소관위코드	CURR_COMMITTEE_ID='9700513'
+CURR_COMMITTEE	STRING(선택)	소관위	CURR_COMMITTEE='소관위 검색어'  (예시) CURR_COMMITTEE=교육위원
+• 출력값
+No	출력명	출력 설명	설명
+1.0	BILL_ID	의안ID	의안ID
+2.0	BILL_NO	의안번호	의안번호
+3.0	AGE	대수	대
+4.0	BILL_NAME	의안명	의안명(한글)
+5.0	PROPOSER	제안자	제안자
+6.0	PROPOSER_KIND	제안자구분	제안자구분
+7.0	PROPOSE_DT	제안일	제안일
+8.0	CURR_COMMITTEE_ID	소관위코드	소관위코드
+9.0	CURR_COMMITTEE	소관위	소관위
+10.0	COMMITTEE_DT	소관위회부일	소관위회부일
+11.0	LINK_URL	의안상세정보 URL	의안상세정보 URL
+12.0	COMMITTEE_RESULT	소관위처리결과	소관위처리결과
+13.0	COMMITTEE_PROC_DT	소관위처리일	소관위처리일
+14.0	CMT_PRESENT_DT	소관위상정일	소관위상정일
+15.0	LAW_SUBMIT_DT	법사위회부일	법사위회부일
+16.0	LAW_PRESENT_DT	법사위상정일	법사위상정일
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 법률안 심사 및 처리(처리의안) (OM5S9O0009857U12121)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OM5S9O0009857U12121&infSeq=2  2026-11-24T14:46:02+09:00  HTTP 200  12152 bytes
+오픈 API 명세서
+(법률안 심사 및 처리(처리의안))
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/nzpltgfqabtcpsmai
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+BILL_ID	STRING(선택)	의안ID	BILL_ID='PRC_Z2Z1S0W8P1O8G2A3D1E0V2Q0X2X5J3'
+BILL_NO	STRING(선택)	의안번호	BILL_NO='CC0215'
+AGE	STRING(필수)	대수	AGE='21'
+BILL_NAME	STRING(선택)	의안명	BILL_NAME='의안명 검색어'  (예시) BILL_NAME=80년대
+PROPOSER	STRING(선택)	제안자	PROPOSER='제안자 검색어'  (예시) PROPOSER=2012년
+PROPOSER_KIND	STRING(선택)	제안자구분	PROPOSER_KIND='정부'
+PROC_RESULT_CD	STRING(선택)	본회의심의결과	PROC_RESULT_CD='본회의심의결과 검색어'  (예시) PROC_RESULT_CD=원안가결
+CURR_COMMITTEE_ID	STRING(선택)	소관위코드	CURR_COMMITTEE_ID='B002368'
+CURR_COMMITTEE	STRING(선택)	소관위	CURR_COMMITTEE='소관위 검색어'  (예시) CURR_COMMITTEE=2002
+• 출력값
+No	출력명	출력 설명	설명
+1.0	BILL_ID	의안ID	의안ID
+2.0	BILL_NO	의안번호	의안번호
+3.0	AGE	대수	대
+4.0	BILL_NAME	의안명	의안명(한글)
+5.0	PROPOSER	제안자	제안자
+6.0	PROPOSER_KIND	제안자구분	제안자구분
+7.0	PROPOSE_DT	제안일	제안일
+8.0	PROC_RESULT_CD	본회의심의결과	본회의심의결과
+9.0	CURR_COMMITTEE_ID	소관위코드	소관위코드
+10.0	CURR_COMMITTEE	소관위	소관위
+11.0	COMMITTEE_DT	소관위회부일	소관위회부일
+12.0	PROC_DT	의결일	의결일
+13.0	LINK_URL	의안상세정보_URL	의안상세정보_URL
+14.0	LAW_SUBMIT_DT	법사위회부일	법사위회부일
+15.0	LAW_PRESENT_DT	법사위상정일	법사위상정일
+16.0	LAW_PROC_DT	법사위처리일	법사위처리일
+17.0	CMT_PROC_RESULT_CD	소관위처리결과	소관위처리결과
+18.0	LAW_PROC_RESULT_CD	법사위처리결과	법사위처리결과
+19.0	CMT_PRESENT_DT	소관위상정일	소관위상정일
+20.0	CMT_PROC_DT	소관위처리일	소관위처리일
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 본회의 처리안건_법률안 (OQ68B8001071ZB13418)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OQ68B8001071ZB13418&infSeq=2  2026-11-24T14:46:43+09:00  HTTP 200  12504 bytes
+오픈 API 명세서
+(본회의 처리안건_법률안)
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/nwbpacrgavhjryiph
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+AGE	STRING(필수)	대수	AGE='21'
+BILL_NO	STRING(선택)	의안번호	BILL_NO='2113489'
+BILL_NM	STRING(선택)	의안명	BILL_NM='의안명 검색어'  (예시) BILL_NM=1973년선박으로부터의오염방지를위한국제협약및1973년선박으로부터의오염방지를위한국제협약에관한1978년의정서가입동의안
+PROPOSER	STRING(선택)	제안자	PROPOSER='제안자 검색어'  (예시) PROPOSER=국회운영
+COMMITTEE_NM	STRING(선택)	소관위원회	COMMITTEE_NM='소관위원회 검색어'  (예시) COMMITTEE_NM=국회운영
+PROC_RESULT_CD	STRING(선택)	의결결과	PROC_RESULT_CD='원안가결'
+PROPOSE_DT	STRING(선택)	제안일	PROPOSE_DT='2021-11-23'
+RGS_PROC_DT	STRING(선택)	본회의심의_의결일	RGS_PROC_DT='2021-12-01'
+CURR_TRANS_DT	STRING(선택)	정부이송일	CURR_TRANS_DT='2021-11-26'
+ANNOUNCE_DT	STRING(선택)	공포일	ANNOUNCE_DT='2021-10-19'
+BILL_ID	STRING(선택)	의안ID	BILL_ID='PRC_Z2Z1S0W8P1O8G2A3D1E0V2Q0X2X5J3'
+CURR_COMMITTEE_ID	STRING(선택)	소관위원회ID	CURR_COMMITTEE_ID='9700543'
+• 출력값
+No	출력명	출력 설명	설명
+1.0	AGE	대수	대수
+2.0	BILL_NO	의안번호	의안번호
+3.0	BILL_NM	의안명	의안명
+4.0	BILL_KIND	의안활동구분	의안활동구분
+5.0	PROPOSER	제안자	제안자
+6.0	COMMITTEE_NM	소관위원회	소관위원회
+7.0	PROC_RESULT_CD	의결결과	의결결과
+8.0	VOTE_TCNT	총투표수	총투표수
+9.0	YES_TCNT	찬성	찬성
+10.0	NO_TCNT	반대	반대
+11.0	BLANK_TCNT	기권	기권
+12.0	PROPOSE_DT	제안일	제안일
+13.0	COMMITTEE_SUBMIT_DT	위원회심사_회부일	위원회심사_회부일
+14.0	COMMITTEE_PRESENT_DT	위원회심사_상정일	위원회심사_상정일
+15.0	COMMITTEE_PROC_DT	위원회심사_의결일	위원회심사_의결일
+16.0	LAW_SUBMIT_DT	법사위체계자구심사_회부일	법사위체계자구심사_회부일
+17.0	LAW_PRESENT_DT	법사위체계자구심사_상정일	법사위체계자구심사_상정일
+18.0	LAW_PROC_DT	법사위체계자구심사_의결일	법사위체계자구심사_의결일
+19.0	RGS_PRESENT_DT	본회의심의_상정일	본회의심의_상정일
+20.0	RGS_PROC_DT	본회의심의_의결일	본회의심의_의결일
+21.0	CURR_TRANS_DT	정부이송일	정부이송일
+22.0	ANNOUNCE_DT	공포일	공포일
+23.0	BILL_ID	의안ID	의안ID
+24.0	LINK_URL	링크URL	링크URL
+25.0	CURR_COMMITTEE_ID	소관위원회ID	소관위원회ID
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 의안 심사정보(예ㆍ결산 제외) (OOWY4R001216HX11462)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OOWY4R001216HX11462&infSeq=2  2026-11-24T14:46:19+09:00  HTTP 200  11489 bytes
+오픈 API 명세서
+(의안 심사정보(예ㆍ결산 제외))
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/BILLJUDGE
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+ERACO	STRING(선택)	대수	ERACO='제18대'
+• 출력값
+No	출력명	출력 설명	설명
+1.0	ERACO	대수	대수
+2.0	BILL_ID	의안ID	의안ID
+3.0	BILL_NO	의안번호	의안번호
+4.0	BILL_NM	의안명	의안명
+5.0	PPSR_KIND	제안자구분	제안자구분
+6.0	PPSL_DT	제안일	제안일
+7.0	JRCMIT_NM	소관위원회명	소관위원회명
+8.0	BDG_CMMT_DT	소관위원회 회부일	소관위원회 회부일
+9.0	JRCMIT_PRSNT_DT	소관위원회 상정일	소관위원회 상정일
+10.0	JRCMIT_PROC_DT	소관위원회 처리일	소관위원회 처리일
+11.0	JRCMIT_PROC_RSLT	소관위원회 처리결과	소관위원회 처리결과
+12.0	LINK_URL	링크URL	링크URL
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 소위 심사정보(법률안) (OOWY4R001216HX11542)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OOWY4R001216HX11542&infSeq=2  2026-11-24T14:46:23+09:00  HTTP 200  11758 bytes
+오픈 API 명세서
+(소위 심사정보(법률안))
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/TVBPMCONFINFO
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+AGE	STRING(필수)	대수	AGE='22'
+BILL_NO	STRING(선택)	의안번호	BILL_NO='2206067'
+BILL_ID	STRING(선택)	의안ID	BILL_ID='PRC_E2D4E1L1M2K0J1J1H2I5Q4R5P4N7O9'
+ENROLL_TYPE	STRING(선택)	소위직접회부여부	ENROLL_TYPE='Y'
+• 출력값
+No	출력명	출력 설명	설명
+1.0	AGE	대수	대수
+2.0	BILL_NO	의안번호	의안번호
+3.0	BILL_ID	의안ID	의안ID
+4.0	COMMITTEE_ID	위원회ID	위원회ID
+5.0	COMMITTEE_NAME	소관위명	소관위명
+6.0	SUB_COMMITTEE_NAME	소위원회명	소위원회명
+7.0	PRESENT_SESSION	상정회기	상정회기
+8.0	PRESENT_CHA	상정차수	상정차수
+9.0	PROC_SESSION	의결회기	의결회기
+10.0	PROC_CHA	의결차수	의결차수
+11.0	SUBMIT_DT	회부일	회부일
+12.0	PRESENT_DT	상정일	상정일
+13.0	PROC_DT	처리일	처리일
+14.0	PROC_RESULT_CD	의안심의결과	의안심의결과
+15.0	ENROLL_TYPE	소위직접회부여부	소위직접회부여부
+16.0	CONF_BIGO	소위회부정보	소위회부정보
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 의안 접수목록 (OOWY4R001216HX11537)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OOWY4R001216HX11537&infSeq=1  2026-11-24T14:46:26+09:00  HTTP 200  11609 bytes
+오픈 API 명세서
+(의안 접수목록)
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/BILLRCPV2
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+ERACO	STRING(선택)	대수	ERACO='제15대'
+BILL_ID	STRING(필수)	의안ID
+• 출력값
+No	출력명	출력 설명	설명
+1.0	ERACO	대수	대수
+2.0	BILL_ID	의안ID	의안ID
+3.0	BILL_NO	의안번호	의안번호
+4.0	BILL_KIND	의안 종류	의안 종류
+5.0	BILL_NM	의안명	의안명
+6.0	PPSR_KIND	제안자 구분	제안자 구분
+7.0	PPSL_DT	제안일	제안일
+8.0	PROC_RSLT	처리결과	처리결과
+9.0	LINK_URL	링크URL	링크URL
+10.0	BOOK_HWPURL	의안원문 HWP파일 경로	의안원문 HWP파일 경로
+11.0	COST_HWPURL	비용추계서 HWP파일 경로	비용추계서 HWP파일 경로
+12.0	PPSR_NM	제안자명	제안자명
+13.0	WTHD_DT	철회일자	철회일자
+14.0	BOOK_PDFURL	의안원문 PDF파일 경로	의안원문 PDF파일 경로
+15.0	COST_PDFURL	비용추계서 PDF파일 경로	비용추계서 PDF파일 경로
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 의안 접수목록 (OOWY4R001216HX11458)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OOWY4R001216HX11458&infSeq=2  2026-11-24T14:46:33+09:00  HTTP 200  11348 bytes
+오픈 API 명세서
+(의안 접수목록)
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/BILLRCP
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+ERACO	STRING(선택)	대수	ERACO='제15대'
+• 출력값
+No	출력명	출력 설명	설명
+1.0	ERACO	대수	대수
+2.0	BILL_ID	의안ID	의안ID
+3.0	BILL_NO	의안번호	의안번호
+4.0	BILL_KIND	의안 종류	의안 종류
+5.0	BILL_NM	의안명	의안명
+6.0	PPSR_KIND	제안자 구분	제안자 구분
+7.0	PPSL_DT	제안일	제안일
+8.0	PROC_RSLT	처리결과	처리결과
+9.0	LINK_URL	링크URL	링크URL
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 의안별 회의록 목록 (OOWY4R001216HX11526)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OOWY4R001216HX11526&infSeq=2  2026-11-24T14:46:36+09:00  HTTP 200  11325 bytes
+오픈 API 명세서
+(의안별 회의록 목록)
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/VCONFBILLCONFLIST
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+BILL_ID	STRING(필수)	의안 ID
+• 출력값
+No	출력명	출력 설명	설명
+1.0	BILL_ID	의안 ID
+2.0	BILL_NM	의안명
+3.0	CONF_KND	회의 종류
+4.0	CONF_ID	회의 ID
+5.0	ERACO	대수
+6.0	SESS	회기
+7.0	DGR	차수
+8.0	CONF_DT	회의일자
+9.0	DOWN_URL	다운URL
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 의안 제안자정보 (OOWY4R001216HX11460)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OOWY4R001216HX11460&infSeq=2  2026-11-24T14:46:39+09:00  HTTP 200  11517 bytes
+오픈 API 명세서
+(의안 제안자정보)
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/BILLINFOPPSR
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+BILL_ID	STRING(필수)	의안ID	BILL_ID='PRC_U2O3L0J7N2P7I1M4U0D6M5Y6H2Y3P1'
+• 출력값
+No	출력명	출력 설명	설명
+1.0	ERACO	대수	대수
+2.0	BILL_ID	의안ID	의안ID
+3.0	BILL_NO	의안번호	의안번호
+4.0	BILL_NM	의안명	의안명
+5.0	PPSL_DT	제안일	제안일
+6.0	PPSR_KIND	제안자구분	제안자구분
+7.0	PPSR_CN	제안자설명	제안자설명
+8.0	PPSR_POLY_NM	제안자정당명	제안자정당명
+9.0	PPSR_NM	제안자명	제안자명
+10.0	PPSR_CH_NM	제안자한자명	제안자한자명
+11.0	REP_DIV	대표발의 구분	대표발의 구분
+12.0	PPSR_ROLE	역할	역할
+13.0	NASS_CD	국회의원코드	국회의원코드
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.
+
+## 역대 국회 선거일, 의원정수, 임기정보 (OLFZV7001148O518934)
+# GET https://open.assembly.go.kr/portal/data/openapi/downloadOpenApiSpec.do?infId=OLFZV7001148O518934&infSeq=2  2026-11-29T19:41:47+09:00  HTTP 200  11378 bytes
+오픈 API 명세서
+(역대 국회 선거일, 의원정수, 임기정보)
+• 요청주소
+- https://open.assembly.go.kr/portal/openapi/nokivirranikoinnk
+• 요청제한횟수
+- 200000
+• 기본인자
+변수명	타입	변수 설명	설명
+Key	STRING(필수)	인증키	기본값 : sample key
+Type	STRING(필수)	호출 문서(xml, json)	기본값 : xml
+pIndex	INTEGER(필수)	페이지 위치	기본값 : 1(sample key는 1 고정)
+pSize	INTEGER(필수)	페이지 당 요청 숫자	기본값 : 100(sample key는 5 고정)
+• 요청인자
+변수명	타입	변수 설명	예시
+ERACO	STRING(선택)	대수	ERACO='제9대'
+GCL_ELEC_DIV	STRING(선택)	대별선거구분	GCL_ELEC_DIV='통일주체 국민회의'
+• 출력값
+No	출력명	출력 설명	설명
+1.0	ERACO	대수	대수
+2.0	GCL_ELEC_DIV	대별선거구분	대별선거구분
+3.0	ELEC_DE	선거일	선거일
+4.0	ASBLM_PSNUM	의원정수	의원정수
+5.0	TERM_BG	임기시작	임기시작
+6.0	TERM_ED	임기종료	임기종료
+7.0	PROD	기간	기간
+8.0	RMK	비고	비고
+• 메시지 설명
+No	구분	코드	설명
+1.0	ERROR	300	필수 값이 누락되어 있습니다. 요청인자를 참고 하십시오.
+2.0	ERROR	290	인증키가 유효하지 않습니다. 인증키가 없는 경우, 홈페이지에서 인증키를 신청하십시오.
+3.0	ERROR	337	일별 트래픽 제한을 넘은 호출입니다. 오늘은 더이상 호출할 수 없습니다.
+4.0	ERROR	310	해당하는 서비스를 찾을 수 없습니다. 요청인자 중 SERVICE를 확인하십시오.
+5.0	ERROR	333	요청위치 값의 타입이 유효하지 않습니다.요청위치 값은 정수를 입력하세요.
+6.0	ERROR	336	데이터요청은 한번에 최대 1,000건을 넘을 수 없습니다.
+7.0	ERROR	500	서버 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+8.0	ERROR	600	데이터베이스 연결 오류입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+9.0	ERROR	601	SQL 문장 오류 입니다. 지속적으로 발생시 홈페이지로 문의(Q&A) 바랍니다.
+10.0	ERROR	990	인증서가 폐기되었습니다.홈페이지에서 인증키를 확인하십시오.
+11.0	INFO	000	정상 처리되었습니다.
+12.0	INFO	300	관리자에 의해 인증키 사용이 제한되었습니다.
+13.0	INFO	200	해당하는 데이터가 없습니다.

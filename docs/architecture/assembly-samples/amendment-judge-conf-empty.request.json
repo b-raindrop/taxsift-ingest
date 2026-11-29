@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/BILLJUDGECONF",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "20",
+    "BILL_ID": "PRC_K2C2I1Y2A2F3F1P6M3H1J0V4Z8Y3U0"
+  },
+  "requested_at": "2026-11-29T19:41:14+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 82,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. 본회의 수정안의 BILL_ID로 BILLJUDGECONF. 결과 없음(INFO-200)."
+}

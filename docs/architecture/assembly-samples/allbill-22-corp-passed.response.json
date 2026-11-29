@@ -1,0 +1,91 @@
+{
+  "ALLBILLV2": [
+    {
+      "head": [
+        {
+          "list_total_count": 2
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "ERACO": "제22대",
+          "BILL_ID": "ARC_E2Y5C0U9J0G3O1R5N3R3W5H7U4C6K2",
+          "BILL_NO": "2212656",
+          "BILL_KND": "법률안",
+          "BILL_NM": "법인세법 일부개정법률안",
+          "PPSR_KND": "정부",
+          "PPSR_NM": "정부",
+          "PPSL_SESS": "429",
+          "PPSL_DT": "2025-09-03",
+          "JRCMIT_NM": "기획재정위원회",
+          "JRCMIT_CMMT_DT": "2025-09-04",
+          "JRCMIT_PRSNT_DT": "2025-11-12",
+          "JRCMIT_PROC_DT": null,
+          "JRCMIT_PROC_RSLT": null,
+          "LAW_CMMT_DT": null,
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": "2025-12-02",
+          "RGS_RSLN_DT": "2025-12-02",
+          "RGS_CONF_NM": "제429회 국회(정기회) 제14차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": "2025-12-12",
+          "PROM_LAW_NM": "법인세법",
+          "PROM_DT": "2025-12-23",
+          "PROM_NO": "21217",
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=ARC_E2Y5C0U9J0G3O1R5N3R3W5H7U4C6K2",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": "공포",
+          "HWP_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=60FCBF6E-5BAF-9F82-7616-1754552D6535&type=0",
+          "HWP_URL2": null,
+          "PDF_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=60FCBF6E-5BAF-9F82-7616-1754552D6535&type=1",
+          "PDF_URL2": null
+        },
+        {
+          "ERACO": "제22대",
+          "BILL_ID": "ARC_S2A4K0W9K0Z2U1D6I4P8Q3H0W4H8G7",
+          "BILL_NO": "2203526",
+          "BILL_KND": "법률안",
+          "BILL_NM": "법인세법 일부개정법률안",
+          "PPSR_KND": "정부",
+          "PPSR_NM": "정부",
+          "PPSL_SESS": "418",
+          "PPSL_DT": "2024-09-02",
+          "JRCMIT_NM": "기획재정위원회",
+          "JRCMIT_CMMT_DT": "2024-09-03",
+          "JRCMIT_PRSNT_DT": "2024-11-13",
+          "JRCMIT_PROC_DT": null,
+          "JRCMIT_PROC_RSLT": null,
+          "LAW_CMMT_DT": null,
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": "2024-12-10",
+          "RGS_RSLN_DT": "2024-12-10",
+          "RGS_CONF_NM": "제418회 국회(정기회) 제18차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": "2024-12-20",
+          "PROM_LAW_NM": "법인세법",
+          "PROM_DT": "2024-12-31",
+          "PROM_NO": "20613",
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=ARC_S2A4K0W9K0Z2U1D6I4P8Q3H0W4H8G7",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": "공포",
+          "HWP_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=89029057-2D7D-2AF2-AA08-03EF13268805&type=0",
+          "HWP_URL2": null,
+          "PDF_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=89029057-2D7D-2AF2-AA08-03EF13268805&type=1",
+          "PDF_URL2": null
+        }
+      ]
+    }
+  ]
+}

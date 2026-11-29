@@ -1,0 +1,91 @@
+{
+  "ALLBILLV2": [
+    {
+      "head": [
+        {
+          "list_total_count": 2
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "ERACO": "제21대",
+          "BILL_ID": "PRC_Q2D2X0X7Y1O5J1Z0R0O2V3T0Y9J5C1",
+          "BILL_NO": "2116526",
+          "BILL_KND": "법률안",
+          "BILL_NM": "종합부동산세법 일부개정법률안",
+          "PPSR_KND": "의원",
+          "PPSR_NM": "박성준의원 등 10인",
+          "PPSL_SESS": "398",
+          "PPSL_DT": "2022-07-19",
+          "JRCMIT_NM": "기획재정위원회",
+          "JRCMIT_CMMT_DT": "2022-07-25",
+          "JRCMIT_PRSNT_DT": "2022-11-18",
+          "JRCMIT_PROC_DT": "2023-03-22",
+          "JRCMIT_PROC_RSLT": "수정안반영폐기",
+          "LAW_CMMT_DT": null,
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": null,
+          "RGS_RSLN_DT": "2023-04-07",
+          "RGS_CONF_NM": " ",
+          "RGS_CONF_RSLT": "수정안반영폐기",
+          "GVRN_TRSF_DT": null,
+          "PROM_LAW_NM": null,
+          "PROM_DT": null,
+          "PROM_NO": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_Q2D2X0X7Y1O5J1Z0R0O2V3T0Y9J5C1",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": null,
+          "HWP_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=A5864093-5980-825C-BF50-7EA83BAFD7C7&type=0,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=F695CF97-64DB-D0C8-3CE3-C890D9355538&type=0",
+          "HWP_URL2": null,
+          "PDF_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=A5864093-5980-825C-BF50-7EA83BAFD7C7&type=1,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=F695CF97-64DB-D0C8-3CE3-C890D9355538&type=1",
+          "PDF_URL2": null
+        },
+        {
+          "ERACO": "제21대",
+          "BILL_ID": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "BILL_NO": "2116313",
+          "BILL_KND": "법률안",
+          "BILL_NM": "종합부동산세법 일부개정법률안",
+          "PPSR_KND": "의원",
+          "PPSR_NM": "류성걸의원 등 14인",
+          "PPSL_SESS": "398",
+          "PPSL_DT": "2022-07-05",
+          "JRCMIT_NM": "기획재정위원회",
+          "JRCMIT_CMMT_DT": "2022-07-25",
+          "JRCMIT_PRSNT_DT": "2022-08-24",
+          "JRCMIT_PROC_DT": "2022-09-01",
+          "JRCMIT_PROC_RSLT": "원안가결",
+          "LAW_CMMT_DT": "2022-09-01",
+          "LAW_PRSNT_DT": "2022-09-06",
+          "LAW_PROC_DT": "2022-09-06",
+          "LAW_PROC_RSLT": "수정가결",
+          "RGS_PRSNT_DT": "2022-09-07",
+          "RGS_RSLN_DT": "2022-09-07",
+          "RGS_CONF_NM": "제400회 국회(정기회) 제2차 본회의",
+          "RGS_CONF_RSLT": "원안가결",
+          "GVRN_TRSF_DT": "2022-09-08",
+          "PROM_LAW_NM": "종합부동산세법",
+          "PROM_DT": "2022-09-15",
+          "PROM_NO": "18977",
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+          "PASSGUBN": "처리의안",
+          "PROC_STAGE_CD": null,
+          "HWP_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=0CD4239B-8E0E-C255-78D0-A61F72CB3007&type=0,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=640EFE9D-E8DB-2743-0B4B-87CEB65D7051&type=0",
+          "HWP_URL2": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=F2057848-4A77-99EA-1681-225F3BBDB170&type=0",
+          "PDF_URL1": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=0CD4239B-8E0E-C255-78D0-A61F72CB3007&type=1,https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=640EFE9D-E8DB-2743-0B4B-87CEB65D7051&type=1",
+          "PDF_URL2": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=F2057848-4A77-99EA-1681-225F3BBDB170&type=1"
+        }
+      ]
+    }
+  ]
+}

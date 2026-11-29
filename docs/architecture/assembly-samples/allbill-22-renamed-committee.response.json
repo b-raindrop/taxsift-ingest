@@ -1,0 +1,126 @@
+{
+  "ALLBILLV2": [
+    {
+      "head": [
+        {
+          "list_total_count": 40
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "ERACO": "제22대",
+          "BILL_ID": "PRC_D4B3CAAA43E540B1B380438168DD83",
+          "BILL_NO": "2222669",
+          "BILL_KND": "법률안",
+          "BILL_NM": "법인세법 일부개정법률안",
+          "PPSR_KND": "의원",
+          "PPSR_NM": "박수영의원 등 11인",
+          "PPSL_SESS": "439",
+          "PPSL_DT": "2026-11-11",
+          "JRCMIT_NM": "재정경제기획위원회",
+          "JRCMIT_CMMT_DT": "2026-11-12",
+          "JRCMIT_PRSNT_DT": null,
+          "JRCMIT_PROC_DT": null,
+          "JRCMIT_PROC_RSLT": null,
+          "LAW_CMMT_DT": null,
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": null,
+          "RGS_RSLN_DT": null,
+          "RGS_CONF_NM": " ",
+          "RGS_CONF_RSLT": null,
+          "GVRN_TRSF_DT": null,
+          "PROM_LAW_NM": null,
+          "PROM_DT": null,
+          "PROM_NO": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_D4B3CAAA43E540B1B380438168DD83",
+          "PASSGUBN": "계류의안",
+          "PROC_STAGE_CD": "소관위접수",
+          "HWP_URL1": null,
+          "HWP_URL2": null,
+          "PDF_URL1": null,
+          "PDF_URL2": null
+        },
+        {
+          "ERACO": "제22대",
+          "BILL_ID": "PRC_B81C5A651CD74C07AFAB2855FA3899",
+          "BILL_NO": "2222595",
+          "BILL_KND": "법률안",
+          "BILL_NM": "법인세법 일부개정법률안",
+          "PPSR_KND": "의원",
+          "PPSR_NM": "안도걸의원 등 10인",
+          "PPSL_SESS": "439",
+          "PPSL_DT": "2026-11-09",
+          "JRCMIT_NM": "재정경제기획위원회",
+          "JRCMIT_CMMT_DT": "2026-11-10",
+          "JRCMIT_PRSNT_DT": "2026-11-11",
+          "JRCMIT_PROC_DT": null,
+          "JRCMIT_PROC_RSLT": null,
+          "LAW_CMMT_DT": null,
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": null,
+          "RGS_RSLN_DT": null,
+          "RGS_CONF_NM": " ",
+          "RGS_CONF_RSLT": null,
+          "GVRN_TRSF_DT": null,
+          "PROM_LAW_NM": null,
+          "PROM_DT": null,
+          "PROM_NO": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_B81C5A651CD74C07AFAB2855FA3899",
+          "PASSGUBN": "계류의안",
+          "PROC_STAGE_CD": "소관위상정",
+          "HWP_URL1": null,
+          "HWP_URL2": null,
+          "PDF_URL1": null,
+          "PDF_URL2": null
+        },
+        {
+          "ERACO": "제22대",
+          "BILL_ID": "PRC_89864509AD0B4C6F9EA3F63EEEDB69",
+          "BILL_NO": "2222008",
+          "BILL_KND": "법률안",
+          "BILL_NM": "법인세법 일부개정법률안",
+          "PPSR_KND": "의원",
+          "PPSR_NM": "안상훈의원 등 14인",
+          "PPSL_SESS": "439",
+          "PPSL_DT": "2026-10-21",
+          "JRCMIT_NM": "재정경제기획위원회",
+          "JRCMIT_CMMT_DT": "2026-10-22",
+          "JRCMIT_PRSNT_DT": null,
+          "JRCMIT_PROC_DT": null,
+          "JRCMIT_PROC_RSLT": null,
+          "LAW_CMMT_DT": null,
+          "LAW_PRSNT_DT": null,
+          "LAW_PROC_DT": null,
+          "LAW_PROC_RSLT": null,
+          "RGS_PRSNT_DT": null,
+          "RGS_RSLN_DT": null,
+          "RGS_CONF_NM": " ",
+          "RGS_CONF_RSLT": null,
+          "GVRN_TRSF_DT": null,
+          "PROM_LAW_NM": null,
+          "PROM_DT": null,
+          "PROM_NO": null,
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_89864509AD0B4C6F9EA3F63EEEDB69",
+          "PASSGUBN": "계류의안",
+          "PROC_STAGE_CD": "소관위상정",
+          "HWP_URL1": null,
+          "HWP_URL2": null,
+          "PDF_URL1": null,
+          "PDF_URL2": null
+        }
+      ]
+    }
+  ]
+}

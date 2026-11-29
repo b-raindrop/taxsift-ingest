@@ -11,5 +11,5 @@
   "http_status": 200,
   "content_type": "text/html;charset=UTF-8",
   "response_bytes": 121,
-  "note": "KEY를 보내지 않았다. 키 없이 sample로 처리되지 않는 서비스는 ERROR-300이 온다."
+  "note": "KEY를 보내지 않았다. ERROR-300이 왔다. #56에서는 키가 없어서 난 오류로 봤으나, #61에서 명세서의 필수 인자 ERACO가 빠져서 난 오류로 고쳐 봤다. 키 없이 ERACO를 주면 정상 응답이 왔다(allbill-jongbu-nokey)."
 }
