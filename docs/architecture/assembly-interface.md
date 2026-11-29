@@ -16,7 +16,7 @@
 | 인증키 | 열린국회정보는 키 없이 호출했다(KEY 생략 또는 `KEY=sample`). 국가법령정보 `OC`는 `~/.config/taxsift-ingest/config.json`에서 읽었고 표본에서는 `***`로 가렸다 | 열린국회정보 키는 사용자가 발급받아 같은 설정 파일의 `assembly.key`에 넣은 값을 읽었다. 키 없이 보낸 11-29 19:28의 Open API 2회를 빼면 Open API 호출은 모두 키를 보냈다. 표본에서 `KEY`와 `OC` 값을 `***`로 가렸다 |
 | 표본 법령 | 상속세 및 증여세법 법률 제19195호(2022-12-31 공포, 2023-01-01 시행, MST 247439), 종합부동산세법 법률 제18977호(2022-09-15 공포), 법인세법 법률 제17476호(2020-08-18 공포) | #56의 3건에 상속세 및 증여세법 법률 제18591호(2021-12-21 공포)와 법인세법 법률 제20613호(2024-12-31 공포)를 더했다 |
 
-하지 않은 것: 로그인, robots.txt가 막은 경로 요청(likms 전체. 보고서와 의안원문 파일 포함), 회의록 PDF 내려받기, 대량 수집. 호출 제한을 일부러 넘기거나 시험하는 요청은 보내지 않았다. 쪽당 건수는 50건 이하로 보냈고, 서비스 목록(`OPENSRVAPI`)만 전체 281건을 300건 한 쪽으로 받았다.
+하지 않은 것: 로그인, robots.txt가 막은 경로 요청(likms 전체. 보고서와 의안원문 파일 포함), 회의록 PDF 내려받기, 대량 수집. 호출 제한을 일부러 넘기거나 시험하는 요청은 보내지 않았다. #61에서는 쪽당 건수를 50건 이하로 보냈고, 서비스 목록(`OPENSRVAPI`)만 전체 281건을 300건 한 쪽으로 받았다. #74 명세 작업의 추가 실측(2026-11-29 21:07~21:08, Open API 7회)은 11절에 있다.
 
 ## 2. 이용 조건
 
@@ -223,7 +223,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://open.assembly.go.kr/portal/
 
 넣지 않는 것: 보고서·의안원문·회의록 파일 내려받기와 텍스트 추출, likms 화면 요청, 수정안 원문, 예산안·결산 의안.
 
-명령 후보(정하는 것은 #74의 명세 PR이다):
+명령 후보(#74의 명세 PR에서 정했다. 11절과 cli-spec.md 8절 "의안"):
 
 - `bill search`: `ALLBILLV2` 검색. 행마다 `BILL_ID`, `BILL_NO`, 의안명, 제안자 구분·이름, 제안일, 본회의 결과, 공포 법률(법률명, 공포일, 공포번호)을 낸다.
 - `bill get --id <BILL_ID>`: 위 표의 상세, 제안이유, 심사 회의 이력, 대안이면 반영된 의안 목록을 낸다. `ALLBILLV2`는 대수가 필수이므로 대수부터 정한다(6절). 본회의 수정안처럼 `ALLBILLV2`에 없는 ID는 `BILLINFODETAIL`만 답한다. 그때 무엇을 낼지(줄인 상세 또는 오류)는 명세 PR에서 정한다.
@@ -259,7 +259,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://open.assembly.go.kr/portal/
 - 명세 PR: `cli-spec.md`와 `output-contract.md`에 `bill` 명령과 출력 계약(`schema_version`)을 정한다. 8절의 `AGENTS.md` 변경안, 오류 판정(5절), 출처 표시를 반영한다.
 - 구현 PR(코어, CLI): 열린국회정보 인증키 설정, core의 열린국회정보 모듈(전송·응답 판정·키 가림), CLI `bill` 명령, `assembly-samples/` 표본을 fixture로 쓰는 시험.
 - 확인하지 못한 것:
-  - 호출 한도 200000의 단위, 인증키 이용내역 화면(로그인 필요)
+  - 호출 한도 200000의 단위, 인증키 이용내역 화면(로그인 필요. 2026-11-29 #74 명세 때도 확인하지 못했다)
   - 보고서 파일의 실제 형식과 내용(likms)
   - 수정안 원문(API에 주소가 없고, 파일이 있다면 likms)
   - 반영된 의안에서 대안을 찾는 우회 방법이 다른 의안에서도 맞는지(1건만 확인)
@@ -273,6 +273,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://open.assembly.go.kr/portal/
 
 - #56 표본: 요청 시각은 모두 2026-11-23(KST)이다. 열린국회정보 호출은 키를 보내지 않았으므로 가릴 값이 없다. #61에서 `error-key-missing`의 설명을 고쳤다(3절).
 - #61 표본: 요청 시각은 2026-11-24이다. `notice-3817`, `robots-record`, `summary-jongbu-nokey`, `allbill-jongbu-nokey`, 아래 표에서 "11-29"로 표시한 표본, `openapi-specs.txt`의 의안검색·임기정보 명세서는 2026-11-29다. 요청 파일과 응답 파일의 `KEY`·`OC` 값은 `***`로 바꿨다. 디렉터리 전체에서 실제 키 값과 `OC` 값이 남은 개수가 0임을 확인했다. `allbill-22-renamed-committee`는 40행 가운데 앞 3행만 남겼다.
+- #74 표본: 요청 시각은 2026-11-29 21:07~21:08이다. `KEY` 값은 `***`로 바꿨다. `allbill-page-size-100`은 100행 가운데 앞 3행만 남겼다.
 - `openapi-specs.txt`: 명세서 17건의 첫 시트를 셀마다 탭으로 나눈 텍스트다. 엑셀 파일 자체는 두지 않았다.
 
 | 파일 이름 앞부분 | 내용 |
@@ -317,5 +318,43 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://open.assembly.go.kr/portal/
 | `bill-search-20-last-plenary`, `allbill-20-promulgated-in-21` | #61, 11-29. 20대 마지막 본회의 가결 의안, 21대 임기 중 공포된 20대 의안 |
 | `allbill-proposal-date-exact`, `allbill-proposal-date-month` | #61, 11-29. `PPSL_DT`에 날짜 전체와 연월을 준 결과 |
 | `allbill-merged-source`, `allbill-alternative-candidates` | #61, 11-29. 대안반영폐기 의안 2112862, 같은 법령명의 위원장 대안 3건 |
+| `allbill-page-size-100` | #74, 11-29. `pSize=100`으로 받은 100행(842건 가운데). 앞 3행만 남겼다 |
+| `allbill-result-passed`, `allbill-proposer-government`, `allbill-proposer-member` | #74, 11-29. `RGS_CONF_RSLT=가결`(부분 일치), `PPSR_KND=정부`, `PPSR_KND=의원` |
+| `bill-search-ref-non-alternative`, `receipt-17` | #74, 11-29. 대안이 아닌 의안의 `BILL_ID_REF`(결과 없음), 17대 의안의 `BILLRCPV2`(`ERACO` 제17대) |
 
 likms의 화면과 파일은 표본이 없다. 이 표본은 조사 근거다. 테스트 fixture로 쓸 위치와 형식은 #74의 구현 PR에서 정한다.
+
+## 11. 명세 결정과 추가 실측(#74)
+
+명령과 출력은 [CLI 명세](cli-spec.md) 8절 "의안"과 [출력 계약](output-contract.md) 7절 "의안"(1.8 예정)에 있다. 이 절은 그 근거를 적는다.
+
+사용자가 정한 것(2026-11-29):
+
+- 지원 대수는 17~22대다. 15·16대는 반복 행, 숫자 `BILL_ID`, 공포 정보 누락이 있었다(5절).
+- 의안정보 통합 API(`ALLBILLV2`)에 없는 의안(본회의 수정안 등)을 `bill get`에 주면 `unsupported`다.
+- 법령에서 의안을 찾는 명령(`law bills`)은 넣지 않는다. `bill search` 결과의 공포 정보로 대조한다.
+- 반영된 의안에서 대안을 찾는 역방향은 넣지 않는다. 우회 방법을 1건에서만 확인했다(6절).
+- 소관위원회 필터는 두지 않는다. 22대 안에서 위원회 이름이 바뀌어 같은 법률의 의안도 이름이 갈렸다(4절).
+
+에이전트가 정한 것:
+
+| 항목 | 정한 것 | 근거 |
+|---|---|---|
+| 명령·옵션 이름 | `bill search <QUERY> --assembly <N> [--proposer-kind] [--result] [--page] [--limit]`, `bill get --id <BILL_ID> [--include]...` | 다른 그룹의 `search`·`get`과 `law get --include`를 따랐다 |
+| `bill get`의 대수 찾기 | `BILLRCPV2`(`BILL_ID`)의 `ERACO`를 쓴다 | `BILL_ID`만으로 `ERACO`를 준다(17·22대 실측). `BILL_NO` 앞 2자리 규칙은 표본으로만 확인했다 |
+| `--result` 값 | `passed`(`가결`), `passed-original`(`원안가결`), `passed-amended`(`수정가결`) | 법령과 이을 때 필요한 경로다. `가결`은 부분 일치로 둘을 함께 받는다(아래 실측). 그 밖의 결과 값 목록은 확인하지 못했다 |
+| `--limit` 최댓값 | 100 | 실측 100. 명세서 상한은 1,000이다 |
+| 요청 간격 | 3초 | 공개된 초당 한도가 없다. 조사 때 쓴 값이다 |
+| 포함 목록 상한 | 5쪽(500행) | 실측 최대 18행. 상한을 넘으면 일부를 내지 않고 `source_format`이다(`law versions`와 같다) |
+| 오류 매핑 | `ERROR-290`·`ERROR-990`·`INFO-300`은 `source_auth`, 그 밖의 `ERROR-*`는 `source_error`(원천 코드를 `source_result`로 냄) | 명세서 오류 코드표(5절) |
+
+추가 실측(2026-11-29 21:07~21:08 KST, open.assembly.go.kr Open API 7회, 같은 호스트 요청 사이 3초 이상):
+
+| 확인 | 결과 | 표본 |
+|---|---|---|
+| `ALLBILLV2` `pSize=100` | 21대 조세특례제한법 842건 가운데 100행이 왔고 `BILL_ID` 100개가 모두 달랐다. 21대 법인세법(66건)은 한 쪽에 66행이 왔다(표본 없음) | `allbill-page-size-100` |
+| `RGS_CONF_RSLT=가결` | 부분 일치다. 21대 상속세 및 증여세법에서 원안가결 3건과 수정가결 1건이 왔다 | `allbill-result-passed` |
+| `PPSR_KND=정부`, `PPSR_KND=의원` | 21대 상속세 및 증여세법에서 정부 4건(2117152 포함), 의원 56건 | `allbill-proposer-government`, `allbill-proposer-member` |
+| 대안이 아닌 의안의 `BILL_ID_REF` | 결과 없음(`INFO-200`) | `bill-search-ref-non-alternative` |
+| 17대 의안의 `BILLRCPV2` | `ERACO` `제17대`가 왔다 | `receipt-17` |
+| 응답의 키 반사 | 7회 응답 본문 모두에 키 값이 그대로든 퍼센트 인코딩으로든 없었다 | — |

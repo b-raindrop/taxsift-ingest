@@ -2,7 +2,7 @@
 
 이 문서는 이슈 #3의 결과다. `taxsift-ingest`의 명령 문법, 옵션의 의미·기본값·최댓값, 입력 검증, MVP 범위를 정한다. 출력 JSON의 필드, 오류 JSON의 형식, 종료 코드 번호는 #4의 [출력 계약](output-contract.md)에서 정한다. 이 문서는 오류의 종류와 발생 조건만 정한다.
 
-원천 동작은 [국세법령정보시스템 조사](source-interface.md)(#1)와 [국가법령정보 조사](law-interface.md)(#2)에서 "실측"으로 표시한 항목만 근거로 쓴다.
+원천 동작은 [국세법령정보시스템 조사](source-interface.md)(#1), [국가법령정보 조사](law-interface.md)(#2), [열린국회정보 의안 Open API 조사](assembly-interface.md)(#56, #61)에서 "실측"으로 표시한 항목만 근거로 쓴다.
 
 ## 1. 설계 기준
 
@@ -27,9 +27,9 @@
 | crate | `taxsift-ingest-core`(라이브러리), `taxsift-ingest-cli`(실행 파일) |
 | 환경 변수 접두사 | `TAXSIFT_INGEST_` |
 | HTTP User-Agent | `taxsift-ingest/<버전> (+https://github.com/b-raindrop/taxsift-ingest)`. 브라우저 UA를 흉내 내지 않는다 |
-| 원천 이름(`source`) | `taxlaw.nts.go.kr`, `law.go.kr` |
+| 원천 이름(`source`) | `taxlaw.nts.go.kr`, `law.go.kr`, `open.assembly.go.kr`(`bill`, #74) |
 
-조사 때 쓴 User-Agent `taxsift-ingest-research/0.1`은 조사 전용이고, 제품에서는 위 값을 쓴다. 두 원천 모두 연구용 UA로 거부되지 않았다(실측).
+조사 때 쓴 User-Agent `taxsift-ingest-research/0.1`은 조사 전용이고, 제품에서는 위 값을 쓴다. 세 원천 모두 연구용 UA로 거부되지 않았다(실측).
 
 ## 3. 명령 구성
 
@@ -44,6 +44,8 @@ taxsift-ingest law article --law-id <LAW_ID> --article <ARTICLE> [--as-of <DATE>
 taxsift-ingest law versions --law-id <LAW_ID>
 taxsift-ingest case search <QUERY> --type <court|constitutional> [--scope <name|body>] [--page <N>] [--limit <N>]
 taxsift-ingest case get --type <court|constitutional> (--id <ID> | --number <CASE_NUMBER>) [--max-chars <N>] [--offset <N>]
+taxsift-ingest bill search <QUERY> --assembly <N> [--proposer-kind <member|government|committee-chair>] [--result <passed|passed-original|passed-amended>] [--page <N>] [--limit <N>]
+taxsift-ingest bill get --id <BILL_ID> [--include <PART>]...
 taxsift-ingest cache clear
 taxsift-ingest capabilities
 taxsift-ingest --help | -h
@@ -58,6 +60,7 @@ taxsift-ingest --version | -V
 | `precedent` | 결정례·판례: 심사청구, 심판청구, 법원 판례 | 국세법령정보시스템, 컬렉션 `precedent,precedent_gr` |
 | `law` | 법률·시행령·시행규칙, 조문, 시행본 | 국가법령정보 Open API |
 | `case` | 법원 판결(대법원·하급심), 헌법재판소 결정 | 국가법령정보 Open API(`target=prec`의 데이터출처 `대법원`, `target=detc`). 8절 "판례·헌재결정례" |
+| `bill` | 국회 의안(법률안): 처리 경과, 공포 법률, 제안이유, 심사 회의 이력, 대안에 반영된 의안 | 열린국회정보 Open API. 8절 "의안" |
 
 `--format <json|text>`는 `capabilities`와 `cache clear`를 뺀 모든 명령에 쓸 수 있고 기본값은 `json`이다. `capabilities`와 `cache clear`는 JSON만 출력하며 `--format text`는 `invalid_argument`로 거절한다.
 
@@ -98,8 +101,9 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `law article` | 예정 | #19 | `lawService.do?target=law&JO=` 또는 `target=eflaw&MST=&efYd=&JO=` | #2 7·8절 |
 | `law versions` | 지원 | #53 | `lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes` | law-interface.md 8절 |
 | `case search`, `case get` | 지원 | #60 | `lawSearch.do?target=prec&datSrcNm=대법원`·`target=detc`, `lawService.do?target=prec`·`detc` | law-precedent-interface.md |
+| `bill search`, `bill get` | 예정 | #74 | `ALLBILLV2`, `BILLRCPV2`, `BILLINFODETAIL`, `BPMBILLSUMMARY`, `BILLJUDGECONF`, `TVBPMBILL11` | assembly-interface.md |
 
-`law`·`ruling`·`precedent`·`case`에는 예정 상태인 명령이 없다(`case`는 #60으로 지원). `case`는 `capabilities`에 나온다.
+`law`·`ruling`·`precedent`·`case`에는 예정 상태인 명령이 없다(`case`는 #60으로 지원). `case`는 `capabilities`에 나온다. `bill`은 #74의 구현 PR에서 지원하며, 그 전에는 `capabilities`에 없다.
 
 ## 5. 검색 (`ruling search`, `precedent search`)
 
@@ -282,6 +286,57 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - 응답에 든 상세 링크(`판례상세링크`, `헌재결정례상세링크`)에는 `OC` 값이 들어 있어 출력하지 않는다.
 - 출력에는 출처(법제처 국가법령정보센터)를 남긴다. 판결문·결정문은 「저작권법」 제7조의 보호받지 못하는 저작물이다(law-precedent-interface.md 2절).
 
+### 의안 (`bill`)
+
+국회 의안(법률안)을 열린국회정보 Open API에서 찾고 읽는다(#74, 조사 [assembly-interface.md](assembly-interface.md)). 법령·`case`와 원천이 다르다(`source` `open.assembly.go.kr`). 이 절에 함께 둔 것은 인증키를 쓰는 원천이기 때문이다. 응답은 캐시하지 않는다(12절). 의안정보시스템(likms.assembly.go.kr)은 robots.txt가 막아 요청하지 않고, 응답에 든 그쪽 주소는 링크로만 낸다.
+
+인증키는 `TAXSIFT_INGEST_ASSEMBLY_KEY` → `~/.config/taxsift-ingest/config.json`의 `assembly.key`(Windows `%APPDATA%\taxsift-ingest\config.json`) 순서로 읽는다. 둘 다 없으면 요청 전에 `config_missing`이다. 키 없는(sample) 호출로 대신하지 않는다. 키 없이 부르면 쪽당 5행만 와서 목록이 잘리기 때문이다(assembly-interface.md 2절). 요청에는 `KEY`, `Type=json`, `pIndex`, `pSize`와 서비스별 인자를 넣는다.
+
+| 인자·옵션 | 형식 | 기본값 | 검증 | 원천 매핑 |
+|---|---|---|---|---|
+| `bill search <QUERY>` | 문자열 | 필수 | 앞뒤 공백을 지운 뒤 1자 이상 200자 이하 | `ALLBILLV2`의 `BILL_NM`. 부분 일치(실측) |
+| `bill search --assembly` | 정수 | 없음(필수) | 17 이상 22 이하 | `ERACO=제<N>대`. `ALLBILLV2`의 필수 인자(명세서) |
+| `bill search --proposer-kind` | `member`, `government`, `committee-chair` | 없음(모두) | 이 세 값만 | `PPSR_KND` `의원`, `정부`, `위원장`(실측) |
+| `bill search --result` | `passed`, `passed-original`, `passed-amended` | 없음(모두) | 이 세 값만 | `RGS_CONF_RSLT` `가결`, `원안가결`, `수정가결`. `가결`은 부분 일치라 원안가결과 수정가결이 함께 온다(실측) |
+| `bill search --page` | 정수 | `1` | 1 이상 1,000 이하 | `pIndex` |
+| `bill search --limit` | 정수 | `10` | 1 이상 100 이하 | `pSize`. 실측 100(명세서 상한 1,000) |
+| `bill get --id` | 의안ID | 필수 | `PRC_`, `ARC_`, `GOV_` 가운데 하나로 시작하고 뒤에 영문 대문자·숫자 30자(모두 34자)이거나, 숫자 1자 이상 10자 이하(15·16대 표본의 형식. 아래 흐름에서 지원 대수 밖이면 `unsupported`) | 아래 흐름 |
+| `bill get --include` | `proposal-reason`, `meetings`, `merged-bills` | 없음 | 그 밖의 값은 `invalid_argument`(허용 값 안내). 여러 번 쓸 수 있고 같은 값은 한 번으로 친다 | 아래 표 |
+
+- 지원 대수는 17~22대다(2026-11-29 결정). 15·16대 자료는 같은 행이 반복되고 의안ID가 숫자이며, 15대는 공포 정보가 비어 있었다(assembly-interface.md 5절). 17·20·21·22대는 요청해 보았고 18·19대는 요청하지 않았다. 23대(2028-05-30 시작)가 시작되면 최댓값을 올린다.
+- `bill search`는 원천 읽기 1회다. 결과는 원천 순서 그대로 낸다(실측에서 의안번호 내림차순). 각 행의 `ERACO`가 요청한 대수와 다르면 `source_format`(`unexpected_structure`)이다. `BILL_NM`이 부분 일치라 이름에 검색어가 든 다른 법률의 의안도 나올 수 있다.
+- `bill get` 흐름:
+  1. `BILLRCPV2`(`BILL_ID`)로 그 의안의 대수(`ERACO`)를 찾는다. `ALLBILLV2`는 `ERACO`가 필수이고 의안의 대수와 맞아야 하기 때문이다. 다른 대수를 주면 결과가 없다(실측).
+     - `BILL_ID`가 입력과 같은 행이 정확히 1개여야 한다. 아니면 `source_format`(`unexpected_structure`)이다. `ERACO`가 `제<N>대` 형식이 아니어도 같다.
+     - 대수가 17~22 밖이면 `unsupported`다.
+     - 결과가 없으면(`INFO-200`) `BILLINFODETAIL`(`BILL_ID`)을 한 번 더 부른다. 거기에도 없으면 `not_found`(`target` `bill`)이고, 있으면 `unsupported`다. 본회의 수정안처럼 의안정보 통합 API에 없는 의안이 여기에 해당한다(assembly-interface.md 6절, 2026-11-29 결정).
+  2. `ALLBILLV2`(`ERACO`, `BILL_ID`)로 상세를 받는다. `BILL_ID`가 입력과 같은 행이 정확히 1개여야 한다. 0개(결과 없음 포함)이면 의안정보 통합 API에 없는 의안이므로 1단계와 같은 `unsupported`이고, 2개 이상이면 `source_format`(`unexpected_structure`)이다.
+  3. `--include`로 고른 것만 더 부른다.
+
+| `--include` | 원천 | 결과 |
+|---|---|---|
+| `proposal-reason` | `BPMBILLSUMMARY`(`BILL_NO`) | `BILL_ID`가 입력과 같은 행의 `SUMMARY`. 같은 의안번호에 행이 여럿일 수 있어(본회의 수정안) `BILL_ID`로 고른다. 그 행이 없거나 `SUMMARY`가 `null`이거나 줄 정리 뒤 비면 `not_provided` |
+| `meetings` | `BILLJUDGECONF`(`BILL_ID`) | 소관위원회 심사 회의 이력. 결과 없음(`INFO-200`)은 빈 목록이다 |
+| `merged-bills` | `TVBPMBILL11`(`AGE=<N>`, `BILL_ID_REF`) | 이 의안(위원장 대안)에 반영되어 폐기된 의안 목록. 대안이 아니면 결과 없음이고 빈 목록이다(실측) |
+
+- 포함 목록(`meetings`, `merged-bills`)은 `pSize=100`으로 받고, 원천 `list_total_count`만큼 받을 때까지 쪽을 넘긴다. 5쪽(500행)을 넘거나, 빈 쪽, 쪽마다 다른 `list_total_count`, 요청한 100행보다 많은 행이 오면 일부만 내지 않고 `source_format`(`unexpected_structure`)이다(`law versions`와 같은 방식). 실측한 최대는 반영된 의안 18건이다.
+- 원천 읽기 수: `bill get`은 2회(`BILLRCPV2`, `ALLBILLV2`. 없는 의안은 `BILLRCPV2`, `BILLINFODETAIL`)에 `--include` 값마다 1회 이상을 더한다. 셋을 모두 주고 목록이 각각 5쪽이면 13회다.
+- 법령에서 의안을 찾는 명령(`law bills`), 반영된 의안에서 대안을 찾는 역방향, 소관위원회 필터는 두지 않는다(2026-11-29 결정). 소관위원회 이름은 22대 안에서 바뀌어 같은 법률의 의안도 이름이 갈린다(assembly-interface.md 4절). 법령에서 의안으로 갈 때는 공포일이 속한 대수와 바로 앞 대수에서 `bill search`를 부르고, 결과의 공포 법률(공포번호, 공포일)을 대조한다(assembly-interface.md 6절).
+- 응답 판정:
+
+| 경우 | 결과 |
+|---|---|
+| 본문이 JSON이 아님 | `source_format`(`not_json`) |
+| 최상위 `RESULT.CODE`가 `INFO-200`(결과 없음) | `bill search`는 빈 목록. `bill get`의 `BILLRCPV2`·`BILLINFODETAIL`·`ALLBILLV2`는 위 흐름, 포함 목록은 빈 목록, `proposal-reason`은 `not_provided` |
+| `ERROR-290`(인증키 무효), `ERROR-990`(인증서 폐기), `INFO-300`(관리자가 키 사용을 제한) | `source_auth` |
+| 그 밖의 `ERROR-*`(`ERROR-337` 일별 호출 한도 초과, `ERROR-300` 필수 값 누락, `ERROR-500` 서버 오류 등) | `source_error`. 원천 코드와 문구를 오류에 넣는다 |
+| 최상위 키가 부른 서비스 이름이 아니거나 `head`·`row` 구조가 다르거나, `head`의 결과 코드가 `INFO-000`이 아님 | `source_format`(`unexpected_structure`) |
+| 응답에 키 값이 들어 있음 | `source_format`(12절 "캐시 동작"과 같은 검사) |
+
+- 성공과 오류 모두 HTTP 200, `Content-Type: text/html;charset=UTF-8`로 온다(실측). `Content-Type`이 아니라 본문으로 판단한다. HTTP 200이 아니면 12절 재시도 뒤 `source_format`(`http_status`)이다.
+- `ERROR-337`이면 그날은 더 부를 수 없다(명세서). 오류의 `hint`에 다음 날 다시 실행하라고 적는다. 명세서의 요청제한횟수 200000의 단위는 확인하지 못했다(assembly-interface.md 2절).
+- 출력에는 출처 `열린국회정보`를 남긴다(이용약관 제7조). 의안 서비스의 이용허락조건은 공공누리 제1유형(출처표시)이다. 보고서·의안원문 파일은 내려받지 않고 주소만 낸다(output-contract.md 7절).
+
 ## 9. 출력과 오류
 
 ### stdout과 stderr
@@ -308,14 +363,14 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | 원인 코드 | 발생 조건 | 고칠 방법의 예 |
 |---|---|---|
 | `invalid_argument` | 형식이 틀린 값, 범위 밖 값, 함께 쓸 수 없는 옵션, 필수 값 누락, 모르는 옵션 | 허용 형식이나 범위 |
-| `unsupported` | 유형 표에 없는 문서구분 코드의 문서(구현 계획 없음) | 그 그룹에서 쓸 수 있는 유형 |
-| `config_missing` | 법령·`case` 명령에 인증키가 없음 | 키를 읽는 순서 |
-| `not_found` | 문서·법령·조문·시행본·판례·헌재결정례가 없음 | 검색 명령 |
+| `unsupported` | 유형 표에 없는 문서구분 코드의 문서(구현 계획 없음). `bill get`의 의안이 지원 대수(17~22대) 밖이거나 의안정보 통합 API에 없음(본회의 수정안 등) | 그 그룹에서 쓸 수 있는 유형, `bill`은 `bill search`로 찾은 의안 |
+| `config_missing` | 법령·`case`·`bill` 명령에 인증키가 없음 | 키를 읽는 순서 |
+| `not_found` | 문서·법령·조문·시행본·판례·헌재결정례·의안이 없음 | 검색 명령 |
 | `ambiguous` | 문서번호(`case`는 사건번호)가 해당 그룹·유형에서 2건 이상과 일치 | 후보별 `get --id` 명령 |
 | `type_mismatch` | 문서는 있지만 다른 그룹의 자료(`--id`는 상세 응답, `--number`는 다른 컬렉션 검색으로 판정) | 맞는 그룹의 명령 |
 | `lookup_incomplete` | 문서번호(`case`는 사건번호) 확인 한도에 걸려 유일성이나 부재를 확정하지 못함 | 찾은 후보의 `get --id` 명령, 또는 `search`로 직접 찾기 |
-| `source_auth` | 법령 인증 실패(키 또는 IP 미등록, #2 10절) | 키와 서버 IP 등록 확인 |
-| `source_error` | 원천이 실패를 알림(`status!=SUCCESS`, 최상위 `result` 등) | 잠시 뒤 재시도 |
+| `source_auth` | 법령 인증 실패(키 또는 IP 미등록, #2 10절). 열린국회정보 인증키 무효·폐기·사용 제한(`ERROR-290`, `ERROR-990`, `INFO-300`) | 키와 서버 IP 등록 확인 |
+| `source_error` | 원천이 실패를 알림(`status!=SUCCESS`, 최상위 `result`, 열린국회정보 `ERROR-*` 등) | 잠시 뒤 재시도. 열린국회정보 `ERROR-337`은 다음 날 |
 | `source_format` | 원천 응답이 JSON이 아니거나 구조가 다름 | 재시도, 계속되면 이슈 보고 |
 | `network` | 연결 실패, 시간 초과, 실행당 요청 한도 초과(12절) | 재시도 |
 
@@ -330,7 +385,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - 옵션마다 이름, 형식, 필수 여부, 기본값, 최솟값·최댓값, 허용 값, 지원 상태
 - 자료 유형 값과 원천 코드, 원천 이름
 - 오류 원인 코드 목록
-- 법령 명령이 읽는 환경 변수와 설정 파일 위치. 키 값과 키가 설정되어 있는지 여부는 넣지 않는다
+- 법령·`case`·`bill` 명령이 읽는 인증키의 환경 변수와 설정 파일 위치. 키 값과 키가 설정되어 있는지 여부는 넣지 않는다
 - 캐시 디렉터리를 정하는 환경 변수, 운영체제별 기본 위치, 파일 이름. 실제로 해석한 경로는 넣지 않는다
 
 `--format text`는 받지 않는다. 사람이 읽는 설명은 `--help`가 맡는다. `capabilities`와 `--help`는 같은 명령 정의에서 만들어서 둘이 어긋나지 않게 한다. 출력 필드는 #4의 계약에 함께 넣는다.
@@ -375,6 +430,13 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest case search 상속세 --type court --scope body --limit 20` | 성공. 본문에 "상속세"가 든 법원 판결 최대 20건(#60) |
 | `taxsift-ingest case get --type court --id 608773` | `not_found`. 국세법령정보시스템 출처 행이라 원천이 본문을 주지 않는다(#60) |
 | `taxsift-ingest case search 상속세` | `invalid_argument`. `--type` 누락, 허용 값 `court`, `constitutional`(#60) |
+| `taxsift-ingest bill search "상속세 및 증여세법" --assembly 21 --result passed` | 성공. 의안 4건(원안가결 3건, 수정가결 1건). 공포번호 19932, 19195, 18591, 17654(#74, 2026-11-29 실측) |
+| `taxsift-ingest bill search 법인세법 --assembly 22 --result passed-original` | 성공. 정부안 2건, 그중 2203526의 공포번호 20613(#74) |
+| `taxsift-ingest bill get --id ARC_H2X2A0T9Z0A1J1J1P1F1G5F4V4Y0C0 --include proposal-reason` | 성공. 정부안 2117152, 공포번호 19195와 제안이유(#74) |
+| `taxsift-ingest bill get --id PRC_H2N1X1L1J2H9P1B8E5L5T2X2B3N2N5 --include merged-bills` | 성공. 기획재정위원장 대안 2113613에 반영된 의안 18건(#74) |
+| `taxsift-ingest bill get --id PRC_K2C2I1Y2A2F3F1P6M3H1J0V4Z8Y3U0` | `unsupported`. 본회의 수정안은 의안정보 통합 API에 없다(#74) |
+| `taxsift-ingest bill search 법인세법 --assembly 16` | `invalid_argument`. 17 이상 22 이하(#74) |
+| `taxsift-ingest bill search 법인세법` | `invalid_argument`. `--assembly` 누락(#74) |
 | `taxsift-ingest capabilities` | 성공. 명령·옵션 목록 JSON |
 | `taxsift-ingest cache clear` | 성공. `cache_result` JSON(`removed`로 파일이 있었는지 알린다) |
 | `taxsift-ingest cache clear --no-cache` | `invalid_argument`. `--no-cache`는 원천을 읽는 명령에만 쓴다 |
@@ -383,7 +445,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 
 ## 12. 요청 한도·재시도·캐시
 
-원천 요청을 줄이고 일시적인 실패에서 회복하기 위한 규칙이다. 출력의 `diagnostics`(output-contract.md 2절)로 에이전트가 결과를 확인할 수 있다. "원천 읽기"는 국세법령정보시스템 `action.do` 요청 하나 또는 법령 `lawSearch.do`·`lawService.do` 호출 하나다. 법령 `--as-of`는 읽기 여러 개가 필요하다. 재시도·실행당 한도·요청 간격은 두 원천에 같게 적용하고, 캐시는 국세법령정보시스템 응답에만 쓴다. 법령과 `case`는 인증키(OC)를 쓰는 원천이라 캐시하지 않는다. 저장하지 않으면 키가 디스크에 남을 길이 없다. `case get --number`는 읽기 2회(목록, 본문)다.
+원천 요청을 줄이고 일시적인 실패에서 회복하기 위한 규칙이다. 출력의 `diagnostics`(output-contract.md 2절)로 에이전트가 결과를 확인할 수 있다. "원천 읽기"는 국세법령정보시스템 `action.do` 요청 하나, 법령 `lawSearch.do`·`lawService.do` 호출 하나, 또는 열린국회정보 `/portal/openapi/<서비스>` 호출 하나다. 법령 `--as-of`는 읽기 여러 개가 필요하다. 재시도·실행당 한도·요청 간격은 세 원천에 같게 적용하고, 캐시는 국세법령정보시스템 응답에만 쓴다. 법령·`case`·`bill`은 인증키를 쓰는 원천이라 캐시하지 않는다. 저장하지 않으면 키가 디스크에 남을 길이 없다. `case get --number`는 읽기 2회(목록, 본문)다. `bill get`은 2회 이상이다(8절 "의안").
 
 ### 재시도
 
@@ -406,7 +468,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 
 ### 요청 간격
 
-원천 요청은 국세법령정보시스템 3초, law.go.kr(법령·`case`) 2초 간격을 둔다. 앞 요청이 끝난 시각부터 센다. 그래서 두 요청의 실제 시작 사이도 적어도 그만큼 벌어진다. 캐시 폴더에 원천별 간격 파일(`throttle-taxlaw.nts.go.kr.lock`, `throttle-law.go.kr.lock`)을 두고, 시도마다(재시도 포함) 다음 순서를 따른다.
+원천 요청은 국세법령정보시스템 3초, law.go.kr(법령·`case`) 2초, open.assembly.go.kr(`bill`) 3초 간격을 둔다. 열린국회정보는 공개된 초당 한도가 없어 조사 때 쓴 3초를 쓴다. 앞 요청이 끝난 시각부터 센다. 그래서 두 요청의 실제 시작 사이도 적어도 그만큼 벌어진다. 캐시 폴더에 원천별 간격 파일(`throttle-taxlaw.nts.go.kr.lock`, `throttle-law.go.kr.lock`, `throttle-open.assembly.go.kr.lock`)을 두고, 시도마다(재시도 포함) 다음 순서를 따른다.
 
 1. 간격 파일을 배타 잠금으로 잡는다. 다른 프로세스가 잡고 있으면 50밀리초씩 다시 시도한다. 실행 시간 예산(단조 시계)이 끝날 때까지만 기다린다.
 2. 파일에 적힌 다음 허용 시각을 읽고 그 시각까지 기다린다(잠금을 쥔 채로).
@@ -438,15 +500,15 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 |---|---|
 | 국세 검색(`--number` 조회의 검색 포함) | 1시간 |
 | 국세 상세 | 7일 |
-| 법령(검색, 전문, 조문, 시행본 목록), `case`(검색, 본문) | 캐시하지 않는다 |
+| 법령(검색, 전문, 조문, 시행본 목록), `case`(검색, 본문), `bill`(검색, 상세, 포함 항목) | 캐시하지 않는다 |
 
 만료된 항목은 쓰지 않는다. 원천이 실패해도 낡은 항목으로 대신하지 않는다. 만료는 캐시 파일을 연 뒤(점검·잠금 대기 뒤)의 시각으로 판정한다.
 
 ### 캐시 동작
 
 - 키는 `"<캐시 형식 버전>|<crate 버전>|<원천>|<action>|<정규화한 매개변수>"` 문자열이다. 매개변수는 키를 정렬한 `paramData` JSON이다. 그래서 crate 버전이 바뀌면 이전 항목은 쓰이지 않는다.
-- 법령·`case` 응답은 저장하지 않는다. 인증키를 쓰는 원천의 응답을 저장하면, 원천이 키를 어떤 형태로든(인코딩, 숫자, 쓰지 않는 칸) 되돌려 보냈을 때 그것이 디스크에 남을 수 있다. 법령·`case` 명령은 `--no-cache`를 받지 않는다(`invalid_argument`). 할 일이 없는 옵션을 무시하지 않고 거절한다.
-- 법령·`case` 오류 출력(`source_result`, `source_message`, `content_type`)에 키가 들어 있으면 비운다. 그대로 든 키, 퍼센트 인코딩(대소문자 모두, `+` 포함), JSON `\uXXXX` 이스케이프로 쓴 키를 찾는다. 퍼센트 인코딩은 최대 4번 풀고, 그래도 더 풀리는 값은 끝까지 확인하지 못한 것이므로 키가 들어 있는 것으로 보고 비운다. 법령·`case` 결과 값에 키가 있으면 결과를 돌려주지 않고 `source_format`이다.
+- 법령·`case`·`bill` 응답은 저장하지 않는다. 인증키를 쓰는 원천의 응답을 저장하면, 원천이 키를 어떤 형태로든(인코딩, 숫자, 쓰지 않는 칸) 되돌려 보냈을 때 그것이 디스크에 남을 수 있다. 법령·`case`·`bill` 명령은 `--no-cache`를 받지 않는다(`invalid_argument`). 할 일이 없는 옵션을 무시하지 않고 거절한다.
+- 법령·`case`·`bill` 오류 출력(`source_result`, `source_message`, `content_type`)에 키가 들어 있으면 비운다. 그대로 든 키, 퍼센트 인코딩(대소문자 모두, `+` 포함), JSON `\uXXXX` 이스케이프로 쓴 키를 찾는다. 퍼센트 인코딩은 최대 4번 풀고, 그래도 더 풀리는 값은 끝까지 확인하지 못한 것이므로 키가 들어 있는 것으로 보고 비운다. 법령·`case`·`bill` 결과 값에 키가 있으면 결과를 돌려주지 않고 `source_format`이다. `bill`의 키는 열린국회정보 `KEY` 값이다.
 - `Content-Type`은 `application/json`, `text/json`, `text/plain`, `text/html`과 `charset` 매개변수만, 100자 이하일 때 저장한다. 그 밖의 값은 저장하지 않는다.
 - 봉투·JSON 검사를 통과하고 명령이 그 응답을 끝까지 해석해 성공한 뒤에만 저장한다. 실패, 5xx, 일시 오류, 파싱 오류, 구조가 예상과 다른 응답(`unexpected_structure`), `status!=SUCCESS`는 저장하지 않는다. 문서가 없는 상세(`dcmDVO`가 `null`)도 저장하지 않는다. 적중하면 저장된 본문에 같은 검사를 다시 한다.
 - `--no-cache`(국세 명령만): 캐시 읽기를 건너뛰고 새로 받은 결과는 쓴다. `diagnostics.cache`는 `bypass`다.
@@ -481,3 +543,4 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - #7: `--number` 확인 한도와 `lookup_incomplete`(7절).
 - #8: `capabilities`, 예정 명령의 `unsupported` 처리, 날짜·옵션 사전 검증.
 - #19: `law` 명령 전체와 `--article` 변환.
+- #74: `bill` 명령의 코어와 CLI(8절 "의안", output-contract.md 7절 "의안").

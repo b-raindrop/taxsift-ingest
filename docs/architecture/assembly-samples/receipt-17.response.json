@@ -1,0 +1,38 @@
+{
+  "BILLRCPV2": [
+    {
+      "head": [
+        {
+          "list_total_count": 1
+        },
+        {
+          "RESULT": {
+            "CODE": "INFO-000",
+            "MESSAGE": "정상 처리되었습니다."
+          }
+        }
+      ]
+    },
+    {
+      "row": [
+        {
+          "ERACO": "제17대",
+          "BILL_ID": "PRC_R0P7Y1T0M0M2C1O3B0G9B2U9I1P4O2",
+          "BILL_NO": "177521",
+          "BILL_KIND": "법률안",
+          "BILL_NM": "법인세법 일부개정법률안",
+          "PPSR_KIND": "정부",
+          "PPSL_DT": "2007-10-02",
+          "PROC_RSLT": "원안가결",
+          "LINK_URL": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_R0P7Y1T0M0M2C1O3B0G9B2U9I1P4O2",
+          "BOOK_HWPURL": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=CAE5082B-DD9A-B414-620D-68C5DD7A3EA7&type=0",
+          "COST_HWPURL": null,
+          "PPSR_NM": "정부",
+          "WTHD_DT": null,
+          "BOOK_PDFURL": "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=CAE5082B-DD9A-B414-620D-68C5DD7A3EA7&type=1",
+          "COST_PDFURL": null
+        }
+      ]
+    }
+  ]
+}

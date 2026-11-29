@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://open.assembly.go.kr/portal/openapi/TVBPMBILL11",
+  "params": {
+    "KEY": "***",
+    "Type": "json",
+    "pIndex": "1",
+    "pSize": "20",
+    "AGE": "21",
+    "BILL_ID_REF": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8"
+  },
+  "requested_at": "2026-11-29T21:07:55+09:00",
+  "http_status": 200,
+  "content_type": "text/html;charset=UTF-8",
+  "response_bytes": 82,
+  "note": "KEY는 ~/.config/taxsift-ingest/config.json의 assembly.key로 보냈고 ***로 가렸다. TVBPMBILL11에 대안이 아닌 의원안 2116313의 BILL_ID를 BILL_ID_REF로 줬다. 결과 없음(INFO-200)."
+}
