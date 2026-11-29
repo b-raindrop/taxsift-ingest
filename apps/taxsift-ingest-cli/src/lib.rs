@@ -7,7 +7,7 @@ use std::rc::Rc;
 use clap::error::ErrorKind;
 use taxsift_ingest_core::Error;
 use taxsift_ingest_core::cache::{CACHE_FILE_NAME, CacheOptions};
-use taxsift_ingest_core::config::LawOc;
+use taxsift_ingest_core::config::{AssemblyKey, LawOc};
 use taxsift_ingest_core::http::Transport;
 use taxsift_ingest_core::runtime::{Clock, Jitter, Sleeper};
 use taxsift_ingest_core::session::Session;
@@ -29,8 +29,12 @@ pub struct Context {
     pub nts: Box<dyn Transport>,
     /// 국가법령정보로 가는 실제 전송.
     pub law: Box<dyn Transport>,
-    /// 국가법령정보 인증키를 읽는다. `law` 명령만, 인자 검증을 마친 뒤에 부른다.
+    /// 국가법령정보 인증키를 읽는다. `law`·`case` 명령만, 인자 검증을 마친 뒤에 부른다.
     pub law_oc: Box<dyn Fn() -> Result<LawOc, Error>>,
+    /// 열린국회정보로 가는 실제 전송.
+    pub assembly: Box<dyn Transport>,
+    /// 열린국회정보 인증키를 읽는다. `bill` 명령만, 인자 검증을 마친 뒤에 부른다.
+    pub assembly_key: Box<dyn Fn() -> Result<AssemblyKey, Error>>,
     /// 벽시계(UNIX 시각). 캐시 시각, 요청 간격, `retrieved_at`에 쓴다.
     pub clock: Rc<dyn Clock>,
     /// 단조 시계. 실행 시간 예산과 `diagnostics.elapsed_ms`에 쓴다(벽시계가 뒤로 가도 늘지 않게).
