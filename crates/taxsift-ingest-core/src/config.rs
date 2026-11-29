@@ -1,4 +1,4 @@
-//! 설정 읽기. 국가법령정보 인증키(`LAW_OC`)를 정해진 순서로 찾는다.
+//! 설정 읽기. 국가법령정보 인증키(`LAW_OC`)와 열린국회정보 인증키(#74)를 정해진 순서로 찾는다.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -20,6 +20,50 @@ impl fmt::Debug for LawOc {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("LawOc(***)")
     }
+}
+
+/// 열린국회정보 인증키(#74). 값이 로그나 오류에 섞이지 않도록 `Debug`는 값을 가린다.
+#[derive(Clone, PartialEq, Eq)]
+pub struct AssemblyKey(String);
+
+impl AssemblyKey {
+    /// 요청의 `KEY` 값을 만들 때만 쓴다. 이 값을 출력하거나 기록하지 않는다.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for AssemblyKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("AssemblyKey(***)")
+    }
+}
+
+/// 열린국회정보 인증키를 담는 환경 변수.
+pub const ASSEMBLY_KEY_ENV: &str = "TAXSIFT_INGEST_ASSEMBLY_KEY";
+
+/// `TAXSIFT_INGEST_ASSEMBLY_KEY` → 설정 파일의 `assembly.key` 순서로 인증키를 찾는다(AGENTS.md).
+pub fn resolve_assembly_key(
+    var: impl Fn(&str) -> Option<String>,
+    config_file: Option<&Path>,
+) -> Result<AssemblyKey, Error> {
+    if let Some(value) = var(ASSEMBLY_KEY_ENV).filter(|v| !v.is_empty()) {
+        return Ok(AssemblyKey(value));
+    }
+    if let Some(path) = config_file
+        && let Some(file) = read_config_file::<AssemblyConfigFile>(path)?
+        && let Some(value) = file
+            .assembly
+            .and_then(|section| section.key)
+            .filter(|v| !v.is_empty())
+    {
+        return Ok(AssemblyKey(value));
+    }
+    let mut sources_checked = vec![format!("env:{ASSEMBLY_KEY_ENV}")];
+    if let Some(path) = config_file {
+        sources_checked.push(format!("file:{}#assembly.key", path.display()));
+    }
+    Err(Error::AssemblyKeyMissing { sources_checked })
 }
 
 /// 설정 파일·캐시 위치 규칙이 갈리는 플랫폼 구분.
@@ -112,6 +156,17 @@ struct ConfigFile {
 #[derive(serde::Deserialize)]
 struct LawSection {
     oc: Option<String>,
+}
+
+/// 열린국회정보 인증키만 읽는 설정 파일 모양. 다른 절(`law` 등)은 읽지 않아 그쪽 형식이 틀려도 막히지 않는다.
+#[derive(serde::Deserialize)]
+struct AssemblyConfigFile {
+    assembly: Option<AssemblySection>,
+}
+
+#[derive(serde::Deserialize)]
+struct AssemblySection {
+    key: Option<String>,
 }
 
 /// 파일이 없으면 `None`. 그 밖의 읽기·해석 실패는 `ConfigUnreadable`이다.

@@ -11,6 +11,9 @@ pub enum Source {
     Nts,
     #[serde(rename = "law.go.kr")]
     Law,
+    /// 열린국회정보 Open API(#74).
+    #[serde(rename = "open.assembly.go.kr")]
+    Assembly,
 }
 
 impl Source {
@@ -18,6 +21,7 @@ impl Source {
         match self {
             Source::Nts => "taxlaw.nts.go.kr",
             Source::Law => "law.go.kr",
+            Source::Assembly => "open.assembly.go.kr",
         }
     }
 }
@@ -36,6 +40,18 @@ impl DateValue {
             8 | 14 => iso_date(raw),
             _ => None,
         };
+        Self {
+            value,
+            raw: raw.to_string(),
+        }
+    }
+
+    /// 열린국회정보의 `YYYY-MM-DD` 원천 값을 날짜로 읽는다(#74). 다른 원천의 `from_source`는 이 형식을 받지 않는다.
+    pub fn from_dashed(raw: &str) -> Self {
+        let bytes = raw.as_bytes();
+        let value = (raw.len() == 10 && raw.is_ascii() && bytes[4] == b'-' && bytes[7] == b'-')
+            .then(|| iso_date(&[&raw[..4], &raw[5..7], &raw[8..]].concat()))
+            .flatten();
         Self {
             value,
             raw: raw.to_string(),
