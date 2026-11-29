@@ -884,7 +884,7 @@ const MAX_DECODE_ROUNDS: usize = 4;
 /// 든 경우를 본다. `MAX_DECODE_ROUNDS`번 풀어도 아직 더 풀리는 값은 끝까지 확인하지 못했으므로
 /// 들어 있는 것으로 본다(오류에 남기지 않고 결과로 돌려주지 않는다).
 /// JSON의 `\uXXXX` 이스케이프는 값을 해석할 때 이미 풀리므로 해석한 문자열에 이 함수를 쓴다.
-fn text_leaks(text: &str, secret: &str) -> bool {
+pub(crate) fn text_leaks(text: &str, secret: &str) -> bool {
     if secret.is_empty() {
         return false;
     }

@@ -3,7 +3,7 @@ mod support;
 use support::assert_matches_schema_def;
 use taxsift_ingest_core::Error;
 use taxsift_ingest_core::model::{
-    DateValue, FullText, FullTextStatus, LocalDateTime, MAX_PAGE, Pagination,
+    DateValue, FullText, FullTextStatus, LocalDateTime, MAX_PAGE, Pagination, Source,
 };
 
 #[test]
@@ -186,5 +186,30 @@ fn pagination_serializes_to_contract_shape() {
         Pagination::new(3, 10, 10, None),
     ] {
         assert_matches_schema_def(&serde_json::to_value(&page).unwrap(), "pagination");
+    }
+}
+
+#[test]
+fn assembly_source_is_named_open_assembly_go_kr() {
+    assert_eq!(Source::Assembly.as_str(), "open.assembly.go.kr");
+    assert_eq!(
+        serde_json::to_value(Source::Assembly).unwrap(),
+        serde_json::json!("open.assembly.go.kr")
+    );
+}
+
+#[test]
+fn dashed_iso_date_from_assembly_keeps_value_and_raw() {
+    let date = DateValue::from_dashed("2022-09-15");
+    assert_eq!(date.value.as_deref(), Some("2022-09-15"));
+    assert_eq!(date.raw, "2022-09-15");
+}
+
+#[test]
+fn dashed_date_that_is_not_a_calendar_date_or_not_dashed_has_no_value() {
+    for raw in ["2022-02-30", "20220915", "2022/09/15", "", "２０２２-09-15"] {
+        let date = DateValue::from_dashed(raw);
+        assert_eq!(date.value, None, "{raw}");
+        assert_eq!(date.raw, raw);
     }
 }

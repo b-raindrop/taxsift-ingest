@@ -18,7 +18,7 @@ pub enum Method {
     PostForm,
 }
 
-/// 인증키는 `query`나 `form`의 `OC`로 넣는다. `Debug`는 그 값을 가린다(AGENTS.md: 키를 로그·오류에 남기지 않는다).
+/// 인증키는 `query`나 `form`에 넣는다(국가법령정보 `OC`, 열린국회정보 `KEY`). `Debug`는 그 값을 가린다(AGENTS.md: 키를 로그·오류에 남기지 않는다).
 #[derive(Clone, PartialEq, Eq)]
 pub struct Request {
     pub method: Method,
@@ -30,14 +30,14 @@ pub struct Request {
     pub timeout: Option<Duration>,
 }
 
-/// 인증키 파라미터 이름. 국가법령정보 API가 쓴다.
-const SECRET_PARAM: &str = "OC";
+/// 인증키 파라미터 이름. 국가법령정보 API는 `OC`, 열린국회정보 Open API는 `KEY`를 쓴다.
+const SECRET_PARAMS: [&str; 2] = ["OC", "KEY"];
 
 fn masked(pairs: &[(String, String)]) -> Vec<(&str, &str)> {
     pairs
         .iter()
         .map(|(k, v)| {
-            let value = if k.eq_ignore_ascii_case(SECRET_PARAM) {
+            let value = if SECRET_PARAMS.iter().any(|s| k.eq_ignore_ascii_case(s)) {
                 "***"
             } else {
                 v.as_str()
