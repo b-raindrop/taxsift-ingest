@@ -89,7 +89,7 @@ pub fn resolve_law_oc(
         }
     }
     if let Some(path) = config_file
-        && let Some(file) = read_config_file(path)?
+        && let Some(file) = read_config_file::<ConfigFile>(path)?
         && let Some(value) = file.law.and_then(|law| law.oc).filter(|v| !v.is_empty())
     {
         return Ok(LawOc(value));
@@ -116,7 +116,7 @@ struct LawSection {
 
 /// 파일이 없으면 `None`. 그 밖의 읽기·해석 실패는 `ConfigUnreadable`이다.
 /// 오류 사유에는 파일 내용을 넣지 않는다. serde 오류 문구는 입력값을 담을 수 있어서 위치와 분류만 남긴다.
-fn read_config_file(path: &Path) -> Result<Option<ConfigFile>, Error> {
+fn read_config_file<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, Error> {
     let unreadable = |reason: String| Error::ConfigUnreadable {
         path: path.to_path_buf(),
         reason,
