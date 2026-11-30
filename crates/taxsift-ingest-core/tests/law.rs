@@ -243,11 +243,11 @@ fn search_row_missing_law_id_is_unexpected_structure() {
 
 // ---------- 전문(현행) ----------
 
-/// 현행 전문 요청 뒤, 법령일련번호를 찾는 시행본 목록 요청이 이어진다.
+/// 현행 전문 요청 뒤, 법령일련번호를 찾는 현행 시행본 목록(`LID`, `nw=3`) 요청이 이어진다.
 fn current_get_client() -> LawClient<FakeTransport> {
     client(FakeTransport::new(vec![
         json_ok(&sample("law-samples/get-eflaw-id.response.json")),
-        json_ok(&fixture("eflaw-list-001561.json")),
+        json_ok(&fixture("eflaw-lid-001561.json")),
     ]))
 }
 
@@ -323,7 +323,8 @@ fn get_current_requests_eflaw_by_id_then_looks_up_serial_no() {
     assert_eq!(param(&sent[0], "MST"), None);
     assert_eq!(sent[1].url, format!("{BASE}/DRF/lawSearch.do"));
     assert_eq!(param(&sent[1], "target"), Some("eflaw"));
-    assert_eq!(param(&sent[1], "query"), Some("상속세 및 증여세법"));
+    assert_eq!(param(&sent[1], "LID"), Some("001561"));
+    assert_eq!(param(&sent[1], "query"), None);
     assert_eq!(param(&sent[1], "nw"), Some("3"));
     assert_eq!(param(&sent[1], "display"), Some("100"));
     assert_oc_only_as_query(fake);
@@ -331,7 +332,8 @@ fn get_current_requests_eflaw_by_id_then_looks_up_serial_no() {
 
 #[test]
 fn get_current_without_matching_current_row_is_unexpected_structure() {
-    let mut list: Value = serde_json::from_str(&fixture("eflaw-list-001561.json")).unwrap();
+    // 시행일자 20240101 행만 있다. 현행 전문의 시행일자 20260102와 같은 행이 없다.
+    let mut list: Value = serde_json::from_str(&fixture("eflaw-lid-001561.json")).unwrap();
     list["LawSearch"]["law"] = json!([list["LawSearch"]["law"][1].clone()]);
     list["LawSearch"]["totalCnt"] = json!("1");
     let client = client(FakeTransport::new(vec![
@@ -367,7 +369,7 @@ fn get_response_without_basic_info_is_unexpected_structure() {
 
 // ---------- 시행본 선택(as_of) ----------
 
-/// 현행 전문(이름 확인) → 시행본 목록 → 선택한 시행본 전문.
+/// 시행본 목록(`LID`) → 선택한 시행본 전문. 현행 전문은 요청하지 않는다(#69).
 fn as_of_get_client(list_pages: Vec<String>) -> LawClient<FakeTransport> {
     as_of_get_client_with_doc(
         list_pages,
@@ -379,8 +381,7 @@ fn as_of_get_client_with_doc(
     list_pages: Vec<String>,
     selected_doc: String,
 ) -> LawClient<FakeTransport> {
-    let mut responses = vec![json_ok(&sample("law-samples/get-eflaw-id.response.json"))];
-    responses.extend(list_pages.iter().map(|p| json_ok(p)));
+    let mut responses: Vec<_> = list_pages.iter().map(|p| json_ok(p)).collect();
     responses.push(json_ok(&selected_doc));
     client(FakeTransport::new(responses))
 }
@@ -396,7 +397,7 @@ fn selected_doc_effective_on(effective: &str) -> String {
 #[test]
 fn get_as_of_picks_latest_version_effective_on_or_before_the_date() {
     let client = as_of_get_client_with_doc(
-        vec![fixture("eflaw-list-001561.json")],
+        vec![fixture("eflaw-lid-001561.json")],
         selected_doc_effective_on("20240101"),
     );
 
@@ -413,7 +414,7 @@ fn get_as_of_picks_latest_version_effective_on_or_before_the_date() {
 
 #[test]
 fn get_as_of_equal_to_effective_date_selects_that_version() {
-    let client = as_of_get_client(vec![fixture("eflaw-list-001561.json")]);
+    let client = as_of_get_client(vec![fixture("eflaw-lid-001561.json")]);
 
     client.get("001561", Some("2023-01-01"), &[]).unwrap();
 
@@ -423,19 +424,35 @@ fn get_as_of_equal_to_effective_date_selects_that_version() {
 }
 
 #[test]
-fn get_as_of_ignores_other_laws_in_the_name_search() {
-    // 003814 행은 시행일자 20230101이고 목록 앞쪽에 있어도 고르지 않는다.
-    let client = as_of_get_client(vec![fixture("eflaw-list-001561.json")]);
+fn get_as_of_version_list_row_of_another_law_is_unexpected_structure() {
+    // LID로 걸렀는데 다른 법령(003814)의 행이 오면 원천이 요청대로 처리하지 않은 것이다. 그 행을 건너뛰어 고르지 않는다.
+    let mut list: Value = serde_json::from_str(&fixture("eflaw-lid-001561.json")).unwrap();
+    list["LawSearch"]["law"][1]["법령ID"] = json!("003814");
+    let client = as_of_get_client(vec![list.to_string()]);
 
-    client.get("001561", Some("2023-06-01"), &[]).unwrap();
+    assert_unexpected_structure(client.get("001561", Some("2023-06-01"), &[]).unwrap_err());
+    assert_eq!(requests(client.transport()).len(), 1);
+}
 
-    let sent = requests(client.transport());
-    assert_eq!(param(sent.last().unwrap(), "MST"), Some("247439"));
+#[test]
+fn get_as_of_of_a_missing_law_id_is_not_found_law_after_one_request() {
+    // 현행 전문을 먼저 읽지 않으므로 없는 법령ID는 시행본 목록이 0건인 것으로 안다(law versions와 같다).
+    let client = as_of_get_client(vec![sample(
+        "law-samples/versions-eflaw-lid-missing.response.json",
+    )]);
+
+    let error = client.get("999999", Some("2023-06-01"), &[]).unwrap_err();
+
+    assert!(
+        matches!(&error, Error::NotFound { target: NotFoundTarget::Law { law_id } } if law_id == "999999"),
+        "{error:?}"
+    );
+    assert_eq!(requests(client.transport()).len(), 1);
 }
 
 #[test]
 fn get_as_of_document_uses_selected_serial_no_and_response_dates() {
-    let client = as_of_get_client(vec![fixture("eflaw-list-001561.json")]);
+    let client = as_of_get_client(vec![fixture("eflaw-lid-001561.json")]);
 
     let doc = client.get("001561", Some("2023-06-01"), &[]).unwrap();
 
@@ -449,32 +466,32 @@ fn get_as_of_document_uses_selected_serial_no_and_response_dates() {
 }
 
 #[test]
-fn get_as_of_request_sequence_is_current_doc_then_version_list_then_selected_doc() {
-    let client = as_of_get_client(vec![fixture("eflaw-list-001561.json")]);
+fn get_as_of_request_sequence_is_version_list_by_law_id_then_selected_doc() {
+    let client = as_of_get_client(vec![fixture("eflaw-lid-001561.json")]);
     client.get("001561", Some("2023-06-01"), &[]).unwrap();
 
     let fake = client.transport();
     let sent = requests(fake);
-    assert_eq!(sent.len(), 3);
-    assert_eq!(sent[0].url, format!("{BASE}/DRF/lawService.do"));
-    assert_eq!(param(&sent[0], "ID"), Some("001561"));
-    assert_eq!(sent[1].url, format!("{BASE}/DRF/lawSearch.do"));
-    assert_eq!(param(&sent[1], "target"), Some("eflaw"));
-    assert_eq!(param(&sent[1], "query"), Some("상속세 및 증여세법"));
-    assert_eq!(param(&sent[1], "nw"), Some("1,2,3"));
-    assert_eq!(param(&sent[1], "display"), Some("100"));
-    assert_eq!(param(&sent[1], "page"), Some("1"));
-    assert_eq!(param(&sent[1], "LID"), None);
-    assert_eq!(sent[2].url, format!("{BASE}/DRF/lawService.do"));
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0].url, format!("{BASE}/DRF/lawSearch.do"));
+    assert_eq!(param(&sent[0], "target"), Some("eflaw"));
+    assert_eq!(param(&sent[0], "LID"), Some("001561"));
+    assert_eq!(param(&sent[0], "query"), None);
+    assert_eq!(param(&sent[0], "nw"), Some("1,2,3"));
+    assert_eq!(param(&sent[0], "display"), Some("100"));
+    assert_eq!(param(&sent[0], "page"), Some("1"));
+    assert_eq!(sent[1].url, format!("{BASE}/DRF/lawService.do"));
+    assert_eq!(param(&sent[1], "MST"), Some("247439"));
+    assert_eq!(param(&sent[1], "ID"), None);
     assert_oc_only_as_query(fake);
 }
 
 #[test]
 fn get_as_of_pages_through_version_list_until_total_is_seen() {
-    let full: Value = serde_json::from_str(&fixture("eflaw-list-001561.json")).unwrap();
+    let full: Value = serde_json::from_str(&fixture("eflaw-lid-001561.json")).unwrap();
     let rows = full["LawSearch"]["law"].as_array().unwrap().clone();
     let page = |rows: &[Value], n: &str| {
-        json!({"LawSearch": {"totalCnt": "4", "page": n, "law": rows}}).to_string()
+        json!({"LawSearch": {"totalCnt": "3", "page": n, "law": rows}}).to_string()
     };
     // 2023-06-01 이하 시행본(247439)은 둘째 쪽에만 있다.
     let client = as_of_get_client(vec![page(&rows[..2], "1"), page(&rows[2..], "2")]);
@@ -482,15 +499,15 @@ fn get_as_of_pages_through_version_list_until_total_is_seen() {
     client.get("001561", Some("2023-06-01"), &[]).unwrap();
 
     let sent = requests(client.transport());
-    assert_eq!(sent.len(), 4);
-    assert_eq!(param(&sent[1], "page"), Some("1"));
-    assert_eq!(param(&sent[2], "page"), Some("2"));
-    assert_eq!(param(&sent[3], "MST"), Some("247439"));
+    assert_eq!(sent.len(), 3);
+    assert_eq!(param(&sent[0], "page"), Some("1"));
+    assert_eq!(param(&sent[1], "page"), Some("2"));
+    assert_eq!(param(&sent[2], "MST"), Some("247439"));
 }
 
 #[test]
 fn get_as_of_before_first_version_is_not_found_version() {
-    let client = as_of_get_client(vec![fixture("eflaw-list-001561.json")]);
+    let client = as_of_get_client(vec![fixture("eflaw-lid-001561.json")]);
 
     let error = client.get("001561", Some("2022-12-31"), &[]).unwrap_err();
 
@@ -506,8 +523,8 @@ fn get_as_of_before_first_version_is_not_found_version() {
 
 /// 시행본 목록 행(법령ID 001561). 목록 fixture의 247439 행에서 일련번호·시행일자·공포일자·공포번호만 바꾼다.
 fn version_row(serial_no: &str, effective: &str, promulgated: &str, number: &str) -> Value {
-    let full: Value = serde_json::from_str(&fixture("eflaw-list-001561.json")).unwrap();
-    let mut row = full["LawSearch"]["law"][3].clone();
+    let full: Value = serde_json::from_str(&fixture("eflaw-lid-001561.json")).unwrap();
+    let mut row = full["LawSearch"]["law"][2].clone();
     row["법령일련번호"] = json!(serial_no);
     row["시행일자"] = json!(effective);
     row["공포일자"] = json!(promulgated);
@@ -641,8 +658,7 @@ fn get_as_of_identical_repeated_row_is_one_version_not_a_tie() {
 #[test]
 fn get_as_of_empty_object_response_is_not_found_version() {
     let client = client(FakeTransport::new(vec![
-        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
-        json_ok(&fixture("eflaw-list-001561.json")),
+        json_ok(&fixture("eflaw-lid-001561.json")),
         json_ok(&sample(
             "law-samples/article-eflaw-id-efyd-empty.response.json",
         )),
@@ -659,8 +675,7 @@ fn get_as_of_empty_object_response_is_not_found_version() {
 #[test]
 fn get_as_of_html_page_for_selected_version_is_not_json() {
     let client = client(FakeTransport::new(vec![
-        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
-        json_ok(&fixture("eflaw-list-001561.json")),
+        json_ok(&fixture("eflaw-lid-001561.json")),
         Ok(response(
             200,
             Some("text/html;charset=UTF-8"),
@@ -701,7 +716,7 @@ fn full_text_with_article_18_2() -> String {
 fn current_article_client(full: &str) -> LawClient<FakeTransport> {
     client(FakeTransport::new(vec![
         json_ok(full),
-        json_ok(&fixture("eflaw-list-001561.json")),
+        json_ok(&fixture("eflaw-lid-001561.json")),
     ]))
 }
 
@@ -748,7 +763,7 @@ fn article_current_requests_full_text_by_id_without_jo() {
 fn article_current_without_branch_matches_article_one_of_the_sample() {
     let client = client(FakeTransport::new(vec![
         json_ok(&sample("law-samples/get-eflaw-id.response.json")),
-        json_ok(&fixture("eflaw-list-001561.json")),
+        json_ok(&fixture("eflaw-lid-001561.json")),
     ]));
 
     let result = client.article("001561", "제1조", None).unwrap();
@@ -773,7 +788,7 @@ fn article_current_ignores_chapter_row_with_same_number() {
     // 전문 행(제1장)도 조문번호가 "1"이다. 제1조는 조문 행이어야 한다.
     let client = client(FakeTransport::new(vec![
         json_ok(&sample("law-samples/get-eflaw-id.response.json")),
-        json_ok(&fixture("eflaw-list-001561.json")),
+        json_ok(&fixture("eflaw-lid-001561.json")),
     ]));
 
     let result = client.article("001561", "1", None).unwrap();
@@ -830,8 +845,7 @@ fn article_current_missing_law_is_not_found_law() {
 
 fn as_of_article_client(article_response: &str) -> LawClient<FakeTransport> {
     client(FakeTransport::new(vec![
-        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
-        json_ok(&fixture("eflaw-list-001561.json")),
+        json_ok(&fixture("eflaw-lid-001561.json")),
         json_ok(article_response),
     ]))
 }
@@ -870,8 +884,8 @@ fn article_as_of_requests_selected_version_with_jo() {
 
     let fake = client.transport();
     let sent = requests(fake);
-    assert_eq!(sent.len(), 3);
-    let last = &sent[2];
+    assert_eq!(sent.len(), 2);
+    let last = &sent[1];
     assert_eq!(last.url, format!("{BASE}/DRF/lawService.do"));
     assert_eq!(param(last, "target"), Some("eflaw"));
     assert_eq!(param(last, "MST"), Some("247439"));
@@ -933,10 +947,9 @@ fn article_as_of_response_without_article_key_is_not_found_article() {
 
 #[test]
 fn article_as_of_before_first_version_is_not_found_version() {
-    let client = client(FakeTransport::new(vec![
-        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
-        json_ok(&fixture("eflaw-list-001561.json")),
-    ]));
+    let client = client(FakeTransport::new(vec![json_ok(&fixture(
+        "eflaw-lid-001561.json",
+    ))]));
 
     let error = client
         .article("001561", "18의2", Some("2020-01-01"))
@@ -1276,7 +1289,7 @@ fn invalid_article_is_rejected_before_any_request() {
 #[test]
 fn leap_day_as_of_is_accepted() {
     let client = as_of_get_client_with_doc(
-        vec![fixture("eflaw-list-001561.json")],
+        vec![fixture("eflaw-lid-001561.json")],
         selected_doc_effective_on("20240101"),
     );
 
@@ -1384,15 +1397,15 @@ fn list_page(total: &str, rows: &[Value]) -> String {
 }
 
 fn list_rows() -> Vec<Value> {
-    let full: Value = serde_json::from_str(&fixture("eflaw-list-001561.json")).unwrap();
+    let full: Value = serde_json::from_str(&fixture("eflaw-lid-001561.json")).unwrap();
     full["LawSearch"]["law"].as_array().unwrap().clone()
 }
 
 #[test]
 fn version_list_ending_early_is_unexpected_structure_not_partial_result() {
     let rows = list_rows();
-    // 전체 4건이라면서 둘째 쪽이 비어 있다. 247439(2023-01-01)는 받지 못한 쪽에 있을 수 있다.
-    let client = as_of_get_client(vec![list_page("4", &rows[..2]), list_page("4", &[])]);
+    // 전체 3건이라면서 둘째 쪽이 비어 있다. 247439(2023-01-01)는 받지 못한 쪽에 있을 수 있다.
+    let client = as_of_get_client(vec![list_page("3", &rows[..2]), list_page("3", &[])]);
 
     assert_unexpected_structure(client.get("001561", Some("2023-06-01"), &[]).unwrap_err());
 }
@@ -1401,21 +1414,8 @@ fn version_list_ending_early_is_unexpected_structure_not_partial_result() {
 fn version_list_repeating_the_same_page_stops_with_unexpected_structure() {
     let rows = list_rows();
     let client = client(FakeTransport::new(vec![
-        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
         json_ok(&list_page("6", &rows[..2])),
         json_ok(&list_page("6", &rows[..2])),
-    ]));
-
-    assert_unexpected_structure(client.get("001561", Some("2023-06-01"), &[]).unwrap_err());
-    assert_eq!(requests(client.transport()).len(), 3);
-}
-
-#[test]
-fn version_list_larger_than_request_budget_fails_without_paging_through() {
-    let rows = list_rows();
-    let client = client(FakeTransport::new(vec![
-        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
-        json_ok(&list_page("100000", &rows)),
     ]));
 
     assert_unexpected_structure(client.get("001561", Some("2023-06-01"), &[]).unwrap_err());
@@ -1423,9 +1423,20 @@ fn version_list_larger_than_request_budget_fails_without_paging_through() {
 }
 
 #[test]
+fn version_list_larger_than_request_budget_fails_without_paging_through() {
+    let rows = list_rows();
+    let client = client(FakeTransport::new(vec![json_ok(&list_page(
+        "100000", &rows,
+    ))]));
+
+    assert_unexpected_structure(client.get("001561", Some("2023-06-01"), &[]).unwrap_err());
+    assert_eq!(requests(client.transport()).len(), 1);
+}
+
+#[test]
 fn as_of_document_with_other_effective_date_than_selected_is_unexpected_structure() {
     // 2025-01-01이면 262111(20240101)을 고르지만 원천이 2023-01-01 시행본을 돌려준다.
-    let client = as_of_get_client(vec![fixture("eflaw-list-001561.json")]);
+    let client = as_of_get_client(vec![fixture("eflaw-lid-001561.json")]);
 
     assert_unexpected_structure(client.get("001561", Some("2025-01-01"), &[]).unwrap_err());
 }
@@ -1433,8 +1444,7 @@ fn as_of_document_with_other_effective_date_than_selected_is_unexpected_structur
 #[test]
 fn as_of_article_with_other_effective_date_than_selected_is_unexpected_structure() {
     let client = client(FakeTransport::new(vec![
-        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
-        json_ok(&fixture("eflaw-list-001561.json")),
+        json_ok(&fixture("eflaw-lid-001561.json")),
         json_ok(&sample(
             "law-samples/article-eflaw-mst-efyd-jo.response.json",
         )),
@@ -1500,14 +1510,33 @@ fn oc_echoed_in_a_model_field_is_rejected_not_returned() {
 }
 
 #[test]
-fn oc_echoed_in_a_name_used_for_the_next_request_stops_before_sending_it() {
+fn oc_echoed_in_the_law_name_is_rejected_not_returned() {
+    // 법령명은 다음 요청에 쓰지 않는다(#69). 원천이 되돌려 준 키가 든 이름은 결과로 내보내지 않는다.
     let mut doc: Value =
         serde_json::from_str(&sample("law-samples/get-eflaw-id.response.json")).unwrap();
     doc["법령"]["기본정보"]["법령명_한글"] = json!(format!("상속세 {OC}"));
-    let client = client(FakeTransport::new(vec![json_ok(&doc.to_string())]));
+    let client = client(FakeTransport::new(vec![
+        json_ok(&doc.to_string()),
+        json_ok(&fixture("eflaw-lid-001561.json")),
+    ]));
 
-    assert_unexpected_structure(client.get("001561", Some("2023-06-01"), &[]).unwrap_err());
-    assert_eq!(requests(client.transport()).len(), 1);
+    let error = client.get("001561", None, &[]).unwrap_err();
+
+    assert!(!format!("{error:?}").contains(OC), "{error:?}");
+    assert_unexpected_structure(error);
+}
+
+#[test]
+fn current_version_list_row_of_another_law_is_unexpected_structure() {
+    // 현행 시행본 목록도 LID로 받는다. 다른 법령의 행은 건너뛰지 않고 형식 오류다.
+    let mut list: Value = serde_json::from_str(&fixture("eflaw-lid-001561.json")).unwrap();
+    list["LawSearch"]["law"][1]["법령ID"] = json!("003814");
+    let client = client(FakeTransport::new(vec![
+        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
+        json_ok(&list.to_string()),
+    ]));
+
+    assert_unexpected_structure(client.get("001561", None, &[]).unwrap_err());
 }
 
 #[test]
@@ -1553,17 +1582,14 @@ fn oc_equal_to_a_field_name_does_not_break_a_normal_response() {
 
 #[test]
 fn serial_no_echoing_oc_in_version_list_is_rejected_before_the_next_request() {
-    let mut list: Value = serde_json::from_str(&fixture("eflaw-list-001561.json")).unwrap();
+    let mut list: Value = serde_json::from_str(&fixture("eflaw-lid-001561.json")).unwrap();
     for row in list["LawSearch"]["law"].as_array_mut().unwrap() {
         row["법령일련번호"] = json!(OC);
     }
-    let client = client(FakeTransport::new(vec![
-        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
-        json_ok(&list.to_string()),
-    ]));
+    let client = client(FakeTransport::new(vec![json_ok(&list.to_string())]));
 
     assert_unexpected_structure(client.get("001561", Some("2023-06-01"), &[]).unwrap_err());
-    assert_eq!(requests(client.transport()).len(), 2);
+    assert_eq!(requests(client.transport()).len(), 1);
 }
 
 #[test]
@@ -1580,18 +1606,15 @@ fn omitted_source_message_never_contains_the_oc_even_if_oc_is_in_the_notice_word
 
 /// 숫자로만 된 OC가 시행본 목록의 `field`로 되돌아오면, 다음 요청을 보내기 전에 거절한다.
 fn numeric_oc_echoed_in_version_field_is_not_sent(oc_value: &str, field: &str) {
-    let mut list: Value = serde_json::from_str(&fixture("eflaw-list-001561.json")).unwrap();
+    let mut list: Value = serde_json::from_str(&fixture("eflaw-lid-001561.json")).unwrap();
     for row in list["LawSearch"]["law"].as_array_mut().unwrap() {
         row[field] = json!(oc_value);
     }
-    let fake = FakeTransport::new(vec![
-        json_ok(&sample("law-samples/get-eflaw-id.response.json")),
-        json_ok(&list.to_string()),
-    ]);
+    let fake = FakeTransport::new(vec![json_ok(&list.to_string())]);
     let client = client_with_oc(oc_value, fake);
 
     assert_unexpected_structure(client.get("001561", Some("2099-12-31"), &[]).unwrap_err());
-    assert_eq!(requests(client.transport()).len(), 2);
+    assert_eq!(requests(client.transport()).len(), 1);
 }
 
 #[test]
@@ -2033,7 +2056,7 @@ fn extras_body() -> Value {
 fn extras_client(body: &Value) -> LawClient<FakeTransport> {
     client(FakeTransport::new(vec![
         json_ok(&body.to_string()),
-        json_ok(&fixture("eflaw-list-001561.json")),
+        json_ok(&fixture("eflaw-lid-001561.json")),
     ]))
 }
 
@@ -2239,7 +2262,7 @@ fn malformed_requested_parts_are_unexpected_structure() {
 #[test]
 fn as_of_parts_come_from_the_selected_version_without_extra_requests() {
     let client = as_of_get_client_with_doc(
-        vec![fixture("eflaw-list-001561.json")],
+        vec![fixture("eflaw-lid-001561.json")],
         sample("law-samples/get-eflaw-mst-efyd-extras.response.json"),
     );
 
@@ -2247,7 +2270,7 @@ fn as_of_parts_come_from_the_selected_version_without_extra_requests() {
         .get("001561", Some("2023-06-01"), &ALL_PARTS)
         .unwrap();
 
-    assert_eq!(requests(client.transport()).len(), 3);
+    assert_eq!(requests(client.transport()).len(), 2);
     let provisions = doc.supplementary_provisions.unwrap();
     assert_eq!(provisions.items[2].key, "2022123119195");
     assert_eq!(provisions.items[2].promulgation_no, "19195");

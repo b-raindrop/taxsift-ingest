@@ -1,12 +1,13 @@
 {
-  "_note": "직접 만든 fixture(crafted). law-samples/search-eflaw-versions는 법령ID 001561 행이 없어 형식만 따라 썼다. 값은 시행본 선택 규칙 검증용이며 실제 이력이 아니다. 003814 행은 같은 검색어에 걸린 다른 법령이다.",
+  "_note": "직접 만든 fixture(crafted). lawSearch.do?target=eflaw&LID=001561&nw=1,2,3&sort=efdes 목록의 모양(law-samples/versions-eflaw-lid)을 따랐다. 값은 시행본 선택 규칙 검증용이며 실제 이력이 아니다. LID 목록이라 모든 행의 법령ID가 001561이다.",
   "LawSearch": {
-    "totalCnt": "4",
-    "numOfRows": "4",
+    "totalCnt": "3",
+    "numOfRows": "3",
     "page": "1",
     "resultCode": "00",
     "resultMsg": "success",
     "target": "eflaw",
+    "키워드": "*",
     "section": "lawNm",
     "law": [
       {
@@ -19,18 +20,6 @@
         "법령ID": "001561",
         "시행일자": "20260102",
         "공포일자": "20251001",
-        "법령약칭명": ""
-      },
-      {
-        "현행연혁코드": "현행",
-        "법령일련번호": "290845",
-        "법령명한글": "상속세 및 증여세법 시행령",
-        "법령구분명": "대통령령",
-        "공포번호": "36741",
-        "제개정구분명": "일부개정",
-        "법령ID": "003814",
-        "시행일자": "20230101",
-        "공포일자": "20261001",
         "법령약칭명": ""
       },
       {
