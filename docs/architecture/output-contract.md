@@ -68,7 +68,7 @@
 
 네 키는 모두 필수이고, 다른 키는 넣지 않는다.
 
-"원천 읽기"는 국세법령정보시스템 `action.do` 요청 하나, 법령 `lawSearch.do`·`lawService.do` 호출 하나, 또는 열린국회정보 Open API 호출 하나(1.8 예정)다. 법령 `--as-of`는 읽기 여러 개가 필요하다. 캐시는 국세법령정보시스템 읽기에만 쓴다. 법령과 `case`(1.7), `bill`(1.8 예정)은 인증키를 쓰는 원천이라 캐시하지 않는다(cli-spec.md 12절).
+"원천 읽기"는 국세법령정보시스템 `action.do` 요청 하나, 법령 `lawSearch.do`·`lawService.do` 호출 하나, 또는 열린국회정보 Open API 호출 하나(1.8)다. 법령 `--as-of`는 읽기 여러 개가 필요하다. 캐시는 국세법령정보시스템 읽기에만 쓴다. 법령과 `case`(1.7), `bill`(1.8)은 인증키를 쓰는 원천이라 캐시하지 않는다(cli-spec.md 12절).
 
 | `cache` | 뜻 |
 |---|---|
@@ -226,7 +226,7 @@
 
 - 국세 검색의 `total`은 `top[0].categoryMap.SUB_ID_CATEGORY`에서 `--type`의 코드(`001_<코드>`) 행의 `count`다(#1 5절). 그 행이 없으면 `null`이다. 다만 결과가 0건이고 목록 자체가 비어 있으면 0이다(#1 5절의 빈 결과).
 - 법령 검색의 `total`은 `LawSearch.totalCnt`다(#2 5절).
-- 의안 검색(`bill_search_result`, 1.8 예정)의 `total`은 `ALLBILLV2`의 `head[0].list_total_count`다. 결과 없음(최상위 `RESULT.CODE` `INFO-200`)이면 0이다. `has_more`·`next_page`는 아래 규칙을 따른다.
+- 의안 검색(`bill_search_result`, 1.8)의 `total`은 `ALLBILLV2`의 `head[0].list_total_count`다. 결과 없음(최상위 `RESULT.CODE` `INFO-200`)이면 0이다. `has_more`·`next_page`는 아래 규칙을 따른다.
 - `has_more`는 `total`을 알면 `page × limit < total`이다. `total`이 `null`이면 `returned`가 `limit`보다 작을 때 `false`, 같을 때 `null`(알 수 없음)이다.
 - `next_page`는 `has_more`가 `false`가 아니고 `page + 1`이 1,000 이하일 때 `page + 1`이다. `has_more`가 `null`이면 그 페이지는 비어 있을 수 있다.
 - `has_more`가 `true`인데 `next_page`가 `null`이면 페이지 상한(cli-spec.md 5절의 `--page` 최댓값)에 걸린 것이다. 더 넘기지 말고 검색어나 날짜 범위를 좁힌다.
@@ -364,9 +364,9 @@
   - `types[]`에 `{group: "case", value: "court", code: "prec", name: "법원 판결"}`과 `{group: "case", value: "constitutional", code: "detc", name: "헌법재판소 결정"}`을 넣는다(`status` `supported`, `issue` `null`). 다른 그룹의 `code`는 국세 문서구분 코드이고, `case`의 `code`는 원천 `target` 값이다. 스키마는 `group`이 `case`일 때 `value`를 `court`·`constitutional`, `code`를 `prec`·`detc`로만 받는다.
   - `config.law_oc`는 `law`와 `case` 명령이 함께 쓴다.
 
-### 의안 (`bill`, 1.8 예정)
+### 의안 (`bill`, 1.8)
 
-`bill search`와 `bill get`의 출력이다(#74, cli-spec.md 8절 "의안"). 이 절은 명세다. `schema_version`, 스키마, 예시, 변경 기록은 #74의 CLI PR에서 1.8로 올린다. `source`는 `open.assembly.go.kr`이고, 최상위 `attribution`(`"열린국회정보"`)을 항상 넣는다(이용약관 제7조의 출처 표시).
+`bill search`와 `bill get`의 출력이다(#74, cli-spec.md 8절 "의안"). `source`는 `open.assembly.go.kr`이고, 최상위 `attribution`(`"열린국회정보"`)을 항상 넣는다(이용약관 제7조의 출처 표시).
 
 | `kind` | 명령 | 본문 필드 |
 |---|---|---|
@@ -411,12 +411,12 @@
 - 줄 정리: `\r\n`과 `\r`을 줄바꿈으로 보고, 줄마다 앞뒤 공백을 지우고 빈 줄을 뺀 뒤 `\n`으로 잇는다(위 부칙·개정문·제개정이유와 같은 규칙). 그 밖의 글자는 바꾸지 않는다. 원천의 깨진 문자도 그대로 둔다(17대 표본의 `？`).
 - `proposal_reason`은 자르지 않는다. 실측한 원천 `SUMMARY`는 688~2,804자였다(줄 정리 전, 표본 5건).
 - `meetings.total`과 `merged_bills.total`은 `items`의 건수다. 원천 `list_total_count`만큼 모두 받았을 때만 출력한다(cli-spec.md 8절). 결과 없음이면 `{total: 0, items: []}`다.
-- 오류 상세(1.8 예정):
+- 오류 상세(1.8부터):
   - 없는 의안은 `not_found`다. `target`은 `bill`이고 선택 키로 `id`를 넣는다.
   - 지원 대수 밖이거나 의안정보 통합 API에 없는 의안(본회의 수정안 등)은 `unsupported`다. `argument`는 `--id`, `value`는 입력, `supported_values`는 지원 대수 `"17"`~`"22"`, `issue`는 `null`이다. 두 경우는 `message`로 구분한다.
   - 열린국회정보 인증 오류는 `source_auth`다. `source`는 `open.assembly.go.kr`, `source_result`는 원천 코드(`ERROR-290`, `ERROR-990`, `INFO-300`), `source_message`는 원천 문구다.
   - 그 밖의 원천 오류(`ERROR-*`)는 `source_error`다. 1.8부터 `details`에 선택 키 `source_result`(원천 코드, 예: `ERROR-337`)를 넣는다.
-- `capabilities`(1.8 예정):
+- `capabilities`(1.8부터):
   - `commands[]`에 `bill search`, `bill get`이 들어간다. `source`는 `open.assembly.go.kr`이다. `constraints[]`에 인증키가 필요하다는 것과 `not cached; --no-cache is not accepted`를 적는다.
   - `config.assembly_key`를 더한다. 구조는 `config.law_oc`와 같다(`env` `["TAXSIFT_INGEST_ASSEMBLY_KEY"]`, `file` `~/.config/taxsift-ingest/config.json`, `file_key` `assembly.key`).
   - `bill`은 `--type`이 없어 `types[]`에 넣지 않는다.
@@ -506,11 +506,11 @@
 
 ## 11. 버전과 호환성
 
-- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.7이다(변경 기록 참고).
+- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.8이다(변경 기록 참고).
 - minor를 올리는 변경: 선택 필드나 객체 안의 키 추가, enum 값 추가(`kind`, `error.code`, 자료 유형 등), `null`만 오던 필드에 다른 타입 추가(`attachments`).
 - major를 올리는 변경: 필드 삭제·이름 변경, 타입 변경, 필드 의미 변경, 종료 코드 대응 변경.
-- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`, 1.2의 `config.cache_dir`, 1.3의 `decision_type_name`·`instance`, 1.4의 `request.related_offset`·`related_limit`와 `related_documents.offset`·`returned`·`next_offset`, 1.6의 법령 전문 `request.include`와 `supplementary_provisions`·`amendment_text`·`revision_reason`이 이 경우다). 새 `kind`(1.5의 `law_version_list`, 1.7의 `case_search_result`·`case_document`)는 이전 출력에 없던 것이라 스키마가 `kind`와 버전 조합으로 거른다. 1.7의 두 `kind`는 1.0~1.6으로 표시한 문서에 오면 거절한다.
-- 오류 상세에 더한 값은 `kind`와 달리 버전으로 거르지 않는다. 1.7의 `not_found.details.target` 값 `case`, `ambiguous`·`lookup_incomplete`의 `candidates[]`에 오는 `case_item`, `lookup_incomplete.checked[].collection` 값 `prec`·`detc`는 1.0~1.6으로 표시한 오류 문서에도 스키마가 받는다. enum 값과 후보 모양의 추가를 minor 변경으로 보는 위 정책을 따른 것이다. 버전으로 거르는 것은 새 `kind`뿐이다.
+- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`, 1.2의 `config.cache_dir`, 1.3의 `decision_type_name`·`instance`, 1.4의 `request.related_offset`·`related_limit`와 `related_documents.offset`·`returned`·`next_offset`, 1.6의 법령 전문 `request.include`와 `supplementary_provisions`·`amendment_text`·`revision_reason`, 1.8의 `config.assembly_key`가 이 경우다). 새 `kind`(1.5의 `law_version_list`, 1.7의 `case_search_result`·`case_document`, 1.8의 `bill_search_result`·`bill_document`)는 이전 출력에 없던 것이라 스키마가 `kind`와 버전 조합으로 거른다. 1.7의 두 `kind`는 1.0~1.6으로, 1.8의 두 `kind`는 1.0~1.7로 표시한 문서에 오면 거절한다.
+- 오류 상세에 더한 값은 `kind`와 달리 버전으로 거르지 않는다. 1.7의 `not_found.details.target` 값 `case`, `ambiguous`·`lookup_incomplete`의 `candidates[]`에 오는 `case_item`, `lookup_incomplete.checked[].collection` 값 `prec`·`detc`는 1.0~1.6으로 표시한 오류 문서에도 스키마가 받는다. 1.8의 `not_found.details.target` 값 `bill`, `source_auth`·`source_error`·`source_format`·`network`의 `source` 값 `open.assembly.go.kr`, `source_error.details.source_result`도 같다. enum 값과 후보 모양의 추가를 minor 변경으로 보는 위 정책을 따른 것이다. 버전으로 거르는 것은 새 `kind`뿐이다.
 - 에이전트는 모르는 필드를 무시하고, 모르는 enum 값은 "알 수 없음"으로 처리한다. 모르는 `error.code`는 `exit_code`와 `retryable`로 판단한다.
 - 스키마는 `additionalProperties: false`로 엄격하게 둔다. 구현이 계약에 없는 필드를 내보내면 #5의 검증 테스트가 실패해야 하기 때문이다. 필드를 추가할 때는 스키마와 이 문서를 함께 고치고 minor를 올린다.
 - major 버전이 바뀌면 `schemas/`에 이전 버전을 남기지 않고 Git 기록으로 추적한다. 배포가 시작되면(#14) 이 방침을 다시 정한다.
@@ -527,6 +527,7 @@
 | 1.5 | 시행본 목록(#53). 명령 `law versions --law-id`와 새 `kind` `law_version_list`(`request.law_id`, `total`, `items[]`)를 더했다. `items[]`는 기존 `law_version` 구조다. 새 `kind`라 이전 출력에는 영향이 없다. `capabilities`에 명령 `law versions`가 생겼다. 예시 `law-versions.json`을 더했고, 예시 파일은 모두 `"1.5"`이다 |
 | 1.6 | 부칙·개정문·제개정이유(#52). `law get`에 반복 인자 `--include`(`supplementary-provisions`, `amendment-text`, `revision-reason`)를 더했다. `law_document`의 `request`에 `include`를, 결과에 `supplementary_provisions`(`{status, items[]}`), `amendment_text`·`revision_reason`(`{status, text}`)을 더했다. 요청하지 않은 항목은 `null`이고, `--include`가 없으면 1.5와 같은 값에 네 필드만 더해진다. 네 필드는 1.6 출력에 항상 들어 있어 스키마가 `schema_version`이 1.0~1.5가 아닐 때만 필수로 요구한다. 스키마는 `include`에 든 항목만 객체이고 나머지는 `null`인지도 확인한다. `capabilities`의 `law get`에 인자 `--include`와 제약 문장이 생겼다. 예시 `law-document-extras.json`을 더했고, 예시 파일은 모두 `"1.6"`이다 |
 | 1.7 | 판례·헌재결정례(#60). 명령 `case search`, `case get`과 새 `kind` `case_search_result`(`request`, `pagination`, `items[]`), `case_document`(`request`, `case`, `holdings`, `summary`, `referenced_provisions`, `referenced_cases`, `target_provisions`, `full_text`)를 더했다. 두 `kind`는 최상위 `attribution`을 항상 담는다. `items[]`와 `case`는 새 구조 `case_item`이다. 새 `kind`라 이전 출력에는 영향이 없다. 오류 상세에서 `not_found.target`에 `case`를, `ambiguous`와 `lookup_incomplete`의 `candidates[]`에 `case_item`을(국세 후보 구조와 둘 중 하나), `lookup_incomplete.checked[].collection`에 `prec`·`detc`를 더했다. 국세 후보에 `produced_date`·`producing_org`를 요구하는 1.3 규칙은 국세 후보에만 걸린다. `capabilities`에 명령 `case search`, `case get`과 `types[]`의 그룹 `case`(`court`, `constitutional`)가 생겼다. 예시 `case-search.json`, `case-document.json`, `case-document-constitutional.json`, `error-case-ambiguous.json`을 더했고, 예시 파일은 모두 `"1.7"`이다 |
+| 1.8 | 의안(#74). 명령 `bill search`, `bill get`과 새 `kind` `bill_search_result`(`request`, `pagination`, `items[]`), `bill_document`(`request`, `bill`, `process`, `report_links`, `proposal_reason`, `meetings`, `merged_bills`)를 더했다. 두 `kind`는 `source` `open.assembly.go.kr`과 최상위 `attribution` `"열린국회정보"`를 항상 담는다. `items[]`와 `bill`은 새 구조 `bill_item`이다. `bill get`의 `request.include`에 든 항목만 객체이고 나머지는 `null`인지 스키마가 확인한다. 새 `kind`라 이전 출력에는 영향이 없다. 오류 상세에서 `not_found.target`에 `bill`을, `source_auth.source`와 다른 원천 오류의 `source`에 `open.assembly.go.kr`을, `source_error`에 선택 키 `source_result`를 더했다. `capabilities`에 명령 `bill search`, `bill get`과 `config.assembly_key`가 생겼다. `config.assembly_key`는 1.8부터 필수다. `bill`은 `--type`이 없어 `types[]`는 그대로다. 예시 `bill-search.json`, `bill-document.json`, `bill-document-merged.json`, `error-bill-unsupported.json`을 더했고, 예시 파일은 모두 `"1.8"`이다 |
 
 ## 12. 예시
 
@@ -549,8 +550,12 @@
 | `case-search.json` | `case search 상속세 --type constitutional --scope body --limit 3` | stdout | 0 | 실측 표본(`detc-search-body-text`). `retrieved_at`은 예시 값이다. 두 번째 행의 `종국일자` `"0"`은 `value`가 `null`인 날짜의 예다 |
 | `case-document.json` | `case get --type court --id 618305 --max-chars 100` | stdout | 0 | 실측 표본(`prec-get-supreme`). 판결요지·참조판례가 빈 문자열이라 `not_provided`이고 `target_provisions`는 `null`이다. 본문은 표본에서 이미 줄였다 |
 | `case-document-constitutional.json` | `case get --type constitutional --id 17614 --max-chars 120` | stdout | 0 | 실측 표본(`detc-get-tax`). `summary`는 `결정요지`, `target_provisions`는 `심판대상조문`이다 |
+| `bill-search.json` | `bill search "상속세 및 증여세법" --assembly 21 --result passed` | stdout | 0 | 실측 표본(`allbill-result-passed`, 4건). `retrieved_at`은 예시 값이다 |
+| `bill-document.json` | `bill get --id PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8 --include proposal-reason --include meetings --include merged-bills` | stdout | 0 | 실측 표본(`receipt-jongbu`, `allbill-jongbu`, `summary-jongbu`, `judge-conf-keyed`). 대안이 아니어서 반영된 의안은 결과 없음(`INFO-200`)으로 `{total: 0, items: []}`이다 |
+| `bill-document-merged.json` | `bill get --id PRC_H2N1X1L1J2H9P1B8E5L5T2X2B3N2N5 --include merged-bills` | stdout | 0 | 실측 표본(`allbill-alternative`, `bill-search-alternative-ref`, 반영된 의안 18건). 접수(`BILLRCPV2`) 응답은 표본이 없어 시험에서 만든 행을 썼다 |
 | `error-invalid-argument.json` | `ruling search 상속주택 --type inquiry --limit 500` | stderr | 2 | cli-spec.md 11절 |
 | `error-unsupported.json` | `ruling get --id 200000000000024111`(원천 문서구분 코드가 `04`인 경우) | stderr | 2 | 가상. 표본(`detail-advance-ruling`)에서 문서구분 코드만 바꿨다 |
+| `error-bill-unsupported.json` | `bill get --id PRC_K2C2I1Y2A2F3F1P6M3H1J0V4Z8Y3U0` | stderr | 2 | 실측 표본(`amendment-receipt-empty`, `detail-sangsok-amendment`). 의안정보 통합 API에 없는 본회의 수정안이다 |
 | `error-config-missing.json` | `law search 상속세` (키 없음) | stderr | 3 | cli-spec.md 8절 |
 | `error-not-found.json` | `ruling get --id 999999999999999999` | stderr | 4 | 실측(`detail-missing-id`) |
 | `error-ambiguous.json` | `ruling get --number 서면-2025-법규재산-4289` | stderr | 5 | 가상. 두 번째 후보는 만든 값이다 |
@@ -579,4 +584,3 @@
 - #12(완료): 판례·심사청구의 안내 문장은 `notice_only`, 심판청구의 주문은 `provided`로 확인했다(2026-11-21 실측).
 - #19: 법령 출력. 현행 조문의 `effective_date`를 `eflaw` 기준으로 채운다(7절).
 - 예정: 원문 HTML을 그대로 출력하는 옵션, 첨부 정보(`attachments`).
-- #74: 의안 출력(7절 "의안")의 스키마·예시·변경 기록과 `schema_version` 1.8.

@@ -28,6 +28,13 @@ fn main() {
                 config::default_config_path(platform, env_var).as_deref(),
             )
         }),
+        assembly: Box::new(UreqTransport::new(DEFAULT_TIMEOUT)),
+        assembly_key: Box::new(move || {
+            config::resolve_assembly_key(
+                env_var,
+                config::default_config_path(platform, env_var).as_deref(),
+            )
+        }),
         clock: Rc::new(SystemClock),
         monotonic: Rc::new(MonotonicClock::new()),
         sleeper: Rc::new(ThreadSleeper),

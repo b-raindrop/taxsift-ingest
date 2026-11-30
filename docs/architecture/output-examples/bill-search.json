@@ -1,0 +1,149 @@
+{
+  "schema_version": "1.8",
+  "kind": "bill_search_result",
+  "source": "open.assembly.go.kr",
+  "request": {
+    "query": "상속세 및 증여세법",
+    "assembly": 21,
+    "proposer_kind": null,
+    "result": "passed",
+    "page": 1,
+    "limit": 10
+  },
+  "retrieved_at": "2026-11-29T05:00:00Z",
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "returned": 4,
+    "total": 4,
+    "has_more": false,
+    "next_page": null
+  },
+  "items": [
+    {
+      "id": "PRC_K2K3Q1M1B3H0H1A0J0P7R0D8V6C8Z2",
+      "bill_no": "2125697",
+      "assembly": 21,
+      "name": "상속세 및 증여세법 일부개정법률안(대안)",
+      "bill_kind": "법률안",
+      "proposer": {
+        "kind": "committee-chair",
+        "kind_name": "위원장",
+        "name": "기획재정위원장"
+      },
+      "proposed_date": {
+        "value": "2023-12-01",
+        "raw": "2023-12-01"
+      },
+      "committee": "기획재정위원회",
+      "plenary_result": "원안가결",
+      "plenary_decided_date": {
+        "value": "2023-12-21",
+        "raw": "2023-12-21"
+      },
+      "promulgation": {
+        "law_name": "상속세 및 증여세법",
+        "date": {
+          "value": "2023-12-31",
+          "raw": "2023-12-31"
+        },
+        "number": "19932"
+      },
+      "detail_url": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_K2K3Q1M1B3H0H1A0J0P7R0D8V6C8Z2"
+    },
+    {
+      "id": "ARC_H2X2A0T9Z0A1J1J1P1F1G5F4V4Y0C0",
+      "bill_no": "2117152",
+      "assembly": 21,
+      "name": "상속세 및 증여세법 일부개정법률안",
+      "bill_kind": "법률안",
+      "proposer": {
+        "kind": "government",
+        "kind_name": "정부",
+        "name": "정부"
+      },
+      "proposed_date": {
+        "value": "2022-09-01",
+        "raw": "2022-09-01"
+      },
+      "committee": "기획재정위원회",
+      "plenary_result": "수정가결",
+      "plenary_decided_date": {
+        "value": "2022-12-23",
+        "raw": "2022-12-23"
+      },
+      "promulgation": {
+        "law_name": "상속세 및 증여세법",
+        "date": {
+          "value": "2022-12-31",
+          "raw": "2022-12-31"
+        },
+        "number": "19195"
+      },
+      "detail_url": "https://likms.assembly.go.kr/bill/billDetail.do?billId=ARC_H2X2A0T9Z0A1J1J1P1F1G5F4V4Y0C0"
+    },
+    {
+      "id": "PRC_H2N1X1L1J2H9P1B8E5L5T2X2B3N2N5",
+      "bill_no": "2113613",
+      "assembly": 21,
+      "name": "상속세 및 증여세법 일부개정법률안(대안)",
+      "bill_kind": "법률안",
+      "proposer": {
+        "kind": "committee-chair",
+        "kind_name": "위원장",
+        "name": "기획재정위원장"
+      },
+      "proposed_date": {
+        "value": "2021-12-01",
+        "raw": "2021-12-01"
+      },
+      "committee": "기획재정위원회",
+      "plenary_result": "원안가결",
+      "plenary_decided_date": {
+        "value": "2021-12-02",
+        "raw": "2021-12-02"
+      },
+      "promulgation": {
+        "law_name": "상속세 및 증여세법",
+        "date": {
+          "value": "2021-12-21",
+          "raw": "2021-12-21"
+        },
+        "number": "18591"
+      },
+      "detail_url": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_H2N1X1L1J2H9P1B8E5L5T2X2B3N2N5"
+    },
+    {
+      "id": "PRC_C2L0U1R2K0C1A0G0J1W0C1G3N3H5M4",
+      "bill_no": "2105952",
+      "assembly": 21,
+      "name": "상속세 및 증여세법 일부개정법률안(대안)",
+      "bill_kind": "법률안",
+      "proposer": {
+        "kind": "committee-chair",
+        "kind_name": "위원장",
+        "name": "기획재정위원장"
+      },
+      "proposed_date": {
+        "value": "2020-12-01",
+        "raw": "2020-12-01"
+      },
+      "committee": "기획재정위원회",
+      "plenary_result": "원안가결",
+      "plenary_decided_date": {
+        "value": "2020-12-02",
+        "raw": "2020-12-02"
+      },
+      "promulgation": {
+        "law_name": "상속세 및 증여세법",
+        "date": {
+          "value": "2020-12-22",
+          "raw": "2020-12-22"
+        },
+        "number": "17654"
+      },
+      "detail_url": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_C2L0U1R2K0C1A0G0J1W0C1G3N3H5M4"
+    }
+  ],
+  "attribution": "열린국회정보"
+}

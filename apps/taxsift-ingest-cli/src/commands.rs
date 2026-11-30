@@ -5,6 +5,9 @@ use std::time::{Duration, UNIX_EPOCH};
 use clap::ValueEnum;
 use serde_json::{Value, json};
 use taxsift_ingest_core::Error;
+use taxsift_ingest_core::assembly::{
+    self, AssemblyClient, BillPart, BillSearchQuery, MAX_ASSEMBLY, MIN_ASSEMBLY,
+};
 use taxsift_ingest_core::cache::{self, CACHE_FILE_NAME};
 use taxsift_ingest_core::config::LawOc;
 use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
@@ -17,9 +20,10 @@ use taxsift_ingest_core::nts::{
 use taxsift_ingest_core::session::Session;
 
 use crate::cli::{
-    CacheCommand, CaseCommand, CaseGetArgs, CaseSearchArgs, Cli, Command, Format, GetArgs,
-    LawArticleArgs, LawCommand, LawGetArgs, LawSearchArgs, LawVersionsArgs, PrecedentCommand,
-    PrecedentType, RulingCommand, RulingType, SearchArgs,
+    BillCommand, BillGetArgs, BillSearchArgs, CacheCommand, CaseCommand, CaseGetArgs,
+    CaseSearchArgs, Cli, Command, Format, GetArgs, LawArticleArgs, LawCommand, LawGetArgs,
+    LawSearchArgs, LawVersionsArgs, PrecedentCommand, PrecedentType, RulingCommand, RulingType,
+    SearchArgs,
 };
 use crate::errors::{self, CliError};
 use crate::{Context, SCHEMA_VERSION, capabilities, spec, timefmt};
@@ -138,6 +142,12 @@ pub fn execute(cli: &Cli, ctx: &Context, session: &Session) -> Result<Value, Cli
         Command::Case {
             command: CaseCommand::Get(args),
         } => case_get(args, env),
+        Command::Bill {
+            command: BillCommand::Search(args),
+        } => bill_search(args, env),
+        Command::Bill {
+            command: BillCommand::Get(args),
+        } => bill_get(args, env),
         Command::Cache { .. } if cli.format == Format::Text => {
             Err(errors::json_only(command_name(&cli.command)))
         }
@@ -159,6 +169,10 @@ fn command_name(command: &Command) -> &'static str {
         Command::Case { command } => match command {
             CaseCommand::Search(_) => "case search",
             CaseCommand::Get(_) => "case get",
+        },
+        Command::Bill { command } => match command {
+            BillCommand::Search(_) => "bill search",
+            BillCommand::Get(_) => "bill get",
         },
         Command::Law { command } => match command {
             LawCommand::Search(_) => "law search",
@@ -746,5 +760,100 @@ fn case_get(args: &CaseGetArgs, env: &Env) -> Result<Value, CliError> {
     output["referenced_cases"] = json!(document.referenced_cases);
     output["target_provisions"] = json!(document.target_provisions);
     output["full_text"] = json!(document.full_text);
+    Ok(output)
+}
+
+// ---------- bill ----------
+
+/// 의안 출력에 항상 남기는 출처(출력 계약 7절 "의안", 열린국회정보 이용약관 제7조).
+const ASSEMBLY_ATTRIBUTION: &str = "열린국회정보";
+
+/// 인자 검증을 마친 뒤에만 부른다. 키가 없으면 요청 전에 `config_missing`이다.
+fn assembly_client<'a>(
+    env: &'a Env,
+    command: &str,
+) -> Result<AssemblyClient<impl Transport + 'a>, CliError> {
+    let key = (env.ctx.assembly_key)().map_err(|e| errors::from_core(&e, command))?;
+    let transport = env.session.transport(
+        Borrowed(&*env.ctx.assembly),
+        Source::Assembly,
+        assembly::MIN_REQUEST_INTERVAL,
+    );
+    Ok(AssemblyClient::new(transport, assembly::BASE_URL, key)
+        .with_diagnostics(env.session.diagnostics()))
+}
+
+fn assembly_envelope(kind: &str, request: Value, env: &Env) -> Value {
+    let mut document = envelope(kind, Source::Assembly.as_str(), request, env);
+    document["attribution"] = json!(ASSEMBLY_ATTRIBUTION);
+    document
+}
+
+/// clap은 `--assembly`를 다른 정수 인자처럼 u32로 받는다. u8에 들지 않는 값은 core와 같은 범위 오류다.
+fn assembly_number(value: u32) -> Result<u8, Error> {
+    u8::try_from(value).map_err(|_| Error::InvalidArgument {
+        argument: "--assembly",
+        value: value.to_string(),
+        reason: format!("{MIN_ASSEMBLY} 이상 {MAX_ASSEMBLY} 이하여야 한다"),
+    })
+}
+
+/// `bill search`: 대수와 의안명으로 의안 검색(#74). 원천 읽기 1회.
+fn bill_search(args: &BillSearchArgs, env: &Env) -> Result<Value, CliError> {
+    let fail = |e: &Error| errors::from_core(e, "bill search");
+    let number = assembly_number(args.assembly).map_err(|e| fail(&e))?;
+    let query = assembly::validate_bill_search(&args.query, number, args.page, args.limit)
+        .map_err(|e| fail(&e))?;
+    let request = BillSearchQuery {
+        query: query.to_string(),
+        assembly: number,
+        proposer_kind: args.proposer_kind.map(Into::into),
+        result: args.result.map(Into::into),
+        page: args.page,
+        limit: args.limit,
+    };
+    let result = assembly_client(env, "bill search")?
+        .bill_search(&request)
+        .map_err(|e| fail(&e))?;
+    let mut document = assembly_envelope(
+        "bill_search_result",
+        json!({
+            "query": request.query,
+            "assembly": request.assembly,
+            "proposer_kind": request.proposer_kind,
+            "result": request.result,
+            "page": request.page,
+            "limit": request.limit,
+        }),
+        env,
+    );
+    document["pagination"] = json!(result.pagination);
+    document["items"] = json!(result.items);
+    Ok(document)
+}
+
+/// `bill get`: 의안ID로 상세와 `--include` 항목을 조회(#74). 인자 검증은 키를 읽기 전에 끝낸다.
+fn bill_get(args: &BillGetArgs, env: &Env) -> Result<Value, CliError> {
+    let fail = |e: &Error| errors::from_core(e, "bill get");
+    assembly::validate_bill_id(&args.id).map_err(|e| fail(&e))?;
+    let includes = args.includes();
+    let parts: Vec<BillPart> = includes.iter().map(|&include| include.into()).collect();
+    let document = assembly_client(env, "bill get")?
+        .bill_get(&args.id, &parts)
+        .map_err(|e| fail(&e))?;
+    let mut output = assembly_envelope(
+        "bill_document",
+        json!({
+            "id": args.id,
+            "include": includes.iter().map(|include| include.name()).collect::<Vec<_>>(),
+        }),
+        env,
+    );
+    output["bill"] = json!(document.bill);
+    output["process"] = json!(document.process);
+    output["report_links"] = json!(document.report_links);
+    output["proposal_reason"] = json!(document.proposal_reason);
+    output["meetings"] = json!(document.meetings);
+    output["merged_bills"] = json!(document.merged_bills);
     Ok(output)
 }

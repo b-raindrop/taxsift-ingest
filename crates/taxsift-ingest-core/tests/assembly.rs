@@ -714,6 +714,24 @@ fn search_page_with_more_rows_than_the_limit_is_unexpected_structure() {
     assert_unexpected_structure(error);
 }
 
+#[test]
+fn search_rows_with_a_non_numeric_bill_no_are_unexpected_structure() {
+    // 출력 계약 7절의 bill_no는 숫자 문자열이다. 계약에 맞지 않는 값은 내보내지 않는다.
+    for bill_no in ["21a", "2116313&KEY=x", "２１１６３１３"] {
+        let client = client(FakeTransport::new(vec![html_ok(&wrap(
+            "ALLBILLV2",
+            1,
+            vec![allbill_row(json!({"BILL_NO": bill_no}))],
+        ))]));
+
+        let error = client
+            .bill_search(&query("종합부동산세법", 21))
+            .unwrap_err();
+
+        assert_unexpected_structure(error);
+    }
+}
+
 // ---------- 상세 ----------
 
 #[test]
@@ -1242,6 +1260,24 @@ fn merged_bill_rows_with_a_bad_id_are_unexpected_structure() {
     let mut rows = sample_rows("bill-search-alternative-ref", "TVBPMBILL11");
     rows.truncate(1);
     rows[0]["BILL_ID"] = json!("PRC_X&KEY=y");
+    let client = client(FakeTransport::new(vec![
+        receipt(ALTERNATIVE, "제21대"),
+        sample_ok("allbill-alternative"),
+        html_ok(&wrap("TVBPMBILL11", 1, rows)),
+    ]));
+
+    let error = client
+        .bill_get(ALTERNATIVE, &[BillPart::MergedBills])
+        .unwrap_err();
+
+    assert_unexpected_structure(error);
+}
+
+#[test]
+fn merged_bill_rows_with_a_non_numeric_bill_no_are_unexpected_structure() {
+    let mut rows = sample_rows("bill-search-alternative-ref", "TVBPMBILL11");
+    rows.truncate(1);
+    rows[0]["BILL_NO"] = json!("2112862-1");
     let client = client(FakeTransport::new(vec![
         receipt(ALTERNATIVE, "제21대"),
         sample_ok("allbill-alternative"),

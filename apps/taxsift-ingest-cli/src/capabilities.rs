@@ -64,6 +64,11 @@ pub fn build() -> Value {
                 "file": spec::LAW_OC_FILE,
                 "file_key": spec::LAW_OC_FILE_KEY,
             },
+            "assembly_key": {
+                "env": spec::ASSEMBLY_KEY_ENV,
+                "file": spec::ASSEMBLY_KEY_FILE,
+                "file_key": spec::ASSEMBLY_KEY_FILE_KEY,
+            },
             "cache_dir": {
                 "env": spec::CACHE_DIR_ENV,
                 "defaults": {

@@ -1,7 +1,7 @@
 //! clap 정의에 없는 명세: 오류 코드표, 인자의 최솟값·최댓값, 출처와 제약.
 //! `capabilities`와 실행 경로의 `invalid_argument` 판정이 모두 이 표를 읽어 서로 어긋나지 않는다.
 
-use taxsift_ingest_core::nts;
+use taxsift_ingest_core::{assembly, nts};
 
 /// 출력 계약 9절의 종료 코드와 `retryable`. 원인 코드마다 한 줄.
 pub const ERRORS: [(&str, i32, bool); 11] = [
@@ -32,7 +32,13 @@ pub fn limits(command: &str, arg: &str) -> (Option<i64>, Option<i64>) {
         "QUERY" | "<QUERY>" => (Some(1), Some(200)),
         "--exclude" => (Some(1), i64::try_from(nts::MAX_EXCLUDE_CHARS).ok()),
         "--page" => (Some(1), Some(1000)),
-        "--limit" if matches!(command, "law search" | "case search") => (Some(1), Some(100)),
+        "--limit" if matches!(command, "law search" | "case search" | "bill search") => {
+            (Some(1), Some(100))
+        }
+        "--assembly" => (
+            Some(i64::from(assembly::MIN_ASSEMBLY)),
+            Some(i64::from(assembly::MAX_ASSEMBLY)),
+        ),
         "--limit" => (Some(1), Some(50)),
         "--max-chars" => (Some(1), Some(200_000)),
         "--offset" | "--related-offset" => (Some(0), None),
@@ -60,6 +66,7 @@ pub fn source_of(command: &str) -> Option<&'static str> {
             Some("taxlaw.nts.go.kr")
         }
         c if c.starts_with("law ") || c.starts_with("case ") => Some("law.go.kr"),
+        c if c.starts_with("bill ") => Some("open.assembly.go.kr"),
         _ => None,
     }
 }
@@ -104,6 +111,20 @@ pub fn constraints(command: &str) -> &'static [&'static str] {
             "--number reads the list first, then the body (2 source reads)",
             "not cached; --no-cache is not accepted",
         ],
+        "bill search" => &[
+            "requires TAXSIFT_INGEST_ASSEMBLY_KEY (or assembly.key in the config file)",
+            "--assembly is the National Assembly term (17 to 22)",
+            "the query matches part of the bill name; bills of other laws whose names contain it may appear",
+            "--result passed matches both passed-original and passed-amended",
+            "not cached; --no-cache is not accepted",
+        ],
+        "bill get" => &[
+            "requires TAXSIFT_INGEST_ASSEMBLY_KEY (or assembly.key in the config file)",
+            "--id is the bill id from bill search (PRC_, ARC_ or GOV_ followed by 30 letters and digits)",
+            "reads the receipt and the integrated bill detail (2 source reads); each --include adds at least 1 read",
+            "--include is repeatable: duplicates removed",
+            "not cached; --no-cache is not accepted",
+        ],
         "cache clear" | "capabilities" => &["json output only", "--no-cache is not accepted"],
         _ => &[],
     }
@@ -113,6 +134,11 @@ pub fn constraints(command: &str) -> &'static [&'static str] {
 pub const LAW_OC_ENV: [&str; 2] = ["TAXSIFT_INGEST_LAW_OC", "LAW_OC"];
 pub const LAW_OC_FILE: &str = "~/.config/taxsift-ingest/config.json";
 pub const LAW_OC_FILE_KEY: &str = "law.oc";
+
+/// 열린국회정보 인증키를 읽는 위치(키 값과 설정 여부는 넣지 않는다).
+pub const ASSEMBLY_KEY_ENV: [&str; 1] = [taxsift_ingest_core::config::ASSEMBLY_KEY_ENV];
+pub const ASSEMBLY_KEY_FILE: &str = "~/.config/taxsift-ingest/config.json";
+pub const ASSEMBLY_KEY_FILE_KEY: &str = "assembly.key";
 
 /// 캐시 폴더를 직접 정하는 환경 변수와 플랫폼별 기본 위치(사용자 경로를 풀어 쓰지 않고 규칙 그대로 적는다).
 pub const CACHE_DIR_ENV: [&str; 1] = [taxsift_ingest_core::config::CACHE_DIR_ENV];
