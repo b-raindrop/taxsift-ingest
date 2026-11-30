@@ -846,7 +846,7 @@ fn a_law_budget_exceeded_hint_does_not_promise_cached_progress() {
         vec![],
         vec![
             json_response(&sample("law-samples/get-eflaw-id.response.json")),
-            json_response(&law_fixture("eflaw-list-001561.json")),
+            json_response(&law_fixture("eflaw-lid-001561.json")),
         ],
         sentinel_oc,
         &setup,
