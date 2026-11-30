@@ -673,6 +673,28 @@ fn text_bill_errors_go_to_stderr_as_text() {
     );
 }
 
+#[test]
+fn text_bill_output_escapes_bidirectional_controls_from_the_source() {
+    // 보안 리뷰: U+202E 같은 양방향 표시 제어 문자는 터미널에서 글자 순서를 뒤집어 주소나 이름을
+    // 다르게 보이게 한다. 제어 문자(Cc)가 아니라 서식 문자(Cf)라서 따로 글자로 바꾼다.
+    let mut body: Value =
+        serde_json::from_str(&sample("assembly-samples/allbill-jongbu.response.json")).unwrap();
+    let row = &mut body["ALLBILLV2"][1]["row"][0];
+    row["BILL_NM"] = json!("종합부동산세법\u{202E}fdp.exe");
+    row["HWP_URL2"] = json!("https://likms.assembly.go.kr/a\u{2066}b\u{2069}c\u{200F}");
+    let run = text_bill_run(
+        &["bill", "get", "--id", JONGBU],
+        vec![assembly_sample("receipt-jongbu"), html(&body.to_string())],
+    );
+    assert_eq!(run.outcome.exit_code, 0, "{}", run.outcome.stderr);
+    let out = run.outcome.stdout;
+    for c in ['\u{202E}', '\u{2066}', '\u{2069}', '\u{200F}'] {
+        assert!(!out.contains(c), "{c:?}가 남았다: {out:?}");
+    }
+    assert!(out.contains("종합부동산세법\\u{202e}fdp.exe"), "{out}");
+    assert!(out.contains("a\\u{2066}b\\u{2069}c\\u{200f}"), "{out}");
+}
+
 // ---------- capabilities ----------
 
 #[test]

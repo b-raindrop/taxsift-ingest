@@ -273,6 +273,11 @@ fn is_bill_id(id: &str) -> bool {
     prefixed || numeric
 }
 
+/// 의안번호. 출력 계약 7절의 `bill_no`는 숫자 문자열이다.
+fn is_bill_no(bill_no: &str) -> bool {
+    !bill_no.is_empty() && bill_no.bytes().all(|b| b.is_ascii_digit())
+}
+
 impl ProposerKind {
     fn source_value(self) -> &'static str {
         match self {
@@ -531,7 +536,7 @@ impl<T: Transport> AssemblyClient<T> {
             |row| {
                 Some(MergedBill {
                     id: text(row, "BILL_ID").filter(|id| is_bill_id(id))?,
-                    bill_no: text(row, "BILL_NO")?,
+                    bill_no: text(row, "BILL_NO").filter(|no| is_bill_no(no))?,
                     name: text(row, "BILL_NAME")?,
                     proposer_kind_name: text(row, "PROPOSER_KIND"),
                     proposer_name: text(row, "PROPOSER"),
@@ -748,7 +753,7 @@ fn date(row: &Value, key: &str) -> Option<DateValue> {
     text(row, key).map(|raw| DateValue::from_dashed(&raw))
 }
 
-/// `ALLBILLV2` 행. 필수 칸이 없거나 대수가 다르거나 의안ID 형식이 아니면 `None`이다.
+/// `ALLBILLV2` 행. 필수 칸이 없거나 대수가 다르거나 의안ID·의안번호 형식이 아니면 `None`이다.
 fn bill_item(row: &Value, assembly: u8) -> Option<BillItem> {
     let id = text(row, "BILL_ID").filter(|id| is_bill_id(id))?;
     let row_assembly = text(row, "ERACO").as_deref().and_then(parse_eraco)?;
@@ -766,7 +771,7 @@ fn bill_item(row: &Value, assembly: u8) -> Option<BillItem> {
         || promulgation.number.is_some();
     Some(BillItem {
         id,
-        bill_no: text(row, "BILL_NO")?,
+        bill_no: text(row, "BILL_NO").filter(|no| is_bill_no(no))?,
         assembly,
         name: text(row, "BILL_NM")?,
         bill_kind: text(row, "BILL_KND"),

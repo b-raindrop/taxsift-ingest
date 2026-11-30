@@ -42,26 +42,36 @@ pub fn render(document: &Value) -> String {
     escape_controls(&text)
 }
 
-/// 한 줄로 보여야 하는 값의 제어 문자를 모두 글자로 바꾼다. 줄바꿈은 `\n`, 탭은 `\t`로 쓴다.
+/// 터미널에 그대로 내보내면 안 되는 글자: 제어 문자와, 글자 순서를 바꿔 보이게 하는 양방향 서식 문자
+/// (U+061C, U+200E·U+200F, U+202A~U+202E, U+2066~U+2069). 서식 문자는 `is_control`에 들지 않는다.
+fn is_unsafe(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        )
+}
+
+/// 한 줄로 보여야 하는 값의 제어 문자와 양방향 서식 문자를 모두 글자로 바꾼다. 줄바꿈은 `\n`, 탭은 `\t`로 쓴다.
 pub fn escape_inline(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
             '\n' => out.push_str("\\n"),
             '\t' => out.push_str("\\t"),
-            c if c.is_control() => out.push_str(&format!("\\u{{{:x}}}", u32::from(c))),
+            c if is_unsafe(c) => out.push_str(&format!("\\u{{{:x}}}", u32::from(c))),
             c => out.push(c),
         }
     }
     out
 }
 
-/// 터미널이 해석할 수 있는 제어 문자를 `\u{1b}` 같은 글자로 바꾼다. 원천 문자열과 인자는 믿지 않는다.
+/// 터미널이 해석할 수 있는 제어 문자와 양방향 서식 문자를 `\u{1b}` 같은 글자로 바꾼다. 원천 문자열과 인자는 믿지 않는다.
 /// 줄바꿈과 탭은 본문 모양에 필요해서 남긴다. JSON 출력은 serde가 이미 이스케이프한다.
 pub fn escape_controls(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
-        if c.is_control() && c != '\n' && c != '\t' {
+        if is_unsafe(c) && c != '\n' && c != '\t' {
             out.push_str(&format!("\\u{{{:x}}}", u32::from(c)));
         } else {
             out.push(c);
