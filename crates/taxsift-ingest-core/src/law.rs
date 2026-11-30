@@ -417,73 +417,24 @@ impl<T: Transport> LawClient<T> {
         })
     }
 
-    /// 법령ID 하나의 시행본 목록. `lawSearch.do?target=eflaw&LID=`를 전체 건수만큼 넘기며 받는다.
-    /// 받은 서로 다른 행이 첫 쪽의 `totalCnt`와 정확히 같을 때만 돌려준다(#53). 빈 쪽, 같은 쪽 반복,
-    /// 쪽 상한, 요청보다 많은 행, 쪽마다 다른 `totalCnt`, 전체 건수보다 많은 행은 실패다.
-    /// 완전히 같은 행이 두 번 오면 한 항목으로 세므로, 원천이 그 행을 건수에 넣었다면 끝까지 받지 못해 실패한다.
+    /// 법령ID 하나의 시행본 목록(#53). 목록의 쪽 검증은 `version_rows`가 한다. 0건이면 없는 법령ID다.
     pub fn versions(&self, law_id: &str) -> Result<LawVersionList, Error> {
         validate_law_id(law_id)?;
-        let mut items = Vec::new();
-        let mut seen_rows = std::collections::HashSet::new();
-        let mut expected_total: Option<u64> = None;
-        let mut page: u64 = 1;
-        loop {
-            let body = self.fetch(
-                "lawSearch.do",
-                &[
-                    ("target", "eflaw"),
-                    ("LID", law_id),
-                    ("nw", "1,2,3"),
-                    ("sort", "efdes"),
-                    ("display", &VERSION_PAGE_SIZE.to_string()),
-                    ("page", &page.to_string()),
-                ],
-            )?;
-            let (total, rows) = search_rows(&body)?;
-            match expected_total {
-                None if total == 0 => {
-                    return Err(Error::NotFound {
-                        target: NotFoundTarget::Law {
-                            law_id: law_id.to_string(),
-                        },
-                    });
-                }
-                None => expected_total = Some(total),
-                Some(first) if first != total => return Err(body.unexpected()),
-                Some(_) => {}
-            }
-            if total.div_ceil(VERSION_PAGE_SIZE) > MAX_VERSION_PAGES
-                || rows.len() as u64 > VERSION_PAGE_SIZE
-            {
-                return Err(body.unexpected());
-            }
-            let before = seen_rows.len();
-            for row in rows {
-                // LID로 걸렀는데 다른 법령의 행이 오면 원천이 요청대로 처리하지 않은 것이다.
-                if text_field(row, "법령ID") != Some(law_id) {
-                    return Err(body.unexpected());
-                }
-                if seen_rows.insert(row.to_string()) {
-                    items.push(search_row_version(row).ok_or_else(|| body.unexpected())?);
-                }
-            }
-            let seen = seen_rows.len() as u64;
-            if seen > total {
-                return Err(body.unexpected());
-            }
-            if seen == total {
-                self.reject_echoed_oc(&body, &items)?;
-                return Ok(LawVersionList {
-                    total: items.len(),
-                    items,
-                });
-            }
-            // 아직 남았는데 새 행이 없으면 빈 쪽이거나 같은 쪽의 반복이다.
-            if seen_rows.len() == before || page >= MAX_VERSION_PAGES {
-                return Err(body.unexpected());
-            }
-            page += 1;
+        let (items, body) = self.version_rows(law_id, "1,2,3", |body, row| {
+            search_row_version(row).ok_or_else(|| body.unexpected())
+        })?;
+        if items.is_empty() {
+            return Err(Error::NotFound {
+                target: NotFoundTarget::Law {
+                    law_id: law_id.to_string(),
+                },
+            });
         }
+        self.reject_echoed_oc(&body, &items)?;
+        Ok(LawVersionList {
+            total: items.len(),
+            items,
+        })
     }
 
     /// 법령 전문. `as_of`가 없으면 현행 시행본이다. `parts`에 든 항목(부칙·개정문·제개정이유)만
@@ -735,13 +686,12 @@ impl<T: Transport> LawClient<T> {
 
     // ---------- 시행본 ----------
 
-    /// 현행 전문 응답의 법령일련번호. `기본정보`에 없어서 현행 시행본 목록에서 시행일자가 같은 행을 찾는다.
+    /// 현행 전문 응답의 법령일련번호. `기본정보`에 없어서 현행 시행본 목록(`nw=3`)에서 시행일자가 같은 행을 찾는다.
     fn current_version(&self, body: &Body, doc: &Value) -> Result<LawVersion, Error> {
         let version = document_version(doc, "").ok_or_else(|| body.unexpected())?;
-        if self.leaks(&version.name) {
-            return Err(body.unexpected());
-        }
-        let rows = self.list_versions(&version.law_id, &version.name, "3")?;
+        let (rows, _) = self.version_rows(&version.law_id, "3", |body, row| {
+            self.version_row(body, row)
+        })?;
         let row = rows
             .iter()
             .find(|row| row.effective == version.effective_date.raw)
@@ -755,23 +705,22 @@ impl<T: Transport> LawClient<T> {
     /// 기준일 이하 시행일자 가운데 가장 늦은 시행본의 (법령일련번호, 시행일자).
     /// 그 시행일자의 행이 여럿이면 공포일자, 다음으로 공포번호가 가장 늦은 행을 고른다(#65).
     /// 둘 중 하나라도 없거나 둘 다 같은 행이 있으면 목록의 순서로 고르지 않고 실패한다.
+    /// 목록은 법령ID로 받으므로 현행 전문을 먼저 읽지 않는다(#69). 목록이 0건이면 없는 법령ID다.
     fn select_version(
         &self,
         law_id: &str,
         as_of: &str,
         as_of_compact: &str,
     ) -> Result<(String, String), Error> {
-        // 시행본 목록은 법령명으로 찾으므로 현행 전문에서 이름을 알아낸다.
-        let body = self.fetch_current(law_id)?;
-        let doc = document(&body, law_id, None)?;
-        // 요청한 법령의 전문인지 대조한다(현행 전문 조회와 같은 검증).
-        check_document(&body, doc, law_id, None)?;
-        let name = doc
-            .get("기본정보")
-            .and_then(|info| text_field(info, "법령명_한글"))
-            .filter(|name| !self.leaks(name))
-            .ok_or_else(|| body.unexpected())?;
-        let rows = self.list_versions(law_id, name, "1,2,3")?;
+        let (rows, body) =
+            self.version_rows(law_id, "1,2,3", |body, row| self.version_row(body, row))?;
+        if rows.is_empty() {
+            return Err(Error::NotFound {
+                target: NotFoundTarget::Law {
+                    law_id: law_id.to_string(),
+                },
+            });
+        }
         let Some(effective) = rows
             .iter()
             .map(|row| row.effective.as_str())
@@ -807,73 +756,96 @@ impl<T: Transport> LawClient<T> {
         Ok((best.serial_no.clone(), best.effective.clone()))
     }
 
-    /// `target=eflaw` 목록을 전체 건수만큼 넘기며 `law_id`의 행만 모은다.
-    /// 목록을 끝까지 확인하지 못하면(예산 초과, 빈 쪽, 같은 쪽 반복) 일부만으로 고르지 않고 실패한다.
-    fn list_versions(&self, law_id: &str, name: &str, nw: &str) -> Result<Vec<VersionRow>, Error> {
-        let mut versions = Vec::new();
+    /// `law_id`의 시행본 목록(`lawSearch.do?target=eflaw&LID=&nw=&sort=efdes`)을 전체 건수만큼 넘기며 받는다(#53, #69).
+    /// 서로 다른 행마다 받는 즉시 `parse`를 부르므로, 형식이 틀리거나 인증키가 든 행에서 다음 요청을 보내지 않고 멈춘다.
+    /// 받은 서로 다른 행이 첫 쪽의 `totalCnt`와 정확히 같을 때만 돌려준다. 빈 쪽, 같은 쪽 반복, 쪽 상한,
+    /// 요청보다 많은 행, 쪽마다 다른 `totalCnt`, 전체 건수보다 많은 행, 다른 법령의 행은 실패다.
+    /// 완전히 같은 행이 두 번 오면 한 항목으로 세므로, 원천이 그 행을 건수에 넣었다면 끝까지 받지 못해 실패한다.
+    /// 첫 쪽의 `totalCnt`가 0이면 빈 목록이다. 함께 돌려주는 응답은 마지막 쪽이다(호출한 쪽이 형식 오류를 만들 때 쓴다).
+    fn version_rows<R>(
+        &self,
+        law_id: &str,
+        nw: &str,
+        mut parse: impl FnMut(&Body, &Value) -> Result<R, Error>,
+    ) -> Result<(Vec<R>, Body), Error> {
+        let mut items = Vec::new();
         let mut seen_rows = std::collections::HashSet::new();
+        let mut expected_total: Option<u64> = None;
         let mut page: u64 = 1;
         loop {
             let body = self.fetch(
                 "lawSearch.do",
                 &[
                     ("target", "eflaw"),
-                    ("query", name),
+                    ("LID", law_id),
                     ("nw", nw),
+                    ("sort", "efdes"),
                     ("display", &VERSION_PAGE_SIZE.to_string()),
                     ("page", &page.to_string()),
                 ],
             )?;
-            let before = seen_rows.len();
-            let total = {
-                let (total, rows) = search_rows(&body)?;
-                if total.div_ceil(VERSION_PAGE_SIZE) > MAX_VERSION_PAGES {
-                    return Err(body.unexpected());
-                }
-                for row in &rows {
-                    // 완전히 같은 행은 한 시행본이다. 다시 넣으면 시행일자가 같은 행 사이에서 동점이 된다(#65).
-                    if !seen_rows.insert(row.to_string())
-                        || text_field(row, "법령ID") != Some(law_id)
-                    {
-                        continue;
-                    }
-                    // 시행일자와 일련번호는 다음 요청의 efYd·MST로 쓴다. 받는 즉시 형식과
-                    // 인증키 포함 여부를 본다. 숫자로만 된 인증키가 되돌아와도 요청에 실리지 않는다.
-                    let effective = text_field(row, "시행일자")
-                        .filter(|d| d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit()))
-                        .filter(|d| !self.leaks(d))
-                        .ok_or_else(|| body.unexpected())?;
-                    let serial_no = text_field(row, "법령일련번호")
-                        .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
-                        .filter(|s| !self.leaks(s))
-                        .ok_or_else(|| body.unexpected())?;
-                    // 공포일자와 공포번호는 시행일자가 같은 행 사이의 순서에만 쓴다. 없으면 그때 실패한다.
-                    let promulgation = text_field(row, "공포일자")
-                        .filter(|d| d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit()))
-                        .zip(
-                            text_field(row, "공포번호")
-                                .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-                                .and_then(|n| n.parse::<u64>().ok()),
-                        )
-                        .map(|(date, number)| (date.to_string(), number));
-                    versions.push(VersionRow {
-                        serial_no: serial_no.to_string(),
-                        effective: effective.to_string(),
-                        promulgation,
-                    });
-                }
-                total
-            };
-            let complete = seen_rows.len() as u64 >= total;
-            // 아직 남았는데 새 행이 없으면 빈 쪽이거나 같은 쪽의 반복이다.
-            if !complete && (seen_rows.len() == before || page >= MAX_VERSION_PAGES) {
+            let (total, rows) = search_rows(&body)?;
+            match expected_total {
+                None if total == 0 => return Ok((items, body)),
+                None => expected_total = Some(total),
+                Some(first) if first != total => return Err(body.unexpected()),
+                Some(_) => {}
+            }
+            if total.div_ceil(VERSION_PAGE_SIZE) > MAX_VERSION_PAGES
+                || rows.len() as u64 > VERSION_PAGE_SIZE
+            {
                 return Err(body.unexpected());
             }
-            if complete {
-                return Ok(versions);
+            let before = seen_rows.len();
+            for row in rows {
+                // LID로 걸렀는데 다른 법령의 행이 오면 원천이 요청대로 처리하지 않은 것이다.
+                if text_field(row, "법령ID") != Some(law_id) {
+                    return Err(body.unexpected());
+                }
+                if seen_rows.insert(row.to_string()) {
+                    items.push(parse(&body, row)?);
+                }
+            }
+            let seen = seen_rows.len() as u64;
+            if seen > total {
+                return Err(body.unexpected());
+            }
+            if seen == total {
+                return Ok((items, body));
+            }
+            // 아직 남았는데 새 행이 없으면 빈 쪽이거나 같은 쪽의 반복이다.
+            if seen_rows.len() == before || page >= MAX_VERSION_PAGES {
+                return Err(body.unexpected());
             }
             page += 1;
         }
+    }
+
+    /// 시행본 목록 행에서 시행본 선택에 쓰는 값만 읽는다. 시행일자와 일련번호는 다음 요청의 `efYd`·`MST`로 쓰므로
+    /// 형식과 인증키 포함 여부를 본다. 숫자로만 된 인증키가 되돌아와도 요청에 실리지 않는다.
+    fn version_row(&self, body: &Body, row: &Value) -> Result<VersionRow, Error> {
+        let effective = text_field(row, "시행일자")
+            .filter(|d| d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit()))
+            .filter(|d| !self.leaks(d))
+            .ok_or_else(|| body.unexpected())?;
+        let serial_no = text_field(row, "법령일련번호")
+            .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+            .filter(|s| !self.leaks(s))
+            .ok_or_else(|| body.unexpected())?;
+        // 공포일자와 공포번호는 시행일자가 같은 행 사이의 순서에만 쓴다. 없으면 그때 실패한다.
+        let promulgation = text_field(row, "공포일자")
+            .filter(|d| d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit()))
+            .zip(
+                text_field(row, "공포번호")
+                    .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                    .and_then(|n| n.parse::<u64>().ok()),
+            )
+            .map(|(date, number)| (date.to_string(), number));
+        Ok(VersionRow {
+            serial_no: serial_no.to_string(),
+            effective: effective.to_string(),
+            promulgation,
+        })
     }
 }
 

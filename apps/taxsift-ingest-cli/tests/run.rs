@@ -1125,19 +1125,18 @@ fn law_search_body() -> String {
     sample("law-samples/search-law.response.json")
 }
 
-/// 현행 조회: 전문 응답 뒤에 법령일련번호를 찾는 시행본 목록이 이어진다.
+/// 현행 조회: 전문 응답 뒤에 법령일련번호를 찾는 현행 시행본 목록(`LID`)이 이어진다.
 fn current_law_responses() -> Responses {
     vec![
         json_response(&sample("law-samples/get-eflaw-id.response.json")),
-        json_response(&law_fixture("eflaw-list-001561.json")),
+        json_response(&law_fixture("eflaw-lid-001561.json")),
     ]
 }
 
-/// 기준일 조회: 현행 전문(이름) → 시행본 목록 → 선택한 시행본 응답.
+/// 기준일 조회: 시행본 목록(`LID`) → 선택한 시행본 응답. 현행 전문은 읽지 않는다(#69).
 fn as_of_law_responses(selected: &str) -> Responses {
     vec![
-        json_response(&sample("law-samples/get-eflaw-id.response.json")),
-        json_response(&law_fixture("eflaw-list-001561.json")),
+        json_response(&law_fixture("eflaw-lid-001561.json")),
         json_response(selected),
     ]
 }
@@ -1411,7 +1410,7 @@ fn extras_sample() -> String {
 fn extras_law_responses(body: &str) -> Responses {
     vec![
         json_response(body),
-        json_response(&law_fixture("eflaw-list-001561.json")),
+        json_response(&law_fixture("eflaw-lid-001561.json")),
     ]
 }
 
@@ -1868,7 +1867,7 @@ fn missing_article_is_not_found_article_with_exit_four() {
 fn as_of_before_the_first_version_is_not_found_version() {
     let run = run_law(
         &["law", "get", "--law-id", "001561", "--as-of", "2000-01-01"],
-        current_law_responses(),
+        vec![json_response(&law_fixture("eflaw-lid-001561.json"))],
     );
     let error = failure(&run);
     assert_eq!(run.outcome.exit_code, 4);
