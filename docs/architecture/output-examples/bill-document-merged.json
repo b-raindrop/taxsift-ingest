@@ -1,0 +1,316 @@
+{
+  "schema_version": "1.8",
+  "kind": "bill_document",
+  "source": "open.assembly.go.kr",
+  "request": {
+    "id": "PRC_H2N1X1L1J2H9P1B8E5L5T2X2B3N2N5",
+    "include": [
+      "merged-bills"
+    ]
+  },
+  "retrieved_at": "2026-11-29T05:00:00Z",
+  "bill": {
+    "id": "PRC_H2N1X1L1J2H9P1B8E5L5T2X2B3N2N5",
+    "bill_no": "2113613",
+    "assembly": 21,
+    "name": "상속세 및 증여세법 일부개정법률안(대안)",
+    "bill_kind": "법률안",
+    "proposer": {
+      "kind": "committee-chair",
+      "kind_name": "위원장",
+      "name": "기획재정위원장"
+    },
+    "proposed_date": {
+      "value": "2021-12-01",
+      "raw": "2021-12-01"
+    },
+    "committee": "기획재정위원회",
+    "plenary_result": "원안가결",
+    "plenary_decided_date": {
+      "value": "2021-12-02",
+      "raw": "2021-12-02"
+    },
+    "promulgation": {
+      "law_name": "상속세 및 증여세법",
+      "date": {
+        "value": "2021-12-21",
+        "raw": "2021-12-21"
+      },
+      "number": "18591"
+    },
+    "detail_url": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_H2N1X1L1J2H9P1B8E5L5T2X2B3N2N5"
+  },
+  "process": {
+    "committee": {
+      "referred_date": null,
+      "presented_date": {
+        "value": "2021-11-30",
+        "raw": "2021-11-30"
+      },
+      "processed_date": {
+        "value": "2021-11-30",
+        "raw": "2021-11-30"
+      },
+      "result": "대안가결"
+    },
+    "judiciary_review": {
+      "referred_date": {
+        "value": "2021-11-30",
+        "raw": "2021-11-30"
+      },
+      "presented_date": null,
+      "processed_date": null,
+      "result": null
+    },
+    "plenary": {
+      "presented_date": {
+        "value": "2021-12-02",
+        "raw": "2021-12-02"
+      },
+      "decided_date": {
+        "value": "2021-12-02",
+        "raw": "2021-12-02"
+      },
+      "meeting_name": "제391회 국회(정기회) 제12차 본회의",
+      "result": "원안가결"
+    },
+    "government_transfer_date": {
+      "value": "2021-12-10",
+      "raw": "2021-12-10"
+    }
+  },
+  "report_links": {
+    "review_reports": {
+      "hwp": [],
+      "pdf": []
+    },
+    "legal_review_reports": {
+      "hwp": [],
+      "pdf": []
+    }
+  },
+  "proposal_reason": null,
+  "meetings": null,
+  "merged_bills": {
+    "total": 18,
+    "items": [
+      {
+        "id": "PRC_X2H1Y1U0Y1H2D1P3Y5M8F2Q5P1X4I7",
+        "bill_no": "2112862",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "추경호의원 등 14인",
+        "proposed_date": {
+          "value": "2021-10-15",
+          "raw": "2021-10-15"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_K2W1S0H7Z2O2D1R5E0W3D0Y9U0F7P5",
+        "bill_no": "2112431",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "양금희의원 등 10인",
+        "proposed_date": {
+          "value": "2021-09-03",
+          "raw": "2021-09-03"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "ARC_X2G1X0A9B0I2Z1A6K1D1D2Q1M2Q4G9",
+        "bill_no": "2112393",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "정부",
+        "proposer_name": "정부",
+        "proposed_date": {
+          "value": "2021-09-02",
+          "raw": "2021-09-02"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_T2N1T0G8W1J1R1N9I4B1I5M6Q7L0D0",
+        "bill_no": "2112314",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "정일영의원 등 10인",
+        "proposed_date": {
+          "value": "2021-08-30",
+          "raw": "2021-08-30"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_U2W1N0Z7R1Y9O0M7I5B5L4T8G1J8G5",
+        "bill_no": "2111953",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "태영호의원등12인",
+        "proposed_date": {
+          "value": "2021-08-06",
+          "raw": "2021-08-06"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_D2Q1V0N7D2X9M1H2N4W3X5W9A4E2B9",
+        "bill_no": "2111893",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "박정의원 등 11인",
+        "proposed_date": {
+          "value": "2021-08-03",
+          "raw": "2021-08-03"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_Q2T1U0B7M2M9G1C1Y4V6Q5W7L5J8N8",
+        "bill_no": "2111811",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "김수흥의원 등 14인",
+        "proposed_date": {
+          "value": "2021-07-29",
+          "raw": "2021-07-29"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_Z2C1O0O6P3C0X1W5R2K7Y5H4V0A0C5",
+        "bill_no": "2111390",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "김경만의원 등 12인",
+        "proposed_date": {
+          "value": "2021-07-07",
+          "raw": "2021-07-07"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_H2G1X0U4L0E9R0C9N4R9A5A7E9M5F8",
+        "bill_no": "2111175",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "구자근의원 등 11인",
+        "proposed_date": {
+          "value": "2021-06-29",
+          "raw": "2021-06-29"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_I2F1I0B5J2C7E1C4R2E8P2Y9M8Z2V4",
+        "bill_no": "2110588",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "최형두의원등10인",
+        "proposed_date": {
+          "value": "2021-06-04",
+          "raw": "2021-06-04"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_Q2O1D0M3V3D0R1E4J2U2K0P4L8Z1N3",
+        "bill_no": "2110471",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "이원택의원 등 10인",
+        "proposed_date": {
+          "value": "2021-05-31",
+          "raw": "2021-05-31"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_P2W1A0X2G1I7K1X0E2M5Y4F0Y8G0D9",
+        "bill_no": "2108153",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "양금희의원 등 10인",
+        "proposed_date": {
+          "value": "2021-02-17",
+          "raw": "2021-02-17"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_S2J0Z1I2F2R2O1O0D3X3Z2S4S9Z0T2",
+        "bill_no": "2106807",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "장제원의원 등 10인",
+        "proposed_date": {
+          "value": "2020-12-22",
+          "raw": "2020-12-22"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_G2C0M0E9X1H6L1W6Y3K2B4K0D8L7B8",
+        "bill_no": "2103945",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "권성동의원 등 10인",
+        "proposed_date": {
+          "value": "2020-09-16",
+          "raw": "2020-09-16"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_M2H0O0Q9R0S9K1D6Y0C7P1V2T1V6Y2",
+        "bill_no": "2103677",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "김용판의원 등 15인",
+        "proposed_date": {
+          "value": "2020-09-09",
+          "raw": "2020-09-09"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_Q2W0Z0E7W3Y0L1G8N0V4N1P2I3P0B6",
+        "bill_no": "2102536",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "홍석준의원 등 11인",
+        "proposed_date": {
+          "value": "2020-07-30",
+          "raw": "2020-07-30"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_P2R0U0P6V1M2N1J0P1W4L1D6S4R7C8",
+        "bill_no": "2100402",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "이영의원 등 13인",
+        "proposed_date": {
+          "value": "2020-06-12",
+          "raw": "2020-06-12"
+        },
+        "plenary_result": "대안반영폐기"
+      },
+      {
+        "id": "PRC_Z2T0X0H6N1K1V1E0X2J6H4I1J2K6B4",
+        "bill_no": "2100362",
+        "name": "상속세 및 증여세법 일부개정법률안",
+        "proposer_kind_name": "의원",
+        "proposer_name": "홍석준의원 등 11인",
+        "proposed_date": {
+          "value": "2020-06-11",
+          "raw": "2020-06-11"
+        },
+        "plenary_result": "대안반영폐기"
+      }
+    ]
+  },
+  "attribution": "열린국회정보"
+}

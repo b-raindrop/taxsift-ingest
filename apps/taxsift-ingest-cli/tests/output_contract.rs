@@ -32,6 +32,8 @@ fn branch_for_kind(kind: &str) -> Option<&'static str> {
         "cache_result" => "cache_result",
         "case_search_result" => "case_search_result",
         "case_document" => "case_document_result",
+        "bill_search_result" => "bill_search_result",
+        "bill_document" => "bill_document_result",
         "error" => "error_result",
         _ => return None,
     })
@@ -196,11 +198,11 @@ fn schema_requires_the_new_search_request_fields() {
 }
 
 #[test]
-fn every_example_declares_schema_version_one_point_seven() {
+fn every_example_declares_schema_version_one_point_eight() {
     for entry in fs::read_dir(docs_dir().join("output-examples")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|x| x == "json") {
-            assert_eq!(load(&path)["schema_version"], "1.7", "{}", path.display());
+            assert_eq!(load(&path)["schema_version"], "1.8", "{}", path.display());
         }
     }
 }
@@ -940,4 +942,294 @@ fn schema_binds_case_search_items_to_the_request_type() {
     empty["pagination"]["returned"] = json!(0);
     empty["request"]["type"] = json!("court");
     assert!(violations(&empty).is_empty(), "{:?}", violations(&empty));
+}
+
+// ---------- 1.8: bill(의안) ----------
+
+const BILL_EXAMPLES: [&str; 3] = [
+    "bill-search.json",
+    "bill-document.json",
+    "bill-document-merged.json",
+];
+
+#[test]
+fn schema_accepts_the_bill_examples() {
+    for name in BILL_EXAMPLES.iter().chain(&["error-bill-unsupported.json"]) {
+        let doc = example(name);
+        assert!(
+            violations(&doc).is_empty(),
+            "{name}: {:?}",
+            violations(&doc)
+        );
+    }
+    assert_eq!(example("bill-search.json")["kind"], "bill_search_result");
+    assert_eq!(example("bill-document.json")["kind"], "bill_document");
+}
+
+#[test]
+fn schema_requires_every_bill_field() {
+    for (name, fields) in [
+        (
+            "bill-search.json",
+            &[
+                "source",
+                "request",
+                "retrieved_at",
+                "pagination",
+                "items",
+                "attribution",
+            ][..],
+        ),
+        (
+            "bill-document.json",
+            &[
+                "source",
+                "request",
+                "retrieved_at",
+                "bill",
+                "process",
+                "report_links",
+                "proposal_reason",
+                "meetings",
+                "merged_bills",
+                "attribution",
+            ][..],
+        ),
+    ] {
+        for field in fields {
+            let missing = without(&example(name), "", field);
+            assert!(
+                !violations(&missing).is_empty(),
+                "{name}: {field} 없이 통과했다"
+            );
+        }
+    }
+    for field in [
+        "query",
+        "assembly",
+        "proposer_kind",
+        "result",
+        "page",
+        "limit",
+    ] {
+        let missing = without(&example("bill-search.json"), "/request", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "request.{field} 없이 통과했다"
+        );
+    }
+    for field in [
+        "id",
+        "bill_no",
+        "assembly",
+        "name",
+        "bill_kind",
+        "proposer",
+        "proposed_date",
+        "committee",
+        "plenary_result",
+        "plenary_decided_date",
+        "promulgation",
+        "detail_url",
+    ] {
+        let missing = without(&example("bill-search.json"), "/items/0", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "items[0].{field} 없이 통과했다"
+        );
+    }
+    for (parent, field) in [
+        ("/request", "id"),
+        ("/request", "include"),
+        ("/process", "committee"),
+        ("/process", "judiciary_review"),
+        ("/process", "plenary"),
+        ("/process", "government_transfer_date"),
+        ("/report_links", "review_reports"),
+        ("/report_links", "legal_review_reports"),
+        ("/meetings", "total"),
+        ("/merged_bills", "items"),
+    ] {
+        let missing = without(&example("bill-document.json"), parent, field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "{parent}.{field} 없이 통과했다"
+        );
+    }
+}
+
+#[test]
+fn schema_checks_the_bill_values() {
+    let search = example("bill-search.json");
+    let document = example("bill-document.json");
+    let merged = example("bill-document-merged.json");
+    let cases = [
+        (&search, "/items/0/id", json!("PRC_1;x")),
+        (&search, "/items/0/id", json!("")),
+        (&search, "/items/0/bill_no", json!("21a")),
+        (&search, "/items/0/assembly", json!(16)),
+        (&search, "/items/0/proposer/kind", json!("president")),
+        (&search, "/items/0/proposed_date", json!("2023-12-01")),
+        (&search, "/request/assembly", json!(23)),
+        (&search, "/request/result", json!("rejected")),
+        (&search, "/request/limit", json!(101)),
+        (&search, "/source", json!("law.go.kr")),
+        (&search, "/attribution", json!("법제처 국가법령정보센터")),
+        (&document, "/request/include", json!(["votes"])),
+        (
+            &document,
+            "/request/include",
+            json!(["meetings", "meetings"]),
+        ),
+        (&document, "/proposal_reason/status", json!("truncated")),
+        (
+            &document,
+            "/report_links/review_reports/hwp",
+            json!("https://x"),
+        ),
+        (&document, "/meetings/items/0/date", json!("2022-08-24")),
+        (&merged, "/merged_bills/items/0/id", json!("1;x")),
+    ];
+    for (doc, pointer, value) in cases {
+        let mut changed = doc.clone();
+        *changed.pointer_mut(pointer).unwrap() = value.clone();
+        assert!(
+            !violations(&changed).is_empty(),
+            "{pointer} = {value} 이 통과했다"
+        );
+    }
+}
+
+#[test]
+fn schema_ties_each_bill_part_to_include() {
+    // 요청하지 않은 항목은 null이고, 요청한 항목은 객체다.
+    let mut unrequested = example("bill-document.json");
+    unrequested["request"]["include"] = json!(["meetings", "merged-bills"]);
+    assert!(
+        !violations(&unrequested).is_empty(),
+        "요청하지 않은 제안이유가 통과했다"
+    );
+
+    let mut missing = example("bill-document-merged.json");
+    missing["merged_bills"] = Value::Null;
+    assert!(
+        !violations(&missing).is_empty(),
+        "요청한 반영 의안이 null로 통과했다"
+    );
+
+    let mut none = example("bill-document-merged.json");
+    none["request"]["include"] = json!([]);
+    none["merged_bills"] = Value::Null;
+    assert!(violations(&none).is_empty(), "{:?}", violations(&none));
+
+    // 제공되지 않은 제안이유는 text가 null이다.
+    let mut not_provided = example("bill-document.json");
+    not_provided["proposal_reason"] = json!({"status": "not_provided", "text": null});
+    assert!(
+        violations(&not_provided).is_empty(),
+        "{:?}",
+        violations(&not_provided)
+    );
+    not_provided["proposal_reason"]["text"] = json!("x");
+    assert!(!violations(&not_provided).is_empty());
+}
+
+#[test]
+fn schema_does_not_accept_bill_kinds_in_an_older_minor_version() {
+    for name in BILL_EXAMPLES {
+        for old in ["1.0", "1.6", "1.7"] {
+            let mut doc = example(name);
+            doc["schema_version"] = json!(old);
+            assert!(!violations(&doc).is_empty(), "{name} {old}가 통과했다");
+        }
+    }
+}
+
+#[test]
+fn schema_accepts_bill_error_details() {
+    let error = |code: &str, exit_code: i64, retryable: bool, details: Value| {
+        let mut doc = example("error-not-found.json");
+        doc["error"]["code"] = json!(code);
+        doc["error"]["exit_code"] = json!(exit_code);
+        doc["error"]["retryable"] = json!(retryable);
+        doc["error"]["details"] = details;
+        doc
+    };
+    let accepted = [
+        error(
+            "not_found",
+            4,
+            false,
+            json!({"target": "bill", "id": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8"}),
+        ),
+        error(
+            "source_auth",
+            6,
+            false,
+            json!({"source": "open.assembly.go.kr", "source_result": "ERROR-290", "source_message": null}),
+        ),
+        error(
+            "source_error",
+            7,
+            true,
+            json!({"source": "open.assembly.go.kr", "source_result": "ERROR-337", "source_message": "일별 트래픽 제한"}),
+        ),
+        error(
+            "source_format",
+            7,
+            true,
+            json!({"source": "open.assembly.go.kr", "http_status": 200,
+                "content_type": "text/html;charset=UTF-8", "reason": "unexpected_structure"}),
+        ),
+        error(
+            "network",
+            8,
+            true,
+            json!({"source": "open.assembly.go.kr", "reason": "budget_exceeded"}),
+        ),
+    ];
+    for doc in accepted {
+        assert!(violations(&doc).is_empty(), "{doc}: {:?}", violations(&doc));
+    }
+    // 국세 원천 오류에는 원천 코드가 없다.
+    let nts_result = error(
+        "source_auth",
+        6,
+        false,
+        json!({"source": "taxlaw.nts.go.kr", "source_result": "x", "source_message": null}),
+    );
+    assert!(!violations(&nts_result).is_empty());
+}
+
+#[test]
+fn schema_requires_the_assembly_key_config_from_one_point_eight_on() {
+    let doc = example("capabilities.json");
+    assert_eq!(
+        doc["config"]["assembly_key"],
+        json!({"env": ["TAXSIFT_INGEST_ASSEMBLY_KEY"],
+            "file": "~/.config/taxsift-ingest/config.json", "file_key": "assembly.key"})
+    );
+    let mut without_key = doc.clone();
+    without_key["config"]
+        .as_object_mut()
+        .unwrap()
+        .remove("assembly_key");
+    assert!(
+        !violations(&without_key).is_empty(),
+        "1.8에서 assembly_key 없이 통과했다"
+    );
+    without_key["schema_version"] = json!("1.7");
+    without_key["commands"] = json!(
+        doc["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| !c["name"].as_str().unwrap().starts_with("bill "))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        violations(&without_key).is_empty(),
+        "{:?}",
+        violations(&without_key)
+    );
 }

@@ -31,35 +31,47 @@ pub fn render(document: &Value) -> String {
         "law_version_list" => law_versions(document),
         "case_search_result" => case_search(document),
         "case_document" => case_detail(document),
+        "bill_search_result" => bill_search(document),
+        "bill_document" => bill_detail(document),
         _ => format!("{document}\n"),
     };
-    // 법령 출력에는 출처를 남긴다(cli-spec 9절). JSON의 attribution을 그대로 쓴다.
+    // 법령·의안 출력에는 출처를 남긴다(cli-spec 9절). JSON의 attribution을 그대로 쓴다.
     if document.get("attribution").is_some() {
         text.push_str(&format!("출처: {}\n", field(document, "/attribution")));
     }
     escape_controls(&text)
 }
 
-/// 한 줄로 보여야 하는 값의 제어 문자를 모두 글자로 바꾼다. 줄바꿈은 `\n`, 탭은 `\t`로 쓴다.
+/// 터미널에 그대로 내보내면 안 되는 글자: 제어 문자와, 글자 순서를 바꿔 보이게 하는 양방향 서식 문자
+/// (U+061C, U+200E·U+200F, U+202A~U+202E, U+2066~U+2069). 서식 문자는 `is_control`에 들지 않는다.
+fn is_unsafe(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        )
+}
+
+/// 한 줄로 보여야 하는 값의 제어 문자와 양방향 서식 문자를 모두 글자로 바꾼다. 줄바꿈은 `\n`, 탭은 `\t`로 쓴다.
 pub fn escape_inline(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
             '\n' => out.push_str("\\n"),
             '\t' => out.push_str("\\t"),
-            c if c.is_control() => out.push_str(&format!("\\u{{{:x}}}", u32::from(c))),
+            c if is_unsafe(c) => out.push_str(&format!("\\u{{{:x}}}", u32::from(c))),
             c => out.push(c),
         }
     }
     out
 }
 
-/// 터미널이 해석할 수 있는 제어 문자를 `\u{1b}` 같은 글자로 바꾼다. 원천 문자열과 인자는 믿지 않는다.
+/// 터미널이 해석할 수 있는 제어 문자와 양방향 서식 문자를 `\u{1b}` 같은 글자로 바꾼다. 원천 문자열과 인자는 믿지 않는다.
 /// 줄바꿈과 탭은 본문 모양에 필요해서 남긴다. JSON 출력은 serde가 이미 이스케이프한다.
 pub fn escape_controls(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
-        if c.is_control() && c != '\n' && c != '\t' {
+        if is_unsafe(c) && c != '\n' && c != '\t' {
             out.push_str(&format!("\\u{{{:x}}}", u32::from(c)));
         } else {
             out.push(c);
@@ -304,6 +316,123 @@ fn case_detail(document: &Value) -> String {
     out.push('\n');
     if let Some(next) = full_text["next_offset"].as_u64() {
         out.push_str(&format!("(본문이 잘렸다. 이어 읽기: --offset {next})\n"));
+    }
+    out
+}
+
+/// 의안마다 한 줄: 의안번호, 의안명, 제안자, 본회의 결과, 의안ID.
+fn bill_search(document: &Value) -> String {
+    let mut out = String::new();
+    for item in document["items"].as_array().into_iter().flatten() {
+        out.push_str(&format!(
+            "{}  {}  {}  {}  id {}\n",
+            field(item, "/bill_no"),
+            field(item, "/name"),
+            field(item, "/proposer/name"),
+            field(item, "/plenary_result"),
+            field(item, "/id")
+        ));
+    }
+    out.push_str(&page_info(document));
+    out
+}
+
+/// 의안 머리, 처리 경과, 보고서 주소, `--include`로 요청한 항목. 값이 없는 줄과 요청하지 않은 항목은 쓰지 않는다.
+fn bill_detail(document: &Value) -> String {
+    let bill = &document["bill"];
+    let mut out = format!(
+        "의안명: {}\n의안번호: {} (제{}대)\n의안ID: {}\n",
+        field(bill, "/name"),
+        field(bill, "/bill_no"),
+        bill["assembly"],
+        field(bill, "/id")
+    );
+    // 값이 없는 줄은 쓰지 않는다. 여러 값을 잇는 줄은 있는 값만 공백으로 잇는다.
+    let line = |label: &str, values: &[String]| {
+        let present: Vec<&str> = values
+            .iter()
+            .map(String::as_str)
+            .filter(|v| !v.is_empty())
+            .collect();
+        if present.is_empty() {
+            String::new()
+        } else {
+            format!("{label}: {}\n", present.join(" "))
+        }
+    };
+    let plenary = &document["process"]["plenary"];
+    let promulgation = &bill["promulgation"];
+    for (label, values) in [
+        ("제안자", vec![field(bill, "/proposer/name")]),
+        ("제안일", vec![date(bill, "/proposed_date")]),
+        ("소관위원회", vec![field(bill, "/committee")]),
+        ("본회의", vec![field(plenary, "/meeting_name")]),
+        (
+            "본회의 결과",
+            vec![field(plenary, "/result"), date(plenary, "/decided_date")],
+        ),
+        (
+            "공포",
+            vec![
+                field(promulgation, "/law_name"),
+                field(promulgation, "/number"),
+                date(promulgation, "/date"),
+            ],
+        ),
+        ("상세 화면", vec![field(bill, "/detail_url")]),
+    ] {
+        out.push_str(&line(label, &values));
+    }
+    let links = &document["report_links"];
+    for (label, pointer) in [
+        ("검토·심사보고서", "/review_reports"),
+        ("체계자구검토보고서", "/legal_review_reports"),
+    ] {
+        for format in ["hwp", "pdf"] {
+            for url in links
+                .pointer(&format!("{pointer}/{format}"))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
+                out.push_str(&format!("{label}({format}): {}\n", escape_inline(url)));
+            }
+        }
+    }
+    if let Some(reason) = document["proposal_reason"].as_object() {
+        out.push_str("\n[제안이유]\n");
+        match reason.get("text").and_then(Value::as_str) {
+            Some(text) => out.push_str(text),
+            None => out.push_str("(원천이 주지 않았다)"),
+        }
+        out.push('\n');
+    }
+    if document["meetings"].is_object() {
+        let meetings = &document["meetings"];
+        out.push_str(&format!("\n[심사 회의] {}건\n", meetings["total"]));
+        for meeting in meetings["items"].as_array().into_iter().flatten() {
+            out.push_str(&format!(
+                "{}  {}  {}\n",
+                date(meeting, "/date"),
+                field(meeting, "/meeting_name"),
+                field(meeting, "/result")
+            ));
+        }
+    }
+    if document["merged_bills"].is_object() {
+        let merged = &document["merged_bills"];
+        out.push_str(&format!("\n[반영된 의안] {}건\n", merged["total"]));
+        for item in merged["items"].as_array().into_iter().flatten() {
+            out.push_str(&format!(
+                "{}  {}  {}  {}  id {}\n",
+                field(item, "/bill_no"),
+                field(item, "/name"),
+                field(item, "/proposer_name"),
+                field(item, "/plenary_result"),
+                field(item, "/id")
+            ));
+        }
     }
     out
 }

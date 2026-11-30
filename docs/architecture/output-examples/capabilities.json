@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.7",
+  "schema_version": "1.8",
   "kind": "capabilities",
   "cli_version": "0.1.0",
   "global_arguments": [
@@ -175,6 +175,44 @@
       ]
     },
     {
+      "name": "bill search",
+      "status": "supported",
+      "issue": null,
+      "source": "open.assembly.go.kr",
+      "arguments": [
+        { "name": "QUERY", "kind": "positional", "value_type": "string", "required": true, "default": null, "min": 1, "max": 200, "values": null, "status": "supported", "issue": null },
+        { "name": "--assembly", "kind": "option", "value_type": "integer", "required": true, "default": null, "min": 17, "max": 22, "values": null, "status": "supported", "issue": null },
+        { "name": "--proposer-kind", "kind": "option", "value_type": "enum", "required": false, "default": null, "min": null, "max": null, "values": ["member", "government", "committee-chair"], "status": "supported", "issue": null },
+        { "name": "--result", "kind": "option", "value_type": "enum", "required": false, "default": null, "min": null, "max": null, "values": ["passed", "passed-original", "passed-amended"], "status": "supported", "issue": null },
+        { "name": "--page", "kind": "option", "value_type": "integer", "required": false, "default": 1, "min": 1, "max": 1000, "values": null, "status": "supported", "issue": null },
+        { "name": "--limit", "kind": "option", "value_type": "integer", "required": false, "default": 10, "min": 1, "max": 100, "values": null, "status": "supported", "issue": null }
+      ],
+      "constraints": [
+        "requires TAXSIFT_INGEST_ASSEMBLY_KEY (or assembly.key in the config file)",
+        "--assembly is the National Assembly term (17 to 22)",
+        "the query matches part of the bill name; bills of other laws whose names contain it may appear",
+        "--result passed matches both passed-original and passed-amended",
+        "not cached; --no-cache is not accepted"
+      ]
+    },
+    {
+      "name": "bill get",
+      "status": "supported",
+      "issue": null,
+      "source": "open.assembly.go.kr",
+      "arguments": [
+        { "name": "--id", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--include", "kind": "option", "value_type": "enum", "required": false, "default": null, "min": null, "max": null, "values": ["proposal-reason", "meetings", "merged-bills"], "status": "supported", "issue": null }
+      ],
+      "constraints": [
+        "requires TAXSIFT_INGEST_ASSEMBLY_KEY (or assembly.key in the config file)",
+        "--id is the bill id from bill search (PRC_, ARC_ or GOV_ followed by 30 letters and digits)",
+        "reads the receipt and the integrated bill detail (2 source reads); each --include adds at least 1 read",
+        "--include is repeatable: duplicates removed",
+        "not cached; --no-cache is not accepted"
+      ]
+    },
+    {
       "name": "cache clear",
       "status": "supported",
       "issue": null,
@@ -219,6 +257,11 @@
       "env": ["TAXSIFT_INGEST_LAW_OC", "LAW_OC"],
       "file": "~/.config/taxsift-ingest/config.json",
       "file_key": "law.oc"
+    },
+    "assembly_key": {
+      "env": ["TAXSIFT_INGEST_ASSEMBLY_KEY"],
+      "file": "~/.config/taxsift-ingest/config.json",
+      "file_key": "assembly.key"
     },
     "cache_dir": {
       "env": ["TAXSIFT_INGEST_CACHE_DIR"],

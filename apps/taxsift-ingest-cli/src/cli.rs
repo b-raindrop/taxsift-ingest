@@ -3,10 +3,11 @@
 
 use clap::builder::PossibleValuesParser;
 use clap::{ArgGroup, Args, ColorChoice, CommandFactory, Parser, Subcommand, ValueEnum};
+use taxsift_ingest_core::assembly::{BillPart, BillResultFilter, ProposerKind};
 use taxsift_ingest_core::law::{CaseScope, CaseType, LawPart};
 use taxsift_ingest_core::nts::{self, TaxCategory};
 
-/// 국세·법령 자료를 검색하고 원문을 조회한다.
+/// 국세·법령·의안 자료를 검색하고 원문을 조회한다.
 #[derive(Parser, Debug)]
 #[command(name = "taxsift-ingest", version, color = ColorChoice::Never, disable_help_subcommand = true, subcommand_required = true)]
 pub struct Cli {
@@ -48,6 +49,11 @@ pub enum Command {
         #[command(subcommand)]
         command: CaseCommand,
     },
+    /// 국회 의안(열린국회정보)
+    Bill {
+        #[command(subcommand)]
+        command: BillCommand,
+    },
     /// 캐시를 관리한다
     Cache {
         #[command(subcommand)]
@@ -69,7 +75,7 @@ impl Command {
         matches!(self, Command::Capabilities | Command::Cache { .. })
     }
 
-    /// 캐시를 읽는 명령. `--no-cache`는 이 명령에만 뜻이 있다(법령은 인증키를 쓰는 원천이라 캐시하지 않는다).
+    /// 캐시를 읽는 명령. `--no-cache`는 이 명령에만 뜻이 있다(법령·의안은 인증키를 쓰는 원천이라 캐시하지 않는다).
     pub fn reads_cache(&self) -> bool {
         matches!(self, Command::Ruling { .. } | Command::Precedent { .. })
     }
@@ -109,6 +115,14 @@ pub enum CaseCommand {
     Search(CaseSearchArgs),
     /// 법원 판결이나 헌법재판소 결정의 원문을 조회한다
     Get(CaseGetArgs),
+}
+
+#[derive(Subcommand, Debug)]
+pub enum BillCommand {
+    /// 의안을 대수와 의안명으로 검색한다
+    Search(BillSearchArgs),
+    /// 의안 하나의 상세와 고른 항목을 조회한다
+    Get(BillGetArgs),
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -407,6 +421,119 @@ pub struct CaseGetArgs {
     /// 본문에서 건너뛸 글자 수
     #[arg(long, default_value_t = 0)]
     pub offset: usize,
+}
+
+/// `bill search --proposer-kind` 값.
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProposerKindArg {
+    /// 의원
+    Member,
+    /// 정부
+    Government,
+    /// 위원장
+    CommitteeChair,
+}
+
+impl From<ProposerKindArg> for ProposerKind {
+    fn from(kind: ProposerKindArg) -> Self {
+        match kind {
+            ProposerKindArg::Member => ProposerKind::Member,
+            ProposerKindArg::Government => ProposerKind::Government,
+            ProposerKindArg::CommitteeChair => ProposerKind::CommitteeChair,
+        }
+    }
+}
+
+/// `bill search --result` 값.
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BillResultArg {
+    /// 가결(원안가결과 수정가결)
+    Passed,
+    /// 원안가결
+    PassedOriginal,
+    /// 수정가결
+    PassedAmended,
+}
+
+impl From<BillResultArg> for BillResultFilter {
+    fn from(result: BillResultArg) -> Self {
+        match result {
+            BillResultArg::Passed => BillResultFilter::Passed,
+            BillResultArg::PassedOriginal => BillResultFilter::PassedOriginal,
+            BillResultArg::PassedAmended => BillResultFilter::PassedAmended,
+        }
+    }
+}
+
+#[derive(Args, Debug)]
+pub struct BillSearchArgs {
+    /// 의안명 검색어(앞뒤 공백을 지운 뒤 1자 이상 200자 이하). 부분 일치
+    pub query: String,
+    /// 국회 대수(17~22)
+    #[arg(long, required = true)]
+    pub assembly: u32,
+    /// 제안자 구분
+    #[arg(long, value_enum)]
+    pub proposer_kind: Option<ProposerKindArg>,
+    /// 본회의 처리 결과. passed는 원안가결과 수정가결을 함께 찾는다
+    #[arg(long, value_enum)]
+    pub result: Option<BillResultArg>,
+    /// 페이지 번호
+    #[arg(long, default_value_t = 1)]
+    pub page: u32,
+    /// 한 번에 받을 최대 건수
+    #[arg(long, default_value_t = 10)]
+    pub limit: u32,
+}
+
+#[derive(Args, Debug)]
+pub struct BillGetArgs {
+    /// 의안ID(검색 결과의 id)
+    #[arg(long, required = true)]
+    pub id: String,
+    /// 함께 받을 항목. 여러 번 쓸 수 있고, 항목마다 원천 요청이 늘어난다
+    #[arg(long, value_enum)]
+    pub include: Vec<BillInclude>,
+}
+
+/// `bill get --include` 값. 선언 순서가 `request.include`에 쓰는 고정 순서다.
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BillInclude {
+    /// 제안이유 및 주요내용
+    ProposalReason,
+    /// 소관위원회 심사 회의 이력
+    Meetings,
+    /// 이 대안에 반영되어 폐기된 의안
+    MergedBills,
+}
+
+impl BillInclude {
+    /// 명령줄 값 이름(`proposal-reason` 등).
+    pub fn name(self) -> String {
+        self.to_possible_value()
+            .map(|value| value.get_name().to_string())
+            .unwrap_or_default()
+    }
+}
+
+impl From<BillInclude> for BillPart {
+    fn from(include: BillInclude) -> Self {
+        match include {
+            BillInclude::ProposalReason => BillPart::ProposalReason,
+            BillInclude::Meetings => BillPart::Meetings,
+            BillInclude::MergedBills => BillPart::MergedBills,
+        }
+    }
+}
+
+impl BillGetArgs {
+    /// `--include` 값을 중복 없이 고정 순서로.
+    pub fn includes(&self) -> Vec<BillInclude> {
+        let mut includes = self.include.clone();
+        includes.sort_unstable();
+        includes.dedup();
+        includes
+    }
 }
 
 /// 명령 정의. `capabilities`가 이 정의를 읽는다.

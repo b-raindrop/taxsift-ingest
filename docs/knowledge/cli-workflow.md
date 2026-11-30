@@ -1,6 +1,6 @@
 # taxsift-ingest 조회 가이드
 
-법령과 국세 해석례·결정례를 taxsift-ingest 하나로 출처별로 나눠 조회하는 절차다. 사람과 AI 에이전트가 같은 순서로 따라 하도록 썼다.
+법령, 국세 해석례·결정례, 판례·헌재결정례, 국회 의안을 taxsift-ingest 하나로 출처별로 나눠 조회하는 절차다. 사람과 AI 에이전트가 같은 순서로 따라 하도록 썼다.
 
 ## 0. 이 문서가 확인한 범위
 
@@ -24,6 +24,7 @@
 | `ruling` | 해석례: 질의회신(`inquiry`), 사전답변(`advance-ruling`), 과세기준자문(`standard-advice`) | 국세법령정보시스템 | 필요 없음 |
 | `precedent` | 결정례·판례: 심사청구(`review`), 심판청구(`tribunal`), 법원 판례(`court`) | 국세법령정보시스템 | 필요 없음 |
 | `case` | 법원 판결(`court`, 하급심 포함), 헌법재판소 결정(`constitutional`) | 국가법령정보 Open API | 필요(`LAW_OC`) |
+| `bill` | 국회 의안(법률안): 처리 경과, 공포 법률, 제안이유, 심사 회의, 대안에 반영된 의안 | 열린국회정보 Open API | 필요(`TAXSIFT_INGEST_ASSEMBLY_KEY`) |
 
 - 한 자료는 한 원천에서만 가져온다. 한쪽 원천이 실패해도 다른 원천으로 대신 조회하지 않고 오류로 끝난다.
 - `precedent`의 결정례·판례는 국세법령정보시스템에 수록된 자료만 찾는다. 전국의 모든 결정·판결이 아니다. 그 밖의 법원 판결과 헌법재판소 결정은 `case` 그룹으로 찾는다. 두 그룹은 서로 다른 자료 유형이라 같은 사건이 양쪽에 나올 수 있고, 한쪽이 실패해도 다른 쪽으로 대신 조회하지 않는다.
@@ -43,6 +44,21 @@ taxsift-ingest case get --type court --id 618305 --offset 20000
 ```
 
 `ambiguous`면 후보의 `id`로 `case get --id`를 다시 실행하고, `lookup_incomplete`면 후보가 맞는지 확인하거나 `case search`로 직접 찾는다. `not_found`의 `target`이 `case`이고 `--id`였으면 국세법령정보시스템 출처 행의 일련번호일 수 있다.
+
+`bill`은 국회 대수(`--assembly`, 17~22)와 의안명으로 찾는다. 의안명은 부분 일치라 이름에 검색어가 든 다른 법률의 의안도 나온다. 응답은 캐시하지 않고(`--no-cache`는 받지 않는다), 출력에는 출처 `열린국회정보`가 `attribution`으로 붙는다. 보고서·의안원문은 의안정보시스템(likms.assembly.go.kr) 주소만 주고 내려받지 않는다.
+
+개정 법률의 의안을 찾는 순서(명령 형식은 cli-spec.md 8절 "의안"이다):
+
+```sh
+# 1. 공포일이 속한 대수에서 법률 이름으로 찾는다. 결과의 promulgation(공포번호, 공포일)을 법령의 공포 정보와 대조한다.
+taxsift-ingest bill search "상속세 및 증여세법" --assembly 21 --result passed
+# 2. 고른 의안의 id로 상세와 제안이유를 읽는다. 원천 읽기는 접수·상세 2회에 --include마다 1회 이상이다.
+taxsift-ingest bill get --id ARC_H2X2A0T9Z0A1J1J1P1F1G5F4V4Y0C0 --include proposal-reason
+# 3. 위원장 대안이면 반영되어 폐기된 의안을 본다.
+taxsift-ingest bill get --id PRC_H2N1X1L1J2H9P1B8E5L5T2X2B3N2N5 --include merged-bills
+```
+
+공포일이 대수 시작 직후면 바로 앞 대수에서도 찾는다(앞 대수에서 의결하고 다음 대수에 공포된 의안이 있다). `bill get`이 `unsupported`이면 본회의 수정안처럼 의안정보 통합 API에 없는 의안이거나 지원 대수 밖이다. 원안이나 대안을 `bill search`로 찾는다.
 
 ## 2. 준비
 
@@ -81,9 +97,26 @@ taxsift-ingest --version
 
 키 값은 출력, 오류 문구, 캐시에 남지 않는다. 법령 응답은 캐시하지 않는다.
 
+### 열린국회정보 인증키(`TAXSIFT_INGEST_ASSEMBLY_KEY`)
+
+`bill` 명령에만 필요하다.
+
+1. 열린국회정보(open.assembly.go.kr)에 국회 홈페이지 통합회원으로 가입하고 Open API 인증키를 신청한다(assembly-interface.md 2절).
+2. 발급받은 키를 아래 중 한 곳에 둔다. 위에서부터 찾고, 값을 찾으면 아래는 읽지 않는다.
+   - 환경 변수 `TAXSIFT_INGEST_ASSEMBLY_KEY`
+   - 설정 파일 `~/.config/taxsift-ingest/config.json`(Windows는 `%APPDATA%\taxsift-ingest\config.json`)의 `assembly.key`
+
+설정 파일 형식(설명용, 키 자리는 예시 문자열이다). 법령 키와 한 파일에 함께 둘 수 있다:
+
+```json
+{ "law": { "oc": "<발급받은-OC>" }, "assembly": { "key": "<발급받은-인증키>" } }
+```
+
+키 없는 호출로 대신하지 않는다. 키 없이 부르면 쪽당 5행만 와서 목록이 잘린다. 키 값은 출력, 오류 문구, 캐시에 남지 않는다. 의안 응답은 캐시하지 않는다.
+
 ### 캐시와 요청 간격
 
-국세 응답은 캐시에 둔다(검색 1시간, 상세 7일). 위치는 macOS `~/Library/Caches/taxsift-ingest`이고, `TAXSIFT_INGEST_CACHE_DIR`로 바꿀 수 있다. 최신 값이 필요하면 국세 명령에 `--no-cache`를 붙인다. 요청은 국세 3초, 법령 2초 간격으로 보내므로 명령이 몇 초 걸릴 수 있다. 자세한 규칙은 [CLI 명세](../architecture/cli-spec.md) 12절에 있다.
+국세 응답은 캐시에 둔다(검색 1시간, 상세 7일). 위치는 macOS `~/Library/Caches/taxsift-ingest`이고, `TAXSIFT_INGEST_CACHE_DIR`로 바꿀 수 있다. 최신 값이 필요하면 국세 명령에 `--no-cache`를 붙인다. 요청은 국세 3초, 법령 2초, 의안 3초 간격으로 보내므로 명령이 몇 초 걸릴 수 있다(`bill get`에 `--include`를 셋 주면 요청이 5회 이상이라 간격만 12초 이상이다). 자세한 규칙은 [CLI 명세](../architecture/cli-spec.md) 12절에 있다.
 
 ## 3. 출력 읽는 법
 
@@ -263,13 +296,13 @@ taxsift-ingest precedent get --number 조심2026서2119
 | `error.code` | 종료 코드 | 실측 | 다음 행동 |
 |---|---|---|---|
 | `invalid_argument` | 2 | `--limit 500` → 추천 `--limit 50` | 추천 명령이 있으면 5번 절차대로 확인하고 실행한다. 없으면 `hint`대로 인자를 고친다 |
-| `unsupported` | 2 | 확인하지 않음 | 유형 표에 없는 문서다. `supported_values`를 보고 다른 방법을 찾는다 |
-| `config_missing` | 3 | 키 없이 `law search` | `details.sources_checked`의 위치 하나에 키를 둔다 |
+| `unsupported` | 2 | 확인하지 않음 | 유형 표에 없는 문서이거나, `bill get`의 의안이 지원 대수 밖이거나 의안정보 통합 API에 없다(본회의 수정안). `supported_values`와 `hint`를 보고 다른 방법을 찾는다 |
+| `config_missing` | 3 | 키 없이 `law search` | `details.sources_checked`의 위치 하나에 키를 둔다. `bill`은 열린국회정보 키다 |
 | `not_found` | 4 | `ruling get --id 999999999999999999` | 검색으로 문서를 다시 찾는다 |
 | `ambiguous`, `lookup_incomplete` | 5 | 확인하지 않음(테스트로만 확인) | 4번 절차대로 후보에서 고르지 않고 좁힌다. 후보가 없으면 `search`로 직접 찾는다 |
 | `type_mismatch` | 5 | `ruling get`으로 심판청구 | 추천된 다른 그룹 명령을 5번 절차대로 확인하고 실행한다 |
-| `source_auth` | 6 | #2 조사 때 IP 등록 전 실측 | 키와 IP 등록을 확인한다. 둘 중 무엇인지는 응답으로 구별할 수 없다 |
-| `source_error`, `source_format` | 7 | 확인하지 않음 | 잠시 뒤 다시 실행한다. `law` 명령에서 계속되면 2절대로 현행법령 JSON 목록·본문이 신청되어 있는지 확인한다. 그래도 계속되면 원천 형식이 바뀐 것일 수 있으니 이슈로 알린다 |
+| `source_auth` | 6 | #2 조사 때 IP 등록 전 실측 | 키와 IP 등록을 확인한다. 둘 중 무엇인지는 응답으로 구별할 수 없다. `bill`은 `details.source_result`(`ERROR-290` 등)로 키가 유효한지 확인한다 |
+| `source_error`, `source_format` | 7 | 확인하지 않음 | 잠시 뒤 다시 실행한다. `bill`의 `source_result`가 `ERROR-337`이면 그날 호출 한도를 넘은 것이므로 다음 날 실행한다. `law` 명령에서 계속되면 2절대로 현행법령 JSON 목록·본문이 신청되어 있는지 확인한다. 그래도 계속되면 원천 형식이 바뀐 것일 수 있으니 이슈로 알린다 |
 | `network` | 8 | 확인하지 않음 | 잠시 뒤 다시 실행한다. `budget_exceeded`면 한 실행의 요청 한도(30회, 60초)를 다 쓴 것이다 |
 
 ## 7. 확인하지 못한 것

@@ -101,9 +101,9 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `law article` | 예정 | #19 | `lawService.do?target=law&JO=` 또는 `target=eflaw&MST=&efYd=&JO=` | #2 7·8절 |
 | `law versions` | 지원 | #53 | `lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes` | law-interface.md 8절 |
 | `case search`, `case get` | 지원 | #60 | `lawSearch.do?target=prec&datSrcNm=대법원`·`target=detc`, `lawService.do?target=prec`·`detc` | law-precedent-interface.md |
-| `bill search`, `bill get` | 예정 | #74 | `ALLBILLV2`, `BILLRCPV2`, `BILLINFODETAIL`, `BPMBILLSUMMARY`, `BILLJUDGECONF`, `TVBPMBILL11` | assembly-interface.md |
+| `bill search`, `bill get` | 지원 | #74 | `ALLBILLV2`, `BILLRCPV2`, `BILLINFODETAIL`, `BPMBILLSUMMARY`, `BILLJUDGECONF`, `TVBPMBILL11` | assembly-interface.md |
 
-`law`·`ruling`·`precedent`·`case`에는 예정 상태인 명령이 없다(`case`는 #60으로 지원). `case`는 `capabilities`에 나온다. `bill`은 #74의 구현 PR에서 지원하며, 그 전에는 `capabilities`에 없다.
+`law`·`ruling`·`precedent`·`case`·`bill`에는 예정 상태인 명령이 없다(`case`는 #60, `bill`은 #74로 지원). 두 그룹은 `capabilities`에 나온다.
 
 ## 5. 검색 (`ruling search`, `precedent search`)
 
@@ -334,7 +334,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | 응답에 키 값이 들어 있음 | `source_format`(12절 "캐시 동작"과 같은 검사) |
 
 - 성공과 오류 모두 HTTP 200, `Content-Type: text/html;charset=UTF-8`로 온다(실측). `Content-Type`이 아니라 본문으로 판단한다. HTTP 200이 아니면 12절 재시도 뒤 `source_format`(`http_status`)이다.
-- 응답 행의 의안ID(`ALLBILLV2`·`TVBPMBILL11`의 `BILL_ID`)가 `bill get --id` 형식이 아니면 `source_format`(`unexpected_structure`)이다. 의안ID는 다음 요청의 인자와 오류의 제안 명령에 들어가기 때문이다. `ALLBILLV2` 행의 필수 칸(`BILL_ID`, `BILL_NO`, `BILL_NM`, `ERACO`)이 비었거나, 한 쪽에 `list_total_count`나 요청한 `pSize`보다 많은 행이 와도 같다.
+- 응답 행의 의안ID(`ALLBILLV2`·`TVBPMBILL11`의 `BILL_ID`)가 `bill get --id` 형식이 아니면 `source_format`(`unexpected_structure`)이다. 의안ID는 다음 요청의 인자와 오류의 제안 명령에 들어가기 때문이다. 같은 행의 의안번호(`BILL_NO`)가 숫자 문자열이 아니어도 같다(output-contract.md 7절, 다음 요청 `BPMBILLSUMMARY`의 인자). `ALLBILLV2` 행의 필수 칸(`BILL_ID`, `BILL_NO`, `BILL_NM`, `ERACO`)이 비었거나, 한 쪽에 `list_total_count`나 요청한 `pSize`보다 많은 행이 와도 같다.
 - 인증키 반사는 응답 JSON을 해석한 뒤 모든 문자열·숫자 값과 키 이름에서 본다(그대로, 퍼센트 인코딩, `\uXXXX` 이스케이프). 들어 있으면 오류 문구에도 남기지 않고 `source_format`(`unexpected_structure`)이다.
 - `ERROR-337`이면 그날은 더 부를 수 없다(명세서). 오류의 `hint`에 다음 날 다시 실행하라고 적는다. 명세서의 요청제한횟수 200000의 단위는 확인하지 못했다(assembly-interface.md 2절).
 - 출력에는 출처 `열린국회정보`를 남긴다(이용약관 제7조). 의안 서비스의 이용허락조건은 공공누리 제1유형(출처표시)이다. 보고서·의안원문 파일은 내려받지 않고 주소만 낸다(output-contract.md 7절).
@@ -545,4 +545,3 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - #7: `--number` 확인 한도와 `lookup_incomplete`(7절).
 - #8: `capabilities`, 예정 명령의 `unsupported` 처리, 날짜·옵션 사전 검증.
 - #19: `law` 명령 전체와 `--article` 변환.
-- #74: `bill` 명령의 코어와 CLI(8절 "의안", output-contract.md 7절 "의안").

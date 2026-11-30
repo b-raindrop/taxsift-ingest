@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use taxsift_ingest_cli::{Context, Outcome, run};
 use taxsift_ingest_core::Error;
-use taxsift_ingest_core::config::{LawOc, resolve_law_oc};
+use taxsift_ingest_core::config::{AssemblyKey, LawOc, resolve_assembly_key, resolve_law_oc};
 use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
 use taxsift_ingest_core::runtime::{Clock, Jitter, Sleeper};
 
@@ -83,14 +83,51 @@ pub fn missing_oc() -> Result<LawOc, Error> {
     )
 }
 
+/// 의안 명령 시험에 쓰는 가짜 열린국회정보 인증키. 어떤 출력에도 나타나면 안 된다.
+pub const SENTINEL_ASSEMBLY_KEY: &str = "SENTINELASSEMBLYKEY0123456789abc";
+
+pub fn sentinel_assembly_key() -> Result<AssemblyKey, Error> {
+    resolve_assembly_key(
+        |k| (k == "TAXSIFT_INGEST_ASSEMBLY_KEY").then(|| SENTINEL_ASSEMBLY_KEY.to_string()),
+        None,
+    )
+}
+
+/// 열린국회정보 인증키가 어디에도 없을 때의 결과.
+pub fn missing_assembly_key() -> Result<AssemblyKey, Error> {
+    resolve_assembly_key(
+        |_| None,
+        Some(std::path::Path::new("/nonexistent/config.json")),
+    )
+}
+
+/// 열린국회정보 응답과 인증키 결과. 국세·법령 명령 시험에서는 응답이 없고 키도 없다.
+pub struct Assembly {
+    pub responses: Responses,
+    pub key: fn() -> Result<AssemblyKey, Error>,
+}
+
+impl Assembly {
+    pub fn none() -> Self {
+        Self {
+            responses: Vec::new(),
+            key: missing_assembly_key,
+        }
+    }
+}
+
 pub struct Run {
     pub outcome: Outcome,
     /// 국세법령정보시스템 요청 기록.
     pub requests: Rc<RefCell<Vec<Request>>>,
     /// 국가법령정보 요청 기록.
     pub law_requests: Rc<RefCell<Vec<Request>>>,
+    /// 열린국회정보 요청 기록.
+    pub assembly_requests: Rc<RefCell<Vec<Request>>>,
     /// `law_oc`를 부른 횟수.
     pub oc_calls: Rc<Cell<u32>>,
+    /// `assembly_key`를 부른 횟수.
+    pub key_calls: Rc<Cell<u32>>,
     /// 이 실행이 기다리려 한 시간들(실제로 자지 않는다).
     pub sleeps: Rc<RefCell<Vec<Duration>>>,
     /// 이 실행이 쓴 캐시 폴더. 직접 만든 임시 폴더면 이 실행이 소유한다.
@@ -186,11 +223,27 @@ pub fn run_setup(
     oc: fn() -> Result<LawOc, Error>,
     setup: &Setup,
 ) -> Run {
+    run_setup_with(args, nts, law, oc, Assembly::none(), setup)
+}
+
+/// 세 원천의 응답과 두 인증키 결과, 실행 환경을 모두 정해서 실행한다.
+pub fn run_setup_with(
+    args: &[&str],
+    nts: Responses,
+    law: Responses,
+    oc: fn() -> Result<LawOc, Error>,
+    assembly: Assembly,
+    setup: &Setup,
+) -> Run {
     let requests = Rc::new(RefCell::new(Vec::new()));
     let law_requests = Rc::new(RefCell::new(Vec::new()));
+    let assembly_requests = Rc::new(RefCell::new(Vec::new()));
     let oc_calls = Rc::new(Cell::new(0));
+    let key_calls = Rc::new(Cell::new(0));
     let sleeps = Rc::new(RefCell::new(Vec::new()));
     let calls = Rc::clone(&oc_calls);
+    let assembly_key_calls = Rc::clone(&key_calls);
+    let assembly_key = assembly.key;
     let ctx = Context {
         nts: Box::new(Fake {
             responses: RefCell::new(nts.into()),
@@ -202,9 +255,18 @@ pub fn run_setup(
             requests: Rc::clone(&law_requests),
             latency: latency(setup),
         }),
+        assembly: Box::new(Fake {
+            responses: RefCell::new(assembly.responses.into()),
+            requests: Rc::clone(&assembly_requests),
+            latency: latency(setup),
+        }),
         law_oc: Box::new(move || {
             calls.set(calls.get() + 1);
             oc()
+        }),
+        assembly_key: Box::new(move || {
+            assembly_key_calls.set(assembly_key_calls.get() + 1);
+            assembly_key()
         }),
         clock: Rc::new(TestClock(Rc::clone(&setup.clock))),
         // 시험에서는 벽시계와 같은 가짜 시계를 쓴다(벽시계가 뒤로 가는 경우는 core의 Session 시험이 본다).
@@ -222,16 +284,17 @@ pub fn run_setup(
     let outcome = run(full, &ctx);
     // 인증키는 성공·실패 어느 출력에도 나타나면 안 된다.
     for (name, text) in [("stdout", &outcome.stdout), ("stderr", &outcome.stderr)] {
-        assert!(
-            !text.contains(SENTINEL_OC),
-            "{name}에 인증키가 있다: {text}"
-        );
+        for key in [SENTINEL_OC, SENTINEL_ASSEMBLY_KEY] {
+            assert!(!text.contains(key), "{name}에 인증키가 있다: {text}");
+        }
     }
     Run {
         outcome,
         requests,
         law_requests,
+        assembly_requests,
         oc_calls,
+        key_calls,
         sleeps,
         cache_dir: setup.cache_dir.clone().unwrap_or_default(),
         _owned_dir: None,
@@ -274,14 +337,42 @@ pub fn run_law_without_oc(args: &[&str], responses: Responses) -> Run {
     run_full(args, vec![], responses, missing_oc, NOW)
 }
 
+/// 의안 명령: 열린국회정보 응답과 인증키 결과를 정해 새 임시 캐시 폴더에서 실행한다.
+pub fn run_assembly(
+    args: &[&str],
+    responses: Responses,
+    key: fn() -> Result<AssemblyKey, Error>,
+) -> Run {
+    let dir = tempfile::tempdir().unwrap();
+    let setup = Setup::new(Some(dir.path().to_path_buf()), NOW);
+    let mut run = run_setup_with(
+        args,
+        vec![],
+        vec![],
+        missing_oc,
+        Assembly { responses, key },
+        &setup,
+    );
+    run._owned_dir = Some(dir);
+    run
+}
+
+/// 의안 명령: 열린국회정보 응답을 정하고 인증키는 가짜 값으로 준다.
+pub fn run_bill(args: &[&str], responses: Responses) -> Run {
+    run_assembly(args, responses, sentinel_assembly_key)
+}
+
 /// 요청도 인증키 조회도 없어야 하는 명령(인자 오류 등). 인증키가 없는 환경에서 실행해 순서를 확인한다.
 pub fn run_offline(args: &[&str]) -> Run {
     let run = run_full(args, vec![], vec![], missing_oc, NOW);
     assert!(
-        run.requests.borrow().is_empty() && run.law_requests.borrow().is_empty(),
-        "요청을 보내면 안 된다: {:?} {:?}",
+        run.requests.borrow().is_empty()
+            && run.law_requests.borrow().is_empty()
+            && run.assembly_requests.borrow().is_empty(),
+        "요청을 보내면 안 된다: {:?} {:?} {:?}",
         run.requests.borrow(),
-        run.law_requests.borrow()
+        run.law_requests.borrow(),
+        run.assembly_requests.borrow()
     );
     run
 }

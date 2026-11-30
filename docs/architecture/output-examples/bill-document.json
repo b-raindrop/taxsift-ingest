@@ -1,0 +1,183 @@
+{
+  "schema_version": "1.8",
+  "kind": "bill_document",
+  "source": "open.assembly.go.kr",
+  "request": {
+    "id": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+    "include": [
+      "proposal-reason",
+      "meetings",
+      "merged-bills"
+    ]
+  },
+  "retrieved_at": "2026-11-29T05:00:00Z",
+  "bill": {
+    "id": "PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8",
+    "bill_no": "2116313",
+    "assembly": 21,
+    "name": "종합부동산세법 일부개정법률안",
+    "bill_kind": "법률안",
+    "proposer": {
+      "kind": "member",
+      "kind_name": "의원",
+      "name": "류성걸의원 등 14인"
+    },
+    "proposed_date": {
+      "value": "2022-07-05",
+      "raw": "2022-07-05"
+    },
+    "committee": "기획재정위원회",
+    "plenary_result": "원안가결",
+    "plenary_decided_date": {
+      "value": "2022-09-07",
+      "raw": "2022-09-07"
+    },
+    "promulgation": {
+      "law_name": "종합부동산세법",
+      "date": {
+        "value": "2022-09-15",
+        "raw": "2022-09-15"
+      },
+      "number": "18977"
+    },
+    "detail_url": "https://likms.assembly.go.kr/bill/billDetail.do?billId=PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8"
+  },
+  "process": {
+    "committee": {
+      "referred_date": {
+        "value": "2022-07-25",
+        "raw": "2022-07-25"
+      },
+      "presented_date": {
+        "value": "2022-08-24",
+        "raw": "2022-08-24"
+      },
+      "processed_date": {
+        "value": "2022-09-01",
+        "raw": "2022-09-01"
+      },
+      "result": "원안가결"
+    },
+    "judiciary_review": {
+      "referred_date": {
+        "value": "2022-09-01",
+        "raw": "2022-09-01"
+      },
+      "presented_date": {
+        "value": "2022-09-06",
+        "raw": "2022-09-06"
+      },
+      "processed_date": {
+        "value": "2022-09-06",
+        "raw": "2022-09-06"
+      },
+      "result": "수정가결"
+    },
+    "plenary": {
+      "presented_date": {
+        "value": "2022-09-07",
+        "raw": "2022-09-07"
+      },
+      "decided_date": {
+        "value": "2022-09-07",
+        "raw": "2022-09-07"
+      },
+      "meeting_name": "제400회 국회(정기회) 제2차 본회의",
+      "result": "원안가결"
+    },
+    "government_transfer_date": {
+      "value": "2022-09-08",
+      "raw": "2022-09-08"
+    }
+  },
+  "report_links": {
+    "review_reports": {
+      "hwp": [
+        "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=0CD4239B-8E0E-C255-78D0-A61F72CB3007&type=0",
+        "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=640EFE9D-E8DB-2743-0B4B-87CEB65D7051&type=0"
+      ],
+      "pdf": [
+        "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=0CD4239B-8E0E-C255-78D0-A61F72CB3007&type=1",
+        "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=640EFE9D-E8DB-2743-0B4B-87CEB65D7051&type=1"
+      ]
+    },
+    "legal_review_reports": {
+      "hwp": [
+        "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=F2057848-4A77-99EA-1681-225F3BBDB170&type=0"
+      ],
+      "pdf": [
+        "https://likms.assembly.go.kr/filegate/servlet/FileGate?bookId=F2057848-4A77-99EA-1681-225F3BBDB170&type=1"
+      ]
+    }
+  },
+  "proposal_reason": {
+    "status": "provided",
+    "text": "제안이유 및 주요내용\n현행 종합부동산세법에서는 과세기준일 현재 세대원 중 1인만이 1주택만을 소유하는 경우를 1세대 1주택자로 보아 기본공제금액을 다주택자보다 큰 11억원으로 적용하고 연령 및 보유기간에 따라 세액공제를 허용하는 등 세제상 혜택을 부여하고 있음.\n그러나 1세대 1주택자가 이사 등을 목적으로 신규 주택을 취득하였으나 종전 주택을 즉시 매각하지 못하여 일시적으로 2주택이 된 경우, 1세대 1주택자가 상속을 원인으로 주택을 취득한 경우, 1세대 1주택자가 소재지 특성상 투기 목적이 없는 지방 저가주택을 추가로 보유하게 된 경우에는 부득이한 사정이 있거나 투기 목적과 관련이 없음에도 1세대 1주택자에서 배제되어 세 부담이 급격히 증가하는 문제점이 있음.\n또한, 현금 유동성이 부족한 고령 및 장기보유 1세대 1주택자의 경우 종합부동산세를 납부할 여력이 부족하여 고충을 겪는 사례도 발생하고 있음.\n이에 일시적 2주택, 상속주택, 지방 저가주택에 대해서는 1세대 1주택자 판정 시 주택 수 계산에서 제외하여 1세대 1주택자 혜택을 계속 적용받을 수 있도록 하는 한편, 일정 요건을 갖춘 고령 및 장기보유 1세대 1주택자에 대해 해당 주택을 상속·증여·양도하는 시점까지 종합부동산세 납부를 유예할 수 있도록 하여 실수요자의 부담을 낮추려고 함(안 제8조제4항, 제9조, 제17조, 제20조의2 신설)."
+  },
+  "meetings": {
+    "total": 7,
+    "items": [
+      {
+        "meeting_name": "제399회 국회(임시회) 제1차 전체회의",
+        "date": {
+          "value": "2022-08-24",
+          "raw": "2022-08-24"
+        },
+        "result": "상정"
+      },
+      {
+        "meeting_name": "제399회 국회(임시회) 제1차 전체회의",
+        "date": {
+          "value": "2022-08-24",
+          "raw": "2022-08-24"
+        },
+        "result": "제안설명"
+      },
+      {
+        "meeting_name": "제399회 국회(임시회) 제1차 전체회의",
+        "date": {
+          "value": "2022-08-24",
+          "raw": "2022-08-24"
+        },
+        "result": "검토보고"
+      },
+      {
+        "meeting_name": "제399회 국회(임시회) 제1차 전체회의",
+        "date": {
+          "value": "2022-08-24",
+          "raw": "2022-08-24"
+        },
+        "result": "대체토론"
+      },
+      {
+        "meeting_name": "제400회 국회(정기회) 제1차 전체회의",
+        "date": {
+          "value": "2022-09-01",
+          "raw": "2022-09-01"
+        },
+        "result": "상정"
+      },
+      {
+        "meeting_name": "제400회 국회(정기회) 제1차 전체회의",
+        "date": {
+          "value": "2022-09-01",
+          "raw": "2022-09-01"
+        },
+        "result": "대체토론"
+      },
+      {
+        "meeting_name": "제400회 국회(정기회) 제1차 전체회의",
+        "date": {
+          "value": "2022-09-01",
+          "raw": "2022-09-01"
+        },
+        "result": "의결"
+      }
+    ]
+  },
+  "merged_bills": {
+    "total": 0,
+    "items": []
+  },
+  "attribution": "열린국회정보"
+}

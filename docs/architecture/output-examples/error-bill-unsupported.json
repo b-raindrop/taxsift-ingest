@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.8",
+  "kind": "error",
+  "error": {
+    "code": "unsupported",
+    "exit_code": 2,
+    "retryable": false,
+    "message": "의안 PRC_K2C2I1Y2A2F3F1P6M3H1J0V4Z8Y3U0은(는) 지원하지 않는다(의안정보 통합 API에 없는 의안이다).",
+    "hint": "본회의 수정안처럼 의안정보 통합 API에 없는 의안이다. 원안이나 대안을 bill search로 찾아 그 id를 쓴다.",
+    "suggested_commands": [],
+    "details": {
+      "argument": "--id",
+      "value": "PRC_K2C2I1Y2A2F3F1P6M3H1J0V4Z8Y3U0",
+      "issue": null,
+      "supported_values": ["17", "18", "19", "20", "21", "22"]
+    }
+  }
+}

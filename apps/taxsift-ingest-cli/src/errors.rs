@@ -212,7 +212,7 @@ pub fn no_cache_unused(command: &str) -> CliError {
     CliError {
         code: "invalid_argument",
         message: format!("{command}에는 --no-cache를 쓸 수 없다."),
-        hint: "--no-cache는 캐시를 읽는 국세 명령(ruling, precedent)에서만 캐시를 건너뛴다. 법령(law)과 판례·헌재결정례(case)는 캐시하지 않아 늘 원천에서 읽는다. 이 명령에서는 빼고 다시 실행한다."
+        hint: "--no-cache는 캐시를 읽는 국세 명령(ruling, precedent)에서만 캐시를 건너뛴다. 법령(law), 판례·헌재결정례(case), 의안(bill)은 캐시하지 않아 늘 원천에서 읽는다. 이 명령에서는 빼고 다시 실행한다."
             .to_string(),
         suggested_commands: runnable_without_args
             .then(|| format!("taxsift-ingest {command}"))
