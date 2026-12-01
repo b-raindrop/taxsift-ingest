@@ -339,7 +339,7 @@ AGENTS.md는 "예규·질의회신·사전답변·과세기준자문·심사청�
 ### 출력 계약에 주는 영향
 
 - 국세: `precedent get`의 `related_documents.items[]`가 이미 `id`, `document_number`, `produced_date`, `instance`를 낸다(output-contract.md 4절). 재판경과로 전심·후심을 잇는 데 계약 변경은 필요 없다. CLI 실측에서 문서 없는 항목의 심급은 `{"code": "5", "name": null}`로 나왔다(source-interface.md 6절).
-- law.go.kr: 원심·제1심은 `full_text`의 【원심판결】·【제1심판결】 줄에만 있다. 구조화 필드로 내려면 `case_document`에 원심 정보를 더하는 후속 작업이 필요하다. 이 줄을 ingest가 나눠 낼지, loom이 `full_text`에서 읽을지는 정하지 않았다.
+- law.go.kr: 원심·제1심은 `full_text`의 【원심판결】·【제1심판결】 줄에만 있다. 이 줄을 `case_document`의 구조화 필드로 내는 작업은 #89에서 한다.
 
 ## 14. 확인하지 못한 것
 
