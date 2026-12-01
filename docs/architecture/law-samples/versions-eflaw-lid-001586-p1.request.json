@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "LID": "001586",
+    "nw": "1,2,3",
+    "display": "100",
+    "sort": "efdes",
+    "page": "1"
+  },
+  "requested_at": "2026-12-01T20:22:27+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 76643,
+  "note": "국세기본법 시행본 목록 1쪽(LID=001586, nw=1,2,3, sort=efdes, display=100). totalCnt 108. 원본 76643바이트, 자르지 않았다"
+}

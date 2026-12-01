@@ -1,0 +1,106 @@
+{
+  "LawSearch": {
+    "law": {
+      "id": "1",
+      "조문정보": {
+        "jo": [
+          {
+            "조문번호": "001000",
+            "조문변경이력상세링크": "/DRF/lawService.do?OC=***&target=lsJoHstInf&ID=001586&JO=001000&type=XML",
+            "num": "1",
+            "조문링크": "/DRF/lawService.do?OC=***&target=eflaw&MST=267577&JO=001000&efYd=20250101&type=HTML",
+            "변경사유": "조문변경",
+            "조문시행일": "20250101",
+            "조문개정일": "20241231"
+          },
+          {
+            "조문번호": "002400",
+            "조문변경이력상세링크": "/DRF/lawService.do?OC=***&target=lsJoHstInf&ID=001586&JO=002400&type=XML",
+            "num": "2",
+            "조문링크": "/DRF/lawService.do?OC=***&target=eflaw&MST=267577&JO=002400&efYd=20250101&type=HTML",
+            "변경사유": "조문변경",
+            "조문시행일": "20250101",
+            "조문개정일": "20241231"
+          },
+          {
+            "조문번호": "002602",
+            "조문변경이력상세링크": "/DRF/lawService.do?OC=***&target=lsJoHstInf&ID=001586&JO=002602&type=XML",
+            "num": "3",
+            "조문링크": "/DRF/lawService.do?OC=***&target=eflaw&MST=267577&JO=002602&efYd=20250101&type=HTML",
+            "변경사유": "조문변경",
+            "조문시행일": "20250101",
+            "조문개정일": "20241231"
+          },
+          {
+            "조문번호": "003900",
+            "조문변경이력상세링크": "/DRF/lawService.do?OC=***&target=lsJoHstInf&ID=001586&JO=003900&type=XML",
+            "num": "4",
+            "조문링크": "/DRF/lawService.do?OC=***&target=eflaw&MST=267577&JO=003900&efYd=20250101&type=HTML",
+            "변경사유": "조문변경",
+            "조문시행일": "20250101",
+            "조문개정일": "20241231"
+          },
+          {
+            "조문번호": "004502",
+            "조문변경이력상세링크": "/DRF/lawService.do?OC=***&target=lsJoHstInf&ID=001586&JO=004502&type=XML",
+            "num": "5",
+            "조문링크": "/DRF/lawService.do?OC=***&target=eflaw&MST=267577&JO=004502&efYd=20250101&type=HTML",
+            "변경사유": "조문변경",
+            "조문시행일": "20250101",
+            "조문개정일": "20241231"
+          },
+          {
+            "조문번호": "004705",
+            "조문변경이력상세링크": "/DRF/lawService.do?OC=***&target=lsJoHstInf&ID=001586&JO=004705&type=XML",
+            "num": "6",
+            "조문링크": "/DRF/lawService.do?OC=***&target=eflaw&MST=267577&JO=004705&efYd=20250101&type=HTML",
+            "변경사유": "조문변경",
+            "조문시행일": "20250101",
+            "조문개정일": "20241231"
+          },
+          {
+            "조문번호": "005100",
+            "조문변경이력상세링크": "/DRF/lawService.do?OC=***&target=lsJoHstInf&ID=001586&JO=005100&type=XML",
+            "num": "7",
+            "조문링크": "/DRF/lawService.do?OC=***&target=eflaw&MST=267577&JO=005100&efYd=20250101&type=HTML",
+            "변경사유": "조문변경",
+            "조문시행일": "20250101",
+            "조문개정일": "20241231"
+          },
+          {
+            "조문번호": "008107",
+            "조문변경이력상세링크": "/DRF/lawService.do?OC=***&target=lsJoHstInf&ID=001586&JO=008107&type=XML",
+            "num": "8",
+            "조문링크": "/DRF/lawService.do?OC=***&target=eflaw&MST=267577&JO=008107&efYd=20250101&type=HTML",
+            "변경사유": "조문변경",
+            "조문시행일": "20250101",
+            "조문개정일": "20241231"
+          },
+          {
+            "조문번호": "008115",
+            "조문변경이력상세링크": "/DRF/lawService.do?OC=***&target=lsJoHstInf&ID=001586&JO=008115&type=XML",
+            "num": "9",
+            "조문링크": "/DRF/lawService.do?OC=***&target=eflaw&MST=267577&JO=008115&efYd=20250101&type=HTML",
+            "변경사유": "조문변경",
+            "조문시행일": "20250101",
+            "조문개정일": "20241231"
+          }
+        ]
+      },
+      "법령정보": {
+        "법령ID": "001586",
+        "법령일련번호": "267577",
+        "시행일자": "20250101",
+        "법령명한글": "국세기본법",
+        "법령구분명": "법률",
+        "소관부처명": "재정경제부",
+        "공포번호": "20611",
+        "제개정구분명": "일부개정",
+        "공포일자": "20241231",
+        "소관부처코드": "1053000"
+      }
+    },
+    "target": "lsJoHstInf",
+    "totalCnt": "1"
+  }
+}

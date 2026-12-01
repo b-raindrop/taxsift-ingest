@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "lsJoHstInf",
+    "type": "JSON",
+    "ID": "001971",
+    "JO": "000500"
+  },
+  "requested_at": "2026-12-01T20:22:24+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 9330,
+  "note": "조문별 변경 이력. 활용가이드 예시(법령ID 001971 제5조). 제정 행의 조문변경일이 공포일자(19990208)인 행과 시행일자(20000101)인 행이 둘 다 왔다. 원본 9330바이트, 자르지 않았다"
+}

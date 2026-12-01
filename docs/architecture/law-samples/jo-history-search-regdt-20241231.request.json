@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "lsJoHstInf",
+    "type": "JSON",
+    "regDt": "20241231",
+    "ID": "001586"
+  },
+  "requested_at": "2026-12-01T20:23:17+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 5232,
+  "note": "일자별 조문 개정 이력(lawSearch.do target=lsJoHstInf), regDt=20241231, ID=001586. 공포 20611호로 바뀐 조문 9개. 조문링크·조문변경이력상세링크에 요청 OC가 들어 있어 가렸다. 원본 5232바이트, 자르지 않았다"
+}
