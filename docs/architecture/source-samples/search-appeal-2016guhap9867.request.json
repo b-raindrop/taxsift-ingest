@@ -1,0 +1,20 @@
+{
+  "actionId": "ASIPDI002PR01",
+  "paramData": {
+    "startCount": 1,
+    "viewCount": 3,
+    "schDtBase": "DCM_RGT_DTM",
+    "bltnStrtDt": "",
+    "bltnEndDt": "",
+    "collectionName": "precedent,precedent_gr",
+    "dcmClCdCtl": [
+      "001_09"
+    ],
+    "icldVcbCtl": [
+      "의정부지방법원-2016-구합-9867"
+    ],
+    "exclVcbCtl": [],
+    "ntstTlawClCdList": [],
+    "sortField": "DCM_RGT_DTM/DESC"
+  }
+}
