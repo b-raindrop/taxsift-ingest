@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "search": "2",
+    "query": "2021두59908",
+    "datSrcNm": "대법원",
+    "display": "100"
+  },
+  "requested_at": "2026-12-01T20:02:12+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 6674,
+  "note": "파기환송된 2021두59908을 본문에 담은 판결 검색(search=2, datSrcNm=대법원). 이 검색 결과에 환송 후 판결은 없었다. 원본 6674바이트, 자르지 않았다"
+}
