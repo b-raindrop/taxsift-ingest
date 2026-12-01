@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "nb": "2020구합81465",
+    "display": "100"
+  },
+  "requested_at": "2026-12-01T20:00:15+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 1552,
+  "note": "2023두34644의 제1심 사건번호 nb 검색(datSrcNm 없음). 원본 1552바이트, 자르지 않았다"
+}

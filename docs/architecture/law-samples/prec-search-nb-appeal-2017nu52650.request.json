@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "nb": "2017누52650",
+    "display": "100"
+  },
+  "requested_at": "2026-12-01T19:59:48+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 749,
+  "note": "2017두68295의 원심 사건번호 nb 검색(datSrcNm 없음). 원본 749바이트, 자르지 않았다"
+}

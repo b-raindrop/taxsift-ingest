@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "nb": "2021누10237",
+    "display": "100"
+  },
+  "requested_at": "2026-12-01T19:59:46+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 1527,
+  "note": "2021두59908의 원심 사건번호 nb 검색(datSrcNm 없음). 원본 1527바이트, 자르지 않았다"
+}

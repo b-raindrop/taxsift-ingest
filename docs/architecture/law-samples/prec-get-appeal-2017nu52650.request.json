@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "ID": "209315"
+  },
+  "requested_at": "2026-12-01T20:00:02+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 15729,
+  "note": "2017두68295의 원심(대법원 출처 행). 판례내용 머리에 【제1심판결】 표지가 있다. 판례내용은 개인정보(당사자·소송대리인 이름) 때문에 표지와 주문까지만 남기고 지웠다. 원본 15729바이트"
+}
