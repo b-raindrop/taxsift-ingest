@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "MST": "257977",
+    "efYd": "20240101",
+    "JO": "002602"
+  },
+  "requested_at": "2026-12-01T20:22:49+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 17115,
+  "note": "국세기본법 제26조의2, MST=257977, efYd=20240101. 조문변경여부 Y(조문별 변경 이력에 있는 시행본). 원본 17115바이트, 자르지 않았다"
+}

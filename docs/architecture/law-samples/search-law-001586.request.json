@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "law",
+    "type": "JSON",
+    "query": "국세기본법"
+  },
+  "requested_at": "2026-12-01T20:21:47+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 2556,
+  "note": "현행법령 검색 \"국세기본법\". 법률 국세기본법의 법령ID는 001586. 원본 2556바이트, 자르지 않았다"
+}

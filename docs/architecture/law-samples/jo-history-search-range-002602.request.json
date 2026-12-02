@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "lsJoHstInf",
+    "type": "JSON",
+    "fromRegDt": "20220101",
+    "toRegDt": "20251231",
+    "ID": "001586",
+    "JO": "002602"
+  },
+  "requested_at": "2026-12-01T20:23:30+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 6343,
+  "note": "일자별 조문 개정 이력, fromRegDt=20220101, toRegDt=20251231, ID=001586, JO=002602. totalCnt 7(공포본 수). 제26조의2를 바꾸지 않은 공포본 4행은 조문정보가 빈 문자열. 원본 6343바이트, 자르지 않았다"
+}
