@@ -146,7 +146,7 @@ fn text_search_keeps_a_newline_in_a_source_title_on_one_line() {
     );
     assert_eq!(run.outcome.exit_code, 0, "{}", run.outcome.stderr);
     let lines: Vec<&str> = run.outcome.stdout.lines().collect();
-    // 결과마다 1줄과 페이지 정보 1줄.
-    assert_eq!(lines.len(), rows + 1, "{:?}", run.outcome.stdout);
+    // 결과마다 1줄, 페이지 정보 1줄, 출처 1줄(#88).
+    assert_eq!(lines.len(), rows + 2, "{:?}", run.outcome.stdout);
     assert!(lines[0].contains("제목\\n가짜 줄\\t탭"), "{:?}", lines[0]);
 }

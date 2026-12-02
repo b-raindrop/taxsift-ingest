@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.8",
+  "schema_version": "1.9",
   "kind": "capabilities",
   "cli_version": "0.1.0",
   "global_arguments": [

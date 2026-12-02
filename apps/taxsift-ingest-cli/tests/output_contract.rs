@@ -198,11 +198,11 @@ fn schema_requires_the_new_search_request_fields() {
 }
 
 #[test]
-fn every_example_declares_schema_version_one_point_eight() {
+fn every_example_declares_schema_version_one_point_nine() {
     for entry in fs::read_dir(docs_dir().join("output-examples")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|x| x == "json") {
-            assert_eq!(load(&path)["schema_version"], "1.8", "{}", path.display());
+            assert_eq!(load(&path)["schema_version"], "1.9", "{}", path.display());
         }
     }
 }
@@ -1232,4 +1232,50 @@ fn schema_requires_the_assembly_key_config_from_one_point_eight_on() {
         "{:?}",
         violations(&without_key)
     );
+}
+
+// ---------- 1.9: 국세 출력의 출처 표시(#88) ----------
+
+const NTS_EXAMPLES: [&str; 5] = [
+    "search-inquiry.json",
+    "search-empty.json",
+    "document-full-text-not-provided.json",
+    "document-inquiry-truncated.json",
+    "document-related-page.json",
+];
+
+#[test]
+fn nts_examples_carry_the_nts_attribution() {
+    for name in NTS_EXAMPLES {
+        assert_eq!(
+            example(name)["attribution"],
+            "국세청 국세법령정보시스템",
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn schema_requires_the_nts_attribution_from_one_point_nine_on() {
+    for name in NTS_EXAMPLES {
+        let doc = example(name);
+        let mut without = doc.clone();
+        without.as_object_mut().unwrap().remove("attribution");
+        assert!(
+            !violations(&without).is_empty(),
+            "{name}: 1.9에서 attribution 없이 통과했다"
+        );
+        let mut other = doc.clone();
+        other["attribution"] = json!("법제처 국가법령정보센터");
+        assert!(
+            !violations(&other).is_empty(),
+            "{name}: 국세 출력이 다른 출처로 통과했다"
+        );
+        without["schema_version"] = json!("1.8");
+        assert!(
+            violations(&without).is_empty(),
+            "{name}: 1.8 출력은 attribution 없이 통과해야 한다: {:?}",
+            violations(&without)
+        );
+    }
 }

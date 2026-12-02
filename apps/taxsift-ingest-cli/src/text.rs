@@ -35,7 +35,7 @@ pub fn render(document: &Value) -> String {
         "bill_document" => bill_detail(document),
         _ => format!("{document}\n"),
     };
-    // 법령·의안 출력에는 출처를 남긴다(cli-spec 9절). JSON의 attribution을 그대로 쓴다.
+    // 국세·법령·의안 출력에는 출처를 남긴다(cli-spec 9절). JSON의 attribution을 그대로 쓴다.
     if document.get("attribution").is_some() {
         text.push_str(&format!("출처: {}\n", field(document, "/attribution")));
     }
