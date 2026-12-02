@@ -757,10 +757,10 @@ fn capabilities_lists_no_cache_cache_clear_and_the_cache_dir_config() {
 }
 
 #[test]
-fn schema_version_is_one_point_eight_in_the_new_kinds() {
+fn schema_version_is_one_point_nine_in_the_new_kinds() {
     let rig = Rig::new();
     let clear = success(&rig.nts(&["cache", "clear"], vec![]));
-    assert_eq!(clear["schema_version"], "1.8");
+    assert_eq!(clear["schema_version"], "1.9");
 }
 
 #[test]

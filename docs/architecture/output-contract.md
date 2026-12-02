@@ -31,7 +31,7 @@
 
 | 필드 | 타입 | 필수 | 의미 |
 |---|---|---|---|
-| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.7"`이다(11절) |
+| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.9"`이다(11절) |
 | `kind` | 문자열 | 예 | `search_result`, `document`, `law_search_result`, `law_document`, `law_article`, `law_version_list`, `case_search_result`, `case_document`, `capabilities`, `cache_result`, `error` 중 하나. 1.8부터 `bill_search_result`, `bill_document`(7절 "의안", #74 예정) |
 | `source` | 문자열 | `capabilities`·`cache_result`·`error` 제외 필수 | `taxlaw.nts.go.kr` 또는 `law.go.kr`. 1.8부터 `open.assembly.go.kr`(`bill`) |
 | `request` | 객체 | `capabilities`·`cache_result`·`error` 제외 필수 | 실제로 실행한 요청. 기본값을 채우고 입력을 정규화한 값이다. 에이전트는 이 값으로 다음 페이지나 이어 읽기 명령을 만든다 |
@@ -100,6 +100,7 @@
 | `request.tax` | 세목 이름 배열 | 아님. 없으면 `[]` | `--tax`. 15개 이름(국세기본, 국세징수, 법인세, 종합소득세, 부가가치세, 양도소득세, 상속증여세, 조세특례, 국제조세, 종합부동산세, 원천세, 소비세, 주세, 교육세, 기타), 같은 값은 처음 것만. 여럿이면 합집합(OR) |
 | `pagination` | 객체 | 아님 | 6절 |
 | `items[]` | 배열 | 아님. 결과가 없으면 `[]` | `body[].dcm` |
+| `attribution` | `"국세청 국세법령정보시스템"` | 아님 | 항상 같은 값. 1.9부터. 아래 설명 |
 
 `items[]`의 필드:
 
@@ -119,6 +120,7 @@
 
 - 검색 결과에는 등록일시를 넣지 않는다. 검색 응답의 `FRS_RGT_DTM`은 상세의 `frsRgtDtm`과 값이 달랐고, 상세와 같은 값을 가진 `DATE`는 의미를 확인하지 못했다(#1 5절, 이번에 `200000000000024072`로 다시 확인).
 - 검색 결과의 유형은 `--type`으로 거른 유형과 같다.
+- 최상위 `attribution`은 출처 표시다(#88). 국세청 저작권정책은 출처로 기관명과 누리집 URL을 표시하라고 적는다(source-interface.md 2절). 기관명은 이 값이고, 누리집 URL은 항목마다 `url`에 있다. 법령·의안 출력의 `attribution`과 같은 자리다.
 
 ## 4. 국세 상세 (`kind`=`document`)
 
@@ -149,6 +151,7 @@
 | `document.attachments` | 항상 `null` | 1.0에서는 항상 null | 첨부 정보를 해석하지 않는다는 뜻. "첨부 없음"이 아니다 |
 | `document.full_text` | 객체 | 아님 | 5절 |
 | `document.url` | 문자열 | 아님 | 3절과 같은 형식 |
+| `attribution` | `"국세청 국세법령정보시스템"` | 아님 | 3절과 같다. 1.9부터 |
 
 `conclusion.status`:
 
@@ -506,7 +509,7 @@
 
 ## 11. 버전과 호환성
 
-- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.8이다(변경 기록 참고).
+- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.9이다(변경 기록 참고).
 - minor를 올리는 변경: 선택 필드나 객체 안의 키 추가, enum 값 추가(`kind`, `error.code`, 자료 유형 등), `null`만 오던 필드에 다른 타입 추가(`attachments`).
 - major를 올리는 변경: 필드 삭제·이름 변경, 타입 변경, 필드 의미 변경, 종료 코드 대응 변경.
 - 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`, 1.2의 `config.cache_dir`, 1.3의 `decision_type_name`·`instance`, 1.4의 `request.related_offset`·`related_limit`와 `related_documents.offset`·`returned`·`next_offset`, 1.6의 법령 전문 `request.include`와 `supplementary_provisions`·`amendment_text`·`revision_reason`, 1.8의 `config.assembly_key`가 이 경우다). 새 `kind`(1.5의 `law_version_list`, 1.7의 `case_search_result`·`case_document`, 1.8의 `bill_search_result`·`bill_document`)는 이전 출력에 없던 것이라 스키마가 `kind`와 버전 조합으로 거른다. 1.7의 두 `kind`는 1.0~1.6으로, 1.8의 두 `kind`는 1.0~1.7로 표시한 문서에 오면 거절한다.
@@ -528,6 +531,7 @@
 | 1.6 | 부칙·개정문·제개정이유(#52). `law get`에 반복 인자 `--include`(`supplementary-provisions`, `amendment-text`, `revision-reason`)를 더했다. `law_document`의 `request`에 `include`를, 결과에 `supplementary_provisions`(`{status, items[]}`), `amendment_text`·`revision_reason`(`{status, text}`)을 더했다. 요청하지 않은 항목은 `null`이고, `--include`가 없으면 1.5와 같은 값에 네 필드만 더해진다. 네 필드는 1.6 출력에 항상 들어 있어 스키마가 `schema_version`이 1.0~1.5가 아닐 때만 필수로 요구한다. 스키마는 `include`에 든 항목만 객체이고 나머지는 `null`인지도 확인한다. `capabilities`의 `law get`에 인자 `--include`와 제약 문장이 생겼다. 예시 `law-document-extras.json`을 더했고, 예시 파일은 모두 `"1.6"`이다 |
 | 1.7 | 판례·헌재결정례(#60). 명령 `case search`, `case get`과 새 `kind` `case_search_result`(`request`, `pagination`, `items[]`), `case_document`(`request`, `case`, `holdings`, `summary`, `referenced_provisions`, `referenced_cases`, `target_provisions`, `full_text`)를 더했다. 두 `kind`는 최상위 `attribution`을 항상 담는다. `items[]`와 `case`는 새 구조 `case_item`이다. 새 `kind`라 이전 출력에는 영향이 없다. 오류 상세에서 `not_found.target`에 `case`를, `ambiguous`와 `lookup_incomplete`의 `candidates[]`에 `case_item`을(국세 후보 구조와 둘 중 하나), `lookup_incomplete.checked[].collection`에 `prec`·`detc`를 더했다. 국세 후보에 `produced_date`·`producing_org`를 요구하는 1.3 규칙은 국세 후보에만 걸린다. `capabilities`에 명령 `case search`, `case get`과 `types[]`의 그룹 `case`(`court`, `constitutional`)가 생겼다. 예시 `case-search.json`, `case-document.json`, `case-document-constitutional.json`, `error-case-ambiguous.json`을 더했고, 예시 파일은 모두 `"1.7"`이다 |
 | 1.8 | 의안(#74). 명령 `bill search`, `bill get`과 새 `kind` `bill_search_result`(`request`, `pagination`, `items[]`), `bill_document`(`request`, `bill`, `process`, `report_links`, `proposal_reason`, `meetings`, `merged_bills`)를 더했다. 두 `kind`는 `source` `open.assembly.go.kr`과 최상위 `attribution` `"열린국회정보"`를 항상 담는다. `items[]`와 `bill`은 새 구조 `bill_item`이다. `bill get`의 `request.include`에 든 항목만 객체이고 나머지는 `null`인지 스키마가 확인한다. 새 `kind`라 이전 출력에는 영향이 없다. 오류 상세에서 `not_found.target`에 `bill`을, `source_auth.source`와 다른 원천 오류의 `source`에 `open.assembly.go.kr`을, `source_error`에 선택 키 `source_result`를 더했다. `capabilities`에 명령 `bill search`, `bill get`과 `config.assembly_key`가 생겼다. `config.assembly_key`는 1.8부터 필수다. `bill`은 `--type`이 없어 `types[]`는 그대로다. 예시 `bill-search.json`, `bill-document.json`, `bill-document-merged.json`, `error-bill-unsupported.json`을 더했고, 예시 파일은 모두 `"1.8"`이다 |
+| 1.9 | 국세 출력의 출처 표시(#88). `search_result`와 `document`에 최상위 `attribution`(`"국세청 국세법령정보시스템"`)을 더했다. 1.9부터 필수이고 1.0~1.8 출력에는 없어도 된다. `--format text`의 국세 출력도 법령·의안처럼 마지막 줄에 출처를 쓴다. 오류, `capabilities`, `cache_result`는 바뀌지 않았다. 예시는 모두 `schema_version`을 1.9로 올렸고, 국세 예시 5개(`search-inquiry.json`, `search-empty.json`, `document-*.json`)에 `attribution`을 넣었다 |
 
 ## 12. 예시
 

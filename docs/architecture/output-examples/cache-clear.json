@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.8",
+  "schema_version": "1.9",
   "kind": "cache_result",
   "action": "clear",
   "path": "/Users/example/Library/Caches/taxsift-ingest/cache.sqlite3",

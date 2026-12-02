@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.8",
+  "schema_version": "1.9",
   "kind": "search_result",
   "source": "taxlaw.nts.go.kr",
   "request": {
@@ -54,6 +54,7 @@
       "full_text_status": "not_fetched"
     }
   ],
+  "attribution": "국세청 국세법령정보시스템",
   "diagnostics": {
     "requests": 1,
     "retries": 0,
