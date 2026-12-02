@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "lsJoHstInf",
+    "type": "JSON",
+    "ID": "001586",
+    "JO": "002602",
+    "display": "100"
+  },
+  "requested_at": "2026-12-01T20:21:52+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 38486,
+  "note": "조문별 변경 이력(lawService.do target=lsJoHstInf). 국세기본법 제26조의2, display=100. totalCnt 50, 50행. 조문링크의 OC 자리에 요청 OC가 아닌 test가 왔다. 원본 38486바이트, 자르지 않았다"
+}

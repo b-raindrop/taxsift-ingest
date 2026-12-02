@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "lsHstInf",
+    "type": "JSON",
+    "regDt": "20241231",
+    "display": "5"
+  },
+  "requested_at": "2026-12-01T20:23:44+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 3745,
+  "note": "법령 변경이력 목록(lawSearch.do target=lsHstInf), regDt=20241231, display=5. totalCnt 444. 법령상세링크에 요청 OC가 들어 있어 가렸다. 원본 3745바이트, 자르지 않았다"
+}
