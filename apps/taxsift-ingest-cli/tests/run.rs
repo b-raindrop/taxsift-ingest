@@ -727,7 +727,8 @@ fn text_search_prints_one_line_per_item_and_page_info() {
         run.outcome.stdout,
         "서면-2025-법규재산-4289  동일세대원이 주택과 부수토지를 각각 소유한 경우 부수토지의 장특공제 표2 적용시 거주기간 산정방법  2026-10-29\n\
          서면-2025-부동산-3612  종전주택 취득 후 1년 내 신규주택 취득 시 일시적 2주택 적용 여부  2026-09-30\n\
-         페이지 1 (이번 2건, 전체 6636건, 다음 페이지 2)\n"
+         페이지 1 (이번 2건, 전체 6636건, 다음 페이지 2)\n\
+         출처: 국세청 국세법령정보시스템\n"
     );
 }
 
@@ -748,7 +749,7 @@ fn text_empty_search_prints_only_page_info() {
     assert_eq!(run.outcome.exit_code, 0);
     assert_eq!(
         run.outcome.stdout,
-        "페이지 1 (이번 0건, 전체 0건, 다음 페이지 없음)\n"
+        "페이지 1 (이번 0건, 전체 0건, 다음 페이지 없음)\n출처: 국세청 국세법령정보시스템\n"
     );
 }
 
@@ -775,7 +776,9 @@ fn text_document_prints_header_lines_blank_line_and_body() {
         ID: 200000000000024111\n\n";
     assert_eq!(
         run.outcome.stdout,
-        format!("{expected_head}{body}\n(본문이 잘렸다. 이어 읽기: --offset 5)\n")
+        format!(
+            "{expected_head}{body}\n(본문이 잘렸다. 이어 읽기: --offset 5)\n출처: 국세청 국세법령정보시스템\n"
+        )
     );
 }
 
@@ -1440,7 +1443,7 @@ fn law_get_include_returns_whole_requested_parts_deduplicated_in_a_fixed_order()
         extras_law_responses(&extras_sample()),
     );
     let value = success(&run);
-    assert_eq!(value["schema_version"], "1.8");
+    assert_eq!(value["schema_version"], "1.9");
     assert_eq!(
         value["request"]["include"],
         serde_json::json!(["supplementary-provisions", "revision-reason"])
@@ -2228,6 +2231,48 @@ fn law_text_outputs_end_with_the_attribution_line() {
     }
 }
 
+#[test]
+fn nts_json_outputs_carry_the_nts_attribution() {
+    // #88: 국세 검색·상세 출력은 법령·의안처럼 최상위 attribution을 항상 담는다.
+    let cases: [(&[&str], String); 4] = [
+        (
+            &[
+                "ruling",
+                "search",
+                "상속주택",
+                "--type",
+                "inquiry",
+                "--limit",
+                "2",
+            ],
+            inquiry_page1(),
+        ),
+        (&["ruling", "get", "--id", DETAIL_ID], detail_body("02")),
+        (
+            &[
+                "precedent",
+                "search",
+                "부당행위계산부인",
+                "--type",
+                "court",
+                "--limit",
+                "3",
+            ],
+            sample("source-samples/search-court.response.json"),
+        ),
+        (&["precedent", "get", "--id", DETAIL_ID], detail_body("08")),
+    ];
+    for (args, body) in cases {
+        let run = run_with(args, vec![json_response(&body)]);
+        let value = success(&run);
+        assert_eq!(
+            value["attribution"], "국세청 국세법령정보시스템",
+            "{args:?}"
+        );
+        assert_eq!(value["schema_version"], "1.9", "{args:?}");
+    }
+}
+
 // ---------- 검색 필터·정렬(#9) ----------
 
 const ALL_TAX_LABELS: [&str; 15] = [
@@ -2544,7 +2589,7 @@ fn ruling_search_has_no_planned_arguments_and_exposes_filter_limits() {
 }
 
 #[test]
-fn schema_version_is_one_point_eight_in_every_output_kind() {
+fn schema_version_is_one_point_nine_in_every_output_kind() {
     let search = success(&run_with(
         &["ruling", "search", "상속주택", "--type", "inquiry"],
         vec![json_response(&inquiry_page1())],
@@ -2561,7 +2606,7 @@ fn schema_version_is_one_point_eight_in_every_output_kind() {
         ("capabilities", &caps),
         ("error", &error),
     ] {
-        assert_eq!(value["schema_version"], "1.8", "{kind}");
+        assert_eq!(value["schema_version"], "1.9", "{kind}");
     }
 }
 

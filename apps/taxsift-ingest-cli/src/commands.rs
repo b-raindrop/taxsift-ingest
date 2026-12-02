@@ -55,6 +55,8 @@ fn client<'a>(env: &'a Env) -> NtsClient<impl Transport + 'a> {
 }
 
 const NTS_SOURCE: &str = "taxlaw.nts.go.kr";
+/// 국세 출력에 항상 남기는 출처(출력 계약 3·4절, 국세청 저작권정책의 출처 표시, #88).
+const NTS_ATTRIBUTION: &str = "국세청 국세법령정보시스템";
 const LAW_SOURCE: &str = "law.go.kr";
 /// 법령 출력에 항상 남기는 출처(출력 계약 7절).
 const LAW_ATTRIBUTION: &str = "법제처 국가법령정보센터";
@@ -252,6 +254,7 @@ fn nts_get(args: &GetArgs, group: Group, env: &Env) -> Result<Value, CliError> {
     );
     check_document(&document, group, &command)?;
     output["document"] = json!(document);
+    output["attribution"] = json!(NTS_ATTRIBUTION);
     Ok(output)
 }
 
@@ -295,6 +298,7 @@ where
     );
     document["pagination"] = json!(result.pagination);
     document["items"] = json!(result.items);
+    document["attribution"] = json!(NTS_ATTRIBUTION);
     Ok(document)
 }
 
