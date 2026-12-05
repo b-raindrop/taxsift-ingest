@@ -43,7 +43,9 @@ taxsift-ingest law get --law-id <LAW_ID> [--as-of <DATE>] [--include <PART>]... 
 taxsift-ingest law article --law-id <LAW_ID> --article <ARTICLE> [--as-of <DATE>]
 taxsift-ingest law versions --law-id <LAW_ID>
 taxsift-ingest law history --law-id <LAW_ID> --article <ARTICLE>
-taxsift-ingest law delegation --law-id <LAW_ID> [--article <ARTICLE>]
+taxsift-ingest law delegation --law-id <LAW_ID> [--article <ARTICLE>] [--include admin-rules]
+taxsift-ingest admrule search <QUERY> --type <notice|directive> [--page <N>] [--limit <N>]
+taxsift-ingest admrule get --type <notice|directive> --id <ID> [--version <VERSION_ID>] [--max-chars <N>] [--offset <N>]
 taxsift-ingest case search <QUERY> --type <court|constitutional> [--scope <name|body>] [--page <N>] [--limit <N>]
 taxsift-ingest case get --type <court|constitutional> (--id <ID> | --number <CASE_NUMBER>) [--max-chars <N>] [--offset <N>]
 taxsift-ingest bill search <QUERY> --assembly <N> [--proposer-kind <member|government|committee-chair>] [--result <passed|passed-original|passed-amended>] [--page <N>] [--limit <N>]
@@ -60,6 +62,7 @@ taxsift-ingest --version | -V
 |---|---|---|
 | `ruling` | 해석례: 사전답변, 질의회신, 과세기준자문 | 국세법령정보시스템, 컬렉션 `question,question_gr` |
 | `precedent` | 결정례·판례: 심사청구, 심판청구, 법원 판례 | 국세법령정보시스템, 컬렉션 `precedent,precedent_gr` |
+| `admrule` | 국세청 행정규칙: 고시, 훈령 | 국세법령정보시스템 `/action.do`. 7절 "국세청 행정규칙" |
 | `law` | 법률·시행령·시행규칙, 조문, 시행본 | 국가법령정보 Open API |
 | `case` | 법원 판결(대법원·하급심), 헌법재판소 결정 | 국가법령정보 Open API(`target=prec`의 데이터출처 `대법원`, `target=detc`). 8절 "판례·헌재결정례" |
 | `bill` | 국회 의안(법률안): 처리 경과, 공포 법률, 제안이유, 심사 회의 이력, 대안에 반영된 의안 | 열린국회정보 Open API. 8절 "의안" |
@@ -210,6 +213,31 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - `--related-limit`이 범위를 벗어나면 요청 전에 `invalid_argument`다. 0보다 큰 `--related-offset`이 전체 건수 이상이면 응답을 받은 뒤 `invalid_argument`다.
 - 최댓값 1,000은 실측한 최대 1,826건을 두 번에 받는 크기다. 한 번에 전부 내지 않아 출력 크기가 묶인다.
 
+### 국세청 행정규칙 (`admrule`, #106)
+
+국세청 고시·훈령의 목록과 본문을 국세법령정보시스템에서 읽는다(source-interface.md 12절). 인증키가 없어도 된다. 국가법령정보의 행정규칙 API는 쓰지 않는다.
+
+| 명령·옵션 | 형식 | 기본값 | 검증 | 원천 매핑 |
+|---|---|---|---|---|
+| `--type` | `notice`(고시), `directive`(훈령) | 필수 | 그 밖의 값은 `invalid_argument`(허용 값 안내) | `ntarClCd` `01`, `03` |
+| `admrule search <QUERY>` | 문자열 | 필수 | 앞뒤 공백을 지운 뒤 1자 이상 200자 이하 | `ASISTF001MR01`의 `searchKeyword`. `ntstSjtClCd`는 항상 `All` |
+| `admrule search --page` | 정수 | `1` | 1 이상 1,000 이하 | `pageIndex` |
+| `admrule search --limit` | 정수 | `10` | 1 이상 100 이하 | `recordCountPerPage` |
+| `admrule get --id` | 숫자 문자열 | 필수 | 숫자만. 앞의 `0`을 지킨다 | `ntarBscId` |
+| `admrule get --version` | 숫자 문자열 | 없음(최신 판) | 숫자만 | `ntarBrkdId` |
+| `admrule get --max-chars`, `--offset` | 위 표와 같음 | 위 표와 같음 | 위 "본문 크기"와 같음 | — |
+
+- `admrule search`는 이름 부분 일치다(실측: 고시 "기준시가" 14건). 결과를 원천 순서(발령일 내림차순으로 보였다) 그대로 낸다. `total`은 `recordCount`다. 행의 `ntarClCd`가 요청한 유형과 다르거나, 요청한 `--limit`보다 많은 행이 오거나, `ntarBscId`·`ntarNm`·`ntarPmgDt`가 없거나 형식이 다르면 `source_format`(`unexpected_structure`)이다.
+- `admrule get`은 연혁(`ASISTA011PR03`, `ntarBscId`, `ntarClCd`)을 받아 판 목록을 만들고, 고른 판의 상세(`ASISTA011PR02`, `ntarBscId`, `ntarBrkdId`)를 받는다. 원천 읽기는 2회다.
+- 연혁이 빈 목록이면 `not_found`(`admin_rule`)다. 원천은 없는 ID와 유형을 틀린 요청에 같은 빈 목록을 준다(실측). 그래서 안내에 다른 `--type`으로 다시 부르는 명령을 넣는다.
+- `--version`이 없으면 발령일(`ntarPmgDt`)이 가장 늦은 판을 고른다. 같은 날 판이 여럿이면 발령번호(`ntarPmgNo`, 숫자로 비교)가 가장 큰 판이다. 그래도 둘 이상이거나 발령일이 없거나 형식이 다르면 `source_format`(`unexpected_structure`)이다. 고른 판은 "최신 발령 판"이고 시행 중인지는 판정하지 않는다. 최신 판의 시행일이 비어 오고 `ntarEnfrCl`이 모든 판에서 `N`이었기 때문이다(source-interface.md 12절).
+- `--version`이 있으면 연혁에 그 `ntarBrkdId`가 있어야 한다. 없으면 상세를 요청하지 않고 `not_found`(`version`)다.
+- 상세가 빈 목록이면 `source_format`(`unexpected_structure`)이다. 연혁에 있는 판이기 때문이다. 행의 `ntarBscId`·`ntarBrkdId`가 요청과 다를 때도 같다.
+- 본문은 행 순서대로 `ntarTextCntn`을 output-contract.md 5절 "국세 본문의 텍스트 변환"으로 바꿔 줄을 바꿔 잇는다. 1 MiB 상한도 같다. 장 제목 행도 넣는다. 모든 행의 `ntarTextCntn`이 비어 있으면(실측: 간편장부 고시는 첨부 파일뿐) `full_text.status`가 `not_provided`다. 첨부 파일은 `fleId`만 내고 내려받지 않는다. 내려받는 경로를 확인하지 못했다.
+- 응답은 캐시한다(12절). 같은 판을 `--offset`으로 이어 읽으면 원천 요청이 늘지 않는다.
+- `--format text`는 규칙 이름, 유형, 판(발령일·발령번호), 본문, 출처 줄을 쓴다. 검색은 항목마다 `<id> <발령일> <이름> (<소관 부서>)` 한 줄이다.
+- 법률 조문에서 위임 행정규칙을 찾는 방법은 8절 `law delegation --include admin-rules`다. 그 이름으로 `admrule search`를 부르고 `name`이 같은 항목을 고른다. 국세법령정보시스템 안에는 법령에서 행정규칙으로 가는 자료가 없다(source-interface.md 12절).
+
 ## 8. 법령 (`law`)
 
 법령 명령은 국가법령정보 인증키가 있어야 한다. 키는 `TAXSIFT_INGEST_LAW_OC` → `LAW_OC` → `~/.config/taxsift-ingest/config.json`의 `law.oc` 순서로 읽는다. 셋 다 없으면 요청을 보내기 전에 `config_missing`으로 끝낸다. `ruling`·`precedent` 명령은 키를 읽지 않고, 키가 없어도 동작한다. `case` 명령(아래 "판례·헌재결정례")도 같은 키를 같은 순서로 읽는다.
@@ -229,6 +257,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `law history --article` | 아래 "조문 번호" 문법 | 필수 | `law article`과 같음 | `JO` 6자리 |
 | `law delegation --law-id` | 위 `--law-id`와 같음 | 필수 | 위와 같음. 법률이 아닌 법령ID는 응답을 받은 뒤 거절한다(아래) | `ID` |
 | `law delegation --article` | 아래 "조문 번호" 문법 | 없음(모든 조문) | `law article`과 같음 | 원천에 조문 인자가 없어 CLI가 고른다 |
+| `law delegation --include` | `admin-rules` | 없음 | 그 밖의 값은 `invalid_argument`(허용 값 안내). 같은 값은 한 번으로 친다 | 인용조문 3단비교(`knd=1`)의 `위임행정규칙목록` (#106) |
 
 - `law search`는 법령명 부분 일치다. "상속세 및 증여세법"으로 검색하면 법률, 시행령, 시행규칙 3건이 나온다(실측). 이름이 같은 법령을 고르지 않고 결과를 모두 출력한다. 에이전트가 결과의 법령ID로 `law get`을 부른다.
 - `law search`의 정렬, 본문 검색(`search=2`), 시행일·공포일 범위는 조사에서 확인하지 않아 두지 않는다.
@@ -258,8 +287,13 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
   - 본문이 비어 있으면(없는 법령ID의 실측 응답은 0바이트) 시행본 목록을 `display=1`로 한 번 더 받아 0건이면 `not_found`(`law`), 1건 이상이면 `source_format`(`unexpected_structure`)이다.
   - 하위 법령의 법령ID는 원천이 주지 않는다. 출력에 넣을 서로 다른 하위 법령 이름마다 현행법령 검색(`lawSearch.do?target=law&query=<이름>&display=100`)을 한 번 하고, `법령명한글`이 이름과 정확히 같은 행이 1건이면 그 법령ID를 쓴다. 그 행의 법령ID가 6자리 숫자가 아니면 `source_format`(`unexpected_structure`)이다. 0건이거나 2건 이상이거나 `totalCnt`가 받은 행보다 많으면 `law_id`는 `null`이다. 검색 요청이 실패하면 일부를 내지 않고 그 오류로 끝낸다.
   - 응답의 `위임3단비교상세링크`, 장·절·관 제목(법률 조문의 `조내용`), 하위 조문의 `조제목`·`조내용`은 내지 않는다. 시행령 조문의 제목은 원천이 비워 주어 조문마다 값이 고르지 않기 때문이다. 하위 조문은 `law article --law-id <law_id> --article <label>`로 읽는다.
-  - 원천 읽기는 3단비교 1회에 하위 법령 이름 수를 더한 것이다(소득세법 전체는 3회). 본문이 비면 2회다. 응답은 캐시하지 않는다.
-  - `--format text`는 법률 이름과 법령ID, "현행" 표시, 조문마다 `제20조 → 소득세법 시행령(003956) 제38조 → 소득세법 시행규칙(007507) 제15조의4` 꼴의 줄을 쓰고 마지막 줄에 출처를 쓴다.
+  - 원천 읽기는 3단비교 1회에 하위 법령 이름 수를 더한 것이다(소득세법 전체는 3회). `--include admin-rules`가 있고 `available`이 `true`이면 1회를 더한다(아래). 본문이 비면 2회다. 응답은 캐시하지 않는다.
+  - `--include admin-rules`(#106)이면 인용조문 3단비교(`lawService.do?target=thdCmp&knd=1&ID=&type=JSON`)를 한 번 더 받아, 법률 조문마다 `위임행정규칙목록.위임행정규칙`(객체나 배열)의 규칙 이름과 조번호를 낸다(output-contract.md 7절 `admin_rules`). 위임조문 응답(`knd=2`)과 같은 규칙으로 `기본정보.법령ID`가 요청과 같고 `삼단비교존재여부`가 `Y`여야 한다. 응답 최상위 키는 `ThdCmpLawXService`다(`knd=2`는 `LspttnThdCmpLawXService`). 같은 법률 조문의 행이 여럿이면 처음 나온 순서로 같은 (이름, 조번호, 가지 번호)를 한 번만 둔다.
+  - `위임행정규칙명`이 빈 문자열이거나, `위임행정규칙조번호`(4자리 숫자, `0000` 아님)·`위임행정규칙조가지번호`(2자리 숫자)가 없거나 형식이 다르면 `source_format`(`unexpected_structure`)이다. 위임 행정규칙이 있는 법률 조문이 `knd=2`의 법률 조문에 없을 때도 같다(2026-12-06 소득세법 실측: 두 응답의 법률 조문 325개가 같았다).
+  - 조번호가 시행령·시행규칙·법률 가운데 어느 조문인지는 원천이 밝히지 않아 그대로 낸다(source-interface.md 12절: 소득세법 34항목 가운데 시행령 조문 25, 시행규칙 조문 3, 법률 조문 자신 6).
+  - 원천이 규칙 ID를 주지 않으므로 국세법령정보시스템 문서와 잇지 않는다. 한 명령은 한 원천만 쓴다(3절). 이름으로 `admrule search`를 따로 부른다(7절 "국세청 행정규칙"). 다른 기관의 규칙(예: 한국표준산업분류)도 이름이 그대로 나오고, 국세법령정보시스템에서 찾지 못한다.
+  - `--include`가 없으면 `knd=1`을 요청하지 않고 `admin_rules`는 `null`이다.
+  - `--format text`는 법률 이름과 법령ID, "현행" 표시, 조문마다 `제20조 → 소득세법 시행령(003956) 제38조 → 소득세법 시행규칙(007507) 제15조의4` 꼴의 줄을 쓰고 마지막 줄에 출처를 쓴다. `--include admin-rules`이면 위임 행정규칙을 조문마다 `제160조 ⇒ 간편장부 고시 (제208조)` 꼴로 더 쓴다.
 - 법령ID가 없으면 `not_found`, 요청한 조문이 없으면 `not_found`다. 오류에 어느 쪽이 없는지 넣는다.
 
 ### 조문 번호 (`--article`)
@@ -400,7 +434,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `invalid_argument` | 형식이 틀린 값, 범위 밖 값, 함께 쓸 수 없는 옵션, 필수 값 누락, 모르는 옵션 | 허용 형식이나 범위 |
 | `unsupported` | 유형 표에 없는 문서구분 코드의 문서(구현 계획 없음). `bill get`의 의안이 지원 대수(17~22대) 밖이거나 의안정보 통합 API에 없음(본회의 수정안 등) | 그 그룹에서 쓸 수 있는 유형, `bill`은 `bill search`로 찾은 의안 |
 | `config_missing` | 법령·`case`·`bill` 명령에 인증키가 없음 | 키를 읽는 순서 |
-| `not_found` | 문서·법령·조문·시행본·판례·헌재결정례·의안이 없음 | 검색 명령 |
+| `not_found` | 문서·법령·조문·시행본·판례·헌재결정례·의안·행정규칙이 없음 | 검색 명령 |
 | `ambiguous` | 문서번호(`case`는 사건번호)가 해당 그룹·유형에서 2건 이상과 일치 | 후보별 `get --id` 명령 |
 | `type_mismatch` | 문서는 있지만 다른 그룹의 자료(`--id`는 상세 응답, `--number`는 다른 컬렉션 검색으로 판정) | 맞는 그룹의 명령 |
 | `lookup_incomplete` | 문서번호(`case`는 사건번호) 확인 한도에 걸려 유일성이나 부재를 확정하지 못함 | 찾은 후보의 `get --id` 명령, 또는 `search`로 직접 찾기 |
@@ -460,6 +494,11 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest law history --law-id 001586 --article 제26조의2` | 성공. 국세기본법 제26조의2의 변경 이력 50건(2026-12-01 원천 실측). 조문변경일 오름차순 |
 | `taxsift-ingest law history --law-id 001586 --article 26-2` | `invalid_argument`. `--article` 허용 형식 |
 | `taxsift-ingest law delegation --law-id 001565 --article 제20조` | 성공. 소득세법 제20조 → 소득세법 시행령(`003956`) 제38조 → 소득세법 시행규칙(`007507`) 제15조의4(2026-12-05 원천 실측) |
+| `taxsift-ingest law delegation --law-id 001565 --article 제160조 --include admin-rules` | 성공. 위임 행정규칙 `간편장부 고시`(조번호 제208조). 원천 읽기는 3단비교 2회와 하위 법령 이름 검색 |
+| `taxsift-ingest admrule search "간편장부 고시" --type notice` | 성공. 고시 1건 `100000000000035013`(2026-12-06 원천 실측) |
+| `taxsift-ingest admrule get --type directive --id 100000000000037184` | 성공. 원천징수사무처리규정 최신 판(2026-09-21 발령, 제2764호) 본문 |
+| `taxsift-ingest admrule get --type directive --id 100000000000035013` | `not_found`(`admin_rule`). 고시의 ID라 훈령 연혁이 비어 온다. 안내에 `--type notice` 명령을 넣는다 |
+| `taxsift-ingest admrule search 기준시가` | `invalid_argument`. `--type` 누락, 허용 값 `notice`, `directive` |
 | `taxsift-ingest law delegation --law-id 001565` | 성공. 소득세법 조문 325개의 위임 연결. 원천 읽기 3회 |
 | `taxsift-ingest law delegation --law-id 003956` | `invalid_argument`(`--law-id`). 소득세법 시행령의 법령ID라 법인세법의 비교가 온다 |
 | `taxsift-ingest law delegation --law-id 001444` | 성공. `available` `false`, 조문 목록이 비어 있다(대한민국헌법) |
@@ -542,7 +581,9 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 |---|---|
 | 국세 검색(`--number` 조회의 검색 포함) | 1시간 |
 | 국세 상세 | 7일 |
-| 법령(검색, 전문, 조문, 시행본 목록), `case`(검색, 본문), `bill`(검색, 상세, 포함 항목) | 캐시하지 않는다 |
+| 국세청 행정규칙 검색, 연혁 | 1시간 |
+| 국세청 행정규칙 상세(판 하나) | 7일 |
+| 법령(검색, 전문, 조문, 시행본 목록, 3단비교), `case`(검색, 본문), `bill`(검색, 상세, 포함 항목) | 캐시하지 않는다 |
 
 만료된 항목은 쓰지 않는다. 원천이 실패해도 낡은 항목으로 대신하지 않는다. 만료는 캐시 파일을 연 뒤(점검·잠금 대기 뒤)의 시각으로 판정한다.
 
