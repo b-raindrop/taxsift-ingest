@@ -297,7 +297,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' \
 
 ## 12. 국세청 행정규칙과 위임 연결 (#106)
 
-2026-12-06 00:20~00:24 KST에 조사했다. 국세법령정보시스템에 화면 GET 6회(첫 화면, 고시 목록, 훈령 목록, 행정규칙 팝업, 법령 3단보기 팝업, 법령 상세)와 `/action.do` POST 19회를 3초 이상 간격으로 보냈다. User-Agent는 1절과 같다. 위임 행정규칙 이름을 다시 얻으려고 국가법령정보 `lawService.do?target=thdCmp&knd=1&ID=001565`도 1회(00:22:48, 2,175,112바이트) 불렀다.
+2026-12-06 00:20~00:24 KST에 조사했다. 국세법령정보시스템에 화면 GET 6회(첫 화면, 고시 목록, 훈령 목록, 행정규칙 팝업, 법령 3단보기 팝업, 법령 상세)와 `/action.do` POST 19회를 3초 이상 간격으로 보냈다. 00:52~00:53 KST에 검색어 부분 일치, 쪽 넘김, 없는 ID를 확인하려고 POST 5회를 더 보냈다. User-Agent는 1절과 같다. 위임 행정규칙 이름을 다시 얻으려고 국가법령정보 `lawService.do?target=thdCmp&knd=1&ID=001565`도 1회(00:22:48, 2,175,112바이트) 불렀다.
 
 ### 화면과 액션
 
@@ -323,19 +323,21 @@ curl -sS -A 'taxsift-ingest-research/0.1' \
 - 법령 단위 버튼이 부르는 `ASISTA011PR01`에 소득세법 `ntarBrkdId=100028040520260701`을 넣으면 고시(`01`)·훈령(`03`) 모두 `innsSjtCtlDVOList`가 빈 목록이었다.
 - `ASISTA011PR04`는 `ntarBscId`·`ntarBrkdId`를 함께 넣거나 `ntarBrkdId`만 넣어도 `{"status":"ERROR","message":"오류가 발생하였습니다."}`였다.
 
-그래서 위임 관계는 국가법령정보 3단비교 인용조문(`knd=1`)의 `위임행정규칙목록`에서만 얻을 수 있다. 이 목록은 규칙 이름과 `위임행정규칙조번호`·`위임행정규칙조가지번호`만 있고 ID가 없다(law-interface.md 15절). 조번호가 시행령 조문인지 시행규칙 조문인지는 응답에 적혀 있지 않다.
+그래서 위임 관계는 국가법령정보 3단비교 인용조문(`knd=1`)의 `위임행정규칙목록`에서만 얻을 수 있다. 이 목록은 규칙 이름과 `위임행정규칙조번호`·`위임행정규칙조가지번호`만 있고 ID가 없다(law-interface.md 15절). 조번호가 어느 법령의 조문인지는 응답에 적혀 있지 않다. 소득세법 응답의 위임 행정규칙 34항목(법률 조문 23개)을 같은 행의 조문 목록과 맞춰 보니, 25항목은 그 행 `시행령조문목록`의 조문과, 3항목은 `시행규칙조문목록`의 조문과 번호가 같았고, 6항목은 법률 조문 자신의 번호였다(예: 제99조 → `0099`).
 
 ### 목록 (`ASISTF001MR01`)
 
 요청 `paramData`는 `ntarClCd`, `searchKeyword`, `pageIndex`, `recordCountPerPage`, `ntstSjtClCd`다. `ntstSjtClCd`를 빼면 검색어가 없어도 0건이다. 화면은 `All`을 넣는다. `recordCountPerPage=500`으로 고시 207건, 훈령 147건을 한 번에 받았다.
+
+검색어는 이름 부분 일치다. 고시 "기준시가"는 14건이었고, `recordCountPerPage=5`로 1쪽과 2쪽이 서로 다른 5행씩 왔다. `recordCount`는 두 쪽 모두 14였다. 행 순서는 발령일 내림차순으로 보였다.
 
 행(`notcFeldDVOList`)의 값 있는 필드는 `ntarBscId`(18자리 문자열), `ntarClCd`, `ntarNm`, `ntarPmgDt`(발령일 `YYYYMMDD`), `ntstJrsdDnoNm`(예: `국세청(소득세과)`), `ntstJrsdDnoCnoCntn`, `ntstSjtClCd`·`ntstSjtClNm`(주제), `stttInfpClCd`다. 발령번호는 목록에 없다(`ntarPmgNo` 필드 없음).
 
 ### 연혁과 상세
 
 - `ASISTA011PR01`(`ntarBscId`, `ntarClCd`): 규칙 이름 한 행만 돌려준다.
-- `ASISTA011PR03`(`ntarBscId`, `ntarClCd`): `ntarHsryInqrCtlDVOList`에 판(版)마다 `ntarBrkdId`, `ntarPmgDt`, `ntarPmgNo`, `ntarEnfrDt`, `ntarEnfrCl`이 온다. 간편장부 고시 7판, 원천징수사무처리규정 9판이었다. 최신 판은 두 규칙 모두 `ntarEnfrDt`가 `null`이었고, `ntarEnfrCl`은 모든 판이 `N`이어서 현행 판을 이 값으로 가릴 수 없었다.
-- `ASISTA011PR02`(`ntarBscId`, `ntarBrkdId`): `mndtAmstRuleDetailDVOList`에 조문이 온다. 원천징수사무처리규정(훈령) 최신 판은 100행(145,606바이트)이었고, 행마다 `ntarTextUqno`, `ntarTextUqnm`(예: `제1조`), `ntarTextNm`, `ntarTextCntn`(HTML `<br>` 포함), `fleId`가 있었다. 정확히 100행이라 상한에 걸려 잘렸는지는 확인하지 못했다. 간편장부 고시 최신 판은 1행뿐이고 본문 없이 `fleId`(첨부 파일)만 있었다.
+- `ASISTA011PR03`(`ntarBscId`, `ntarClCd`): `ntarHsryInqrCtlDVOList`에 판(版)마다 `ntarBrkdId`, `ntarPmgDt`, `ntarPmgNo`, `ntarEnfrDt`, `ntarEnfrCl`이 온다. 간편장부 고시 7판, 원천징수사무처리규정 9판이었고 발령일 내림차순이었다. 최신 판은 두 규칙 모두 `ntarEnfrDt`가 `null`이었고, `ntarEnfrCl`은 모든 판이 `N`이어서 현행 판을 이 값으로 가릴 수 없었다. 없는 ID(`100000000000999999`)와 유형을 틀리게 준 요청(고시 ID에 `ntarClCd=03`)은 모두 `SUCCESS`에 빈 목록이었다.
+- `ASISTA011PR02`(`ntarBscId`, `ntarBrkdId`): `mndtAmstRuleDetailDVOList`에 조문이 온다. 원천징수사무처리규정(훈령) 최신 판은 100행(145,606바이트)이었고, 행마다 `ntarNm`, `ntarPmgDt`, `ntarPmgNo`, `ntarTextUqno`, `ntarTextUqnm`(예: `제1조`, `제1장`), `ntarTextNm`, `ntarTextCntn`(HTML `<br>` 포함), `fleId`가 있었다. 장 제목 행도 조문처럼 온다. 마지막 행이 제79조(재검토기한)라 잘린 것으로 보이지 않지만, 100행 상한이 있는지는 확인하지 못했다. 간편장부 고시 최신 판은 1행뿐이고 본문 없이 `fleId`(첨부 파일)만 있었다. 없는 판 ID는 `SUCCESS`에 빈 목록이었다.
 
 상세 응답에는 근거 법령·조문 필드가 없었다.
 
@@ -370,5 +372,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' \
 | `admrule-history-pr03`, `admrule-history-pr03-hunryung` | 간편장부 고시, 원천징수사무처리규정 연혁 |
 | `admrule-detail-pr02` | 간편장부 고시 최신 판 상세. 첨부 파일만 있다 |
 | `admrule-detail-pr02-hunryung` | 원천징수사무처리규정 최신 판 상세. 100행 중 앞 5행만 남겼다 |
+| `admrule-search-gosi-partial`, `admrule-search-gosi-partial-p2` | 고시 "기준시가" 1·2쪽(쪽당 5행) |
+| `admrule-history-missing`, `admrule-history-wrongtype`, `admrule-detail-missing` | 없는 ID, 유형을 틀린 연혁 요청, 없는 판 ID. 모두 빈 목록 |
 
-확인하지 못한 것: 훈령 상세 100행 상한 여부, 첨부 파일(`fleId`) 내려받기 경로, 현행 판을 가리는 값, `ntstBrkdId` 구성 규칙의 일반성.
+확인하지 못한 것: 상세의 행 수 상한, 첨부 파일(`fleId`) 내려받기 경로, 현행 판을 가리는 값, `ntstBrkdId` 구성 규칙의 일반성.

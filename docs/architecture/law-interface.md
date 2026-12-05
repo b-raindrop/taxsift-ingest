@@ -312,6 +312,7 @@ curl -sS -A 'taxsift-ingest-research/0.1' -G https://www.law.go.kr/DRF/lawSearch
 | `search-law-income`, `search-law-income-decree` | 현행법령 검색 "소득세법"(3건), "소득세법 시행령"(1건) |
 | `thdcmp-001565-knd2` | 소득세법 위임조문 3단비교. 법률조문 612행 가운데 제1조·제2조·제12조·제20조(의2·의3 포함) 39행 |
 | `thdcmp-001565-knd1` | 소득세법 인용조문 3단비교. 법률조문 392행 가운데 제20조·제20조의2·제20조의3 3행 |
+| `thdcmp-001565-knd1-admrule` | 같은 요청을 2026-12-06(#106)에 다시 받은 것. `위임행정규칙목록`이 있는 제12조·제99조·제160조·제162조의3 4행. source-interface.md 12절의 근거 |
 | `thdcmp-001565-knd2-xml` | 같은 요청의 `type=XML`. 요청 파일만 남겼다 |
 | `versions-eflaw-lid-001565`, `thdcmp-mst-252783-knd2` | 소득세법 시행본 목록 5행과, 그 가운데 과거 공포본 `MST=252783`으로 보낸 3단비교. 응답이 `ID=001565`와 같아 요청 파일만 남겼다 |
 | `thdcmp-003956-knd2` | 소득세법 시행령의 법령ID로 보낸 위임조문 3단비교. 법인세법의 비교가 왔다. 9행만 남겼다 |

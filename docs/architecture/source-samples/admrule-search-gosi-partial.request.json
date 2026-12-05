@@ -1,0 +1,10 @@
+{
+  "actionId": "ASISTF001MR01",
+  "paramData": {
+    "ntarClCd": "01",
+    "searchKeyword": "기준시가",
+    "pageIndex": 1,
+    "recordCountPerPage": 5,
+    "ntstSjtClCd": "All"
+  }
+}
