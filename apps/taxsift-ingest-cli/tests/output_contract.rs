@@ -29,6 +29,7 @@ fn branch_for_kind(kind: &str) -> Option<&'static str> {
         "law_article" => "law_article_result",
         "law_version_list" => "law_version_list_result",
         "law_article_history" => "law_article_history_result",
+        "law_delegation" => "law_delegation_result",
         "capabilities" => "capabilities",
         "cache_result" => "cache_result",
         "case_search_result" => "case_search_result",
@@ -199,11 +200,11 @@ fn schema_requires_the_new_search_request_fields() {
 }
 
 #[test]
-fn every_example_declares_schema_version_one_point_eleven() {
+fn every_example_declares_schema_version_one_point_twelve() {
     for entry in fs::read_dir(docs_dir().join("output-examples")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|x| x == "json") {
-            assert_eq!(load(&path)["schema_version"], "1.11", "{}", path.display());
+            assert_eq!(load(&path)["schema_version"], "1.12", "{}", path.display());
         }
     }
 }
@@ -1431,6 +1432,113 @@ fn schema_checks_the_law_article_history_values() {
 fn schema_does_not_accept_law_article_history_in_an_older_minor_version() {
     for old in ["1.0", "1.5", "1.10"] {
         let mut doc = example("law-history.json");
+        doc["schema_version"] = json!(old);
+        assert!(!violations(&doc).is_empty(), "{old}가 통과했다");
+    }
+}
+
+// ---------- 1.12: law delegation(#100) ----------
+
+#[test]
+fn schema_requires_every_law_delegation_field() {
+    let doc = example("law-delegation.json");
+    assert!(violations(&doc).is_empty(), "{:?}", violations(&doc));
+    for field in ["request", "law", "available", "articles", "attribution"] {
+        let missing = without(&doc, "", field);
+        assert!(!violations(&missing).is_empty(), "{field} 없이 통과했다");
+    }
+    for field in ["law_id", "article"] {
+        let missing = without(&doc, "/request", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "request.{field} 없이 통과했다"
+        );
+    }
+    let law = doc["law"].as_object().unwrap().clone();
+    for field in law.keys() {
+        let missing = without(&doc, "/law", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "law.{field} 없이 통과했다"
+        );
+    }
+    for field in ["article", "decrees", "direct_rules"] {
+        let missing = without(&doc, "/articles/0", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "articles[].{field} 없이 통과했다"
+        );
+    }
+    for field in ["article", "rules"] {
+        let missing = without(&doc, "/articles/0/decrees/1", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "decrees[].{field} 없이 통과했다"
+        );
+    }
+    for field in ["law_id", "law_name", "number", "branch", "label", "jo"] {
+        let missing = without(&doc, "/articles/0/decrees/1/rules/0", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "rules[].{field} 없이 통과했다"
+        );
+    }
+}
+
+#[test]
+fn schema_checks_the_law_delegation_values() {
+    let doc = example("law-delegation.json");
+    let mut accepted = vec![];
+    let mut whole = doc.clone();
+    whole["request"]["article"] = json!(null);
+    accepted.push(("request.article null", whole));
+    let mut unknown_id = doc.clone();
+    unknown_id["articles"][0]["decrees"][0]["article"]["law_id"] = json!(null);
+    accepted.push(("law_id null", unknown_id));
+    let mut unavailable = doc.clone();
+    unavailable["available"] = json!(false);
+    unavailable["articles"] = json!([]);
+    unavailable["law"]["revision_type"] = json!(null);
+    accepted.push(("unavailable", unavailable));
+    for (name, ok) in accepted {
+        assert!(violations(&ok).is_empty(), "{name}: {:?}", violations(&ok));
+    }
+    let mut rejected = Vec::new();
+    for (pointer, value) in [
+        ("/request/law_id", json!("1565")),
+        ("/law/law_serial_no", json!("28040X")),
+        ("/law/promulgation_no", json!(null)),
+        ("/law/effective_date", json!("2026-01-01")),
+        ("/available", json!("Y")),
+        ("/articles/0/article/jo", json!("2003")),
+        ("/articles/0/article/number", json!(0)),
+        ("/articles/0/decrees/0/article/law_id", json!("3956")),
+        ("/articles/0/decrees/0/article/law_name", json!("")),
+        ("/articles/0/decrees/0/article/title", json!("제40조")),
+        ("/articles/0/heading", json!("제2관 소득의 종류와 금액")),
+        ("/attribution", json!("국가법령정보센터")),
+    ] {
+        let mut bad = doc.clone();
+        let (parent, key) = pointer.rsplit_once('/').unwrap();
+        bad.pointer_mut(parent).unwrap()[key] = value.clone();
+        rejected.push((pointer, bad));
+    }
+    for (pointer, bad) in rejected {
+        assert!(!violations(&bad).is_empty(), "{pointer} 값이 통과했다");
+    }
+    // 비교가 없으면(available false) 조문 목록은 비어 있어야 한다.
+    let mut contradiction = doc.clone();
+    contradiction["available"] = json!(false);
+    assert!(
+        !violations(&contradiction).is_empty(),
+        "available false에 조문이 있는데 통과했다"
+    );
+}
+
+#[test]
+fn schema_does_not_accept_law_delegation_in_an_older_minor_version() {
+    for old in ["1.0", "1.5", "1.11"] {
+        let mut doc = example("law-delegation.json");
         doc["schema_version"] = json!(old);
         assert!(!violations(&doc).is_empty(), "{old}가 통과했다");
     }

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/b-raindrop/taxsift-ingest/blob/main/docs/architecture/schemas/output.schema.json",
   "title": "taxsift-ingest output",
-  "description": "taxsift-ingest의 JSON 출력 계약 1.x(현재 1.11). 성공은 stdout, 오류(kind=error)는 stderr에 한 줄로 쓴다. 모든 문서에 선택 필드 diagnostics(1.2부터 CLI가 항상 쓴다)가 올 수 있다. 설명: docs/architecture/output-contract.md",
+  "description": "taxsift-ingest의 JSON 출력 계약 1.x(현재 1.12). 성공은 stdout, 오류(kind=error)는 stderr에 한 줄로 쓴다. 모든 문서에 선택 필드 diagnostics(1.2부터 CLI가 항상 쓴다)가 올 수 있다. 설명: docs/architecture/output-contract.md",
   "oneOf": [
     { "$ref": "#/$defs/search_result" },
     { "$ref": "#/$defs/document_result" },
@@ -11,6 +11,7 @@
     { "$ref": "#/$defs/law_article_result" },
     { "$ref": "#/$defs/law_version_list_result" },
     { "$ref": "#/$defs/law_article_history_result" },
+    { "$ref": "#/$defs/law_delegation_result" },
     { "$ref": "#/$defs/capabilities" },
     { "$ref": "#/$defs/cache_result" },
     { "$ref": "#/$defs/case_search_result" },
@@ -165,6 +166,17 @@
         "properties": {
           "kind": { "const": "law_article_history" },
           "schema_version": { "enum": ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10"] }
+        }
+      },
+      "then": false
+    },
+    {
+      "description": "law_delegation은 1.12에서 생겼다. 그 전 minor로 표시한 문서에는 없다.",
+      "if": {
+        "required": ["kind", "schema_version"],
+        "properties": {
+          "kind": { "const": "law_delegation" },
+          "schema_version": { "enum": ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11"] }
         }
       },
       "then": false
@@ -757,6 +769,90 @@
         "law_effective_date": { "oneOf": [{ "$ref": "#/$defs/date" }, { "type": "null" }] },
         "law_kind": { "type": ["string", "null"] },
         "ministry": { "oneOf": [{ "$ref": "#/$defs/code_name" }, { "type": "null" }] }
+      }
+    },
+    "law_delegation_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "kind", "source", "request", "retrieved_at", "law", "available", "articles", "attribution"],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/schema_version" },
+        "kind": { "const": "law_delegation" },
+        "source": { "const": "law.go.kr" },
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["law_id", "article"],
+          "properties": {
+            "law_id": { "$ref": "#/$defs/law_id" },
+            "article": { "type": ["string", "null"], "minLength": 1 }
+          }
+        },
+        "retrieved_at": { "$ref": "#/$defs/retrieved_at" },
+        "diagnostics": { "$ref": "#/$defs/diagnostics" },
+        "law": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["law_id", "law_serial_no", "name", "promulgation_date", "promulgation_no", "effective_date", "revision_type"],
+          "properties": {
+            "law_id": { "$ref": "#/$defs/law_id" },
+            "law_serial_no": { "type": "string", "pattern": "^[0-9]+$" },
+            "name": { "type": "string", "minLength": 1 },
+            "promulgation_date": { "$ref": "#/$defs/date" },
+            "promulgation_no": { "type": "string", "pattern": "^[0-9]+$" },
+            "effective_date": { "$ref": "#/$defs/date" },
+            "revision_type": { "type": ["string", "null"] }
+          }
+        },
+        "available": { "type": "boolean" },
+        "articles": { "type": "array", "items": { "$ref": "#/$defs/delegating_article" } },
+        "attribution": { "$ref": "#/$defs/attribution" }
+      },
+      "if": { "properties": { "available": { "const": false } } },
+      "then": { "properties": { "articles": { "maxItems": 0 } } }
+    },
+    "delegating_article": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["article", "decrees", "direct_rules"],
+      "properties": {
+        "article": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["number", "branch", "label", "jo"],
+          "properties": {
+            "number": { "type": "integer", "minimum": 1, "maximum": 9999 },
+            "branch": { "type": ["integer", "null"], "minimum": 1, "maximum": 99 },
+            "label": { "type": "string", "minLength": 1 },
+            "jo": { "type": "string", "pattern": "^[0-9]{6}$" }
+          }
+        },
+        "decrees": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["article", "rules"],
+            "properties": {
+              "article": { "$ref": "#/$defs/delegated_article" },
+              "rules": { "type": "array", "items": { "$ref": "#/$defs/delegated_article" } }
+            }
+          }
+        },
+        "direct_rules": { "type": "array", "items": { "$ref": "#/$defs/delegated_article" } }
+      }
+    },
+    "delegated_article": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["law_id", "law_name", "number", "branch", "label", "jo"],
+      "properties": {
+        "law_id": { "oneOf": [{ "$ref": "#/$defs/law_id" }, { "type": "null" }] },
+        "law_name": { "type": "string", "minLength": 1 },
+        "number": { "type": "integer", "minimum": 1, "maximum": 9999 },
+        "branch": { "type": ["integer", "null"], "minimum": 1, "maximum": 99 },
+        "label": { "type": "string", "minLength": 1 },
+        "jo": { "type": "string", "pattern": "^[0-9]{6}$" }
       }
     },
     "case_type": { "enum": ["court", "constitutional"] },
