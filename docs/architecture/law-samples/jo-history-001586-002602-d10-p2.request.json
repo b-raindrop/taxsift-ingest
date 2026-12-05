@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "lsJoHstInf",
+    "type": "JSON",
+    "ID": "001586",
+    "JO": "002602",
+    "display": "10",
+    "page": "2"
+  },
+  "requested_at": "2026-12-05T15:39:03+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 7813,
+  "note": "같은 요청 page=2. 11~20행, totalCnt 50. 원본 7813바이트, 자르지 않았다"
+}

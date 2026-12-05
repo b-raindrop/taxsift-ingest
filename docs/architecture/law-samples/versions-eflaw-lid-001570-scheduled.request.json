@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "LID": "001570",
+    "nw": "2",
+    "display": "100"
+  },
+  "requested_at": "2026-12-05T15:39:57+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 904,
+  "note": "개별소비세법 시행예정 시행본(LID=001570, nw=2). 1건: 법령일련번호 91416, 시행일 20280101, 2009-01-30 공포 제09346호. 원본 904바이트, 자르지 않았다"
+}

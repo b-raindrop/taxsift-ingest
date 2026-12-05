@@ -42,6 +42,7 @@ taxsift-ingest law search <QUERY> [--page <N>] [--limit <N>]
 taxsift-ingest law get --law-id <LAW_ID> [--as-of <DATE>] [--include <PART>]... [본문 옵션]
 taxsift-ingest law article --law-id <LAW_ID> --article <ARTICLE> [--as-of <DATE>]
 taxsift-ingest law versions --law-id <LAW_ID>
+taxsift-ingest law history --law-id <LAW_ID> --article <ARTICLE>
 taxsift-ingest case search <QUERY> --type <court|constitutional> [--scope <name|body>] [--page <N>] [--limit <N>]
 taxsift-ingest case get --type <court|constitutional> (--id <ID> | --number <CASE_NUMBER>) [--max-chars <N>] [--offset <N>]
 taxsift-ingest bill search <QUERY> --assembly <N> [--proposer-kind <member|government|committee-chair>] [--result <passed|passed-original|passed-amended>] [--page <N>] [--limit <N>]
@@ -100,10 +101,11 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `law get` | 예정 | #19 | `lawService.do?target=eflaw` | #2 6·8절 |
 | `law article` | 예정 | #19 | `lawService.do?target=law&JO=` 또는 `target=eflaw&MST=&efYd=&JO=` | #2 7·8절 |
 | `law versions` | 지원 | #53 | `lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes` | law-interface.md 8절 |
+| `law history` | 예정 | #92 | `lawService.do?target=lsJoHstInf&ID=&JO=` | law-interface.md 14절 |
 | `case search`, `case get` | 지원 | #60 | `lawSearch.do?target=prec&datSrcNm=대법원`·`target=detc`, `lawService.do?target=prec`·`detc` | law-precedent-interface.md |
 | `bill search`, `bill get` | 지원 | #74 | `ALLBILLV2`, `BILLRCPV2`, `BILLINFODETAIL`, `BPMBILLSUMMARY`, `BILLJUDGECONF`, `TVBPMBILL11` | assembly-interface.md |
 
-`law`·`ruling`·`precedent`·`case`·`bill`에는 예정 상태인 명령이 없다(`case`는 #60, `bill`은 #74로 지원). 두 그룹은 `capabilities`에 나온다.
+`ruling`·`precedent`·`case`·`bill`에는 예정 상태인 명령이 없다(`case`는 #60, `bill`은 #74로 지원). `law`는 `law history`(#92)가 예정이다. 예정 명령도 `capabilities`에 `planned`로 나온다.
 
 ## 5. 검색 (`ruling search`, `precedent search`)
 
@@ -221,6 +223,8 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `law get --max-chars`, `--offset` | 7절과 같음 | 7절과 같음 | 7절과 같음 | — |
 | `law get --include` | `supplementary-provisions`, `amendment-text`, `revision-reason` | 없음 | 그 밖의 값은 `invalid_argument`(허용 값 안내). 여러 번 쓸 수 있고 같은 값은 한 번으로 친다 | 같은 전문 응답의 `부칙`, `개정문`, `제개정이유` (#52) |
 | `law versions --law-id` | 위 `--law-id`와 같음 | 필수 | 위와 같음 | `lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes` (#53) |
+| `law history --law-id` | 위 `--law-id`와 같음 | 필수 | 위와 같음 | `ID` |
+| `law history --article` | 아래 "조문 번호" 문법 | 필수 | `law article`과 같음 | `JO` 6자리 |
 
 - `law search`는 법령명 부분 일치다. "상속세 및 증여세법"으로 검색하면 법률, 시행령, 시행규칙 3건이 나온다(실측). 이름이 같은 법령을 고르지 않고 결과를 모두 출력한다. 에이전트가 결과의 법령ID로 `law get`을 부른다.
 - `law search`의 정렬, 본문 검색(`search=2`), 시행일·공포일 범위는 조사에서 확인하지 않아 두지 않는다.
@@ -229,6 +233,16 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - 두 경우 모두 시행본 목록은 `law versions`와 같은 규칙으로 받는다. 끝까지 받지 못하거나, 쪽이 어긋나거나, 다른 법령의 행이 오면 일부로 고르지 않고 `source_format`이다.
 - `law get --include`는 전문 응답에 든 부칙(`supplementary-provisions`), 개정문(`amendment-text`), 제개정이유(`revision-reason`)를 별도 필드로 함께 낸다(output-contract.md 7절). 요청한 항목만 해석하고, 원천 요청은 늘지 않는다. `--as-of`와 함께 쓰면 고른 시행본의 값이다. `--max-chars`·`--offset`은 본문에만 걸리고 요청한 항목은 모두 낸다. 원천에 그 항목이 없으면 `not_provided`이고, 형식이 다르면 `source_format`이다.
 - `law versions`는 법령ID 하나의 시행본(연혁·현행·시행예정)을 원천 순서인 시행일자 내림차순으로 모두 낸다. 원천 목록을 100행씩 넘기며 받고, 받은 서로 다른 행 수가 첫 쪽의 `totalCnt`와 정확히 같을 때만 출력한다. 빈 쪽, 같은 쪽 반복, 20쪽 상한, 요청한 100행보다 많은 행, 쪽마다 다른 `totalCnt`, `totalCnt`보다 많은 행이면 일부만 내지 않고 `source_format`으로 끝낸다. 완전히 같은 행이 두 번 오면 한 항목으로 세므로 원천이 그 행을 건수에 넣었다면 같은 이유로 실패한다. 같은 공포본이 시행일만 다른 두 행으로 오면 두 항목으로 낸다. 항목의 시행일자를 `law get --as-of`에 넣으면 그 시행본을 읽는다. 다만 같은 시행일자에 공포본이 둘 이상인 날이 있다(law-interface.md 8절). 이런 날의 `--as-of`는 위 규칙대로 가장 늦게 공포된 시행본을 고른다.
+- `law history`(#92)는 조문 하나의 변경 이력, 곧 그 조문이 바뀐 시행본 목록을 낸다(law-interface.md 14절). 원천은 `lawService.do?target=lsJoHstInf&ID=&JO=&display=100&page=<N>`이다. 인자 검증은 키를 읽기 전에 끝낸다.
+  - 쪽 넘김은 `law versions`와 같은 규칙이다. 100행씩 받고, 받은 서로 다른 행 수가 첫 쪽의 `totalCnt`와 정확히 같을 때만 출력한다. 빈 쪽, 같은 쪽 반복, 20쪽 상한, 요청한 100행보다 많은 행, 쪽마다 다른 `totalCnt`, `totalCnt`보다 많은 행이면 일부만 내지 않고 `source_format`(`unexpected_structure`)이다. 완전히 같은 행이 두 번 오면 한 항목으로 센다. `page`는 실측으로 확인했다(2026-12-05: 국세기본법 제26조의2를 `display=10`으로 받으면 1쪽과 2쪽이 50행의 1~10행, 11~20행이었다). 마지막 쪽 뒤의 쪽은 행 없이 `totalCnt`가 `"0"`으로 온다. 첫 쪽의 `totalCnt`만큼 받으면 멈추므로 그 쪽은 요청하지 않는다. 실측한 조문 4개는 12~50행이라 한 쪽이었다.
+  - 행마다 `조문정보.조문번호`가 요청한 `JO`와 같고, 응답 최상위 `법령ID`가 요청한 법령ID와 같아야 한다. 다르면 `source_format`(`unexpected_structure`)이다. `법령정보.법령일련번호`(숫자 문자열), `조문정보.조문변경일`(날짜로 읽히는 8자리), `법령정보.공포일자`, `법령정보.공포번호`가 없거나 형식이 달라도 같다. 이 넷은 시행본을 가리키고 개정 사건을 잇는 데 쓰기 때문이다.
+  - 항목 순서는 원천 순서가 아니다. 조문변경일, 공포일자, 공포번호(숫자로 비교) 오름차순으로 정렬하고, 셋이 같으면 원천 순서를 지킨다. 원천은 대체로 공포일자 오름차순이라 조문변경일 순서가 아니다(실측: 19940101 행 다음에 19931231 행).
+  - 같은 조문변경일의 행이 여럿이면(같은 날 시행된 공포본이 여럿) 모두 낸다. 같은 공포본이 조문변경일 둘로 오는 행(늦춘 시행)도 두 항목이다. 국세기본법 제26조의2 50행은 (`law_serial_no`, `effective_date`)이 모두 시행본 목록의 (법령일련번호, 시행일자)와 맞았다. 다만 제정 행의 조문변경일이 공포일자인 예(법령ID `001971` 제5조의 19990208)가 있어, 시행본 목록에 없는 쌍이 올 수 있다. CLI는 시행본 목록과 대조하지 않는다.
+  - 응답의 `조문링크`는 내지 않는다. `OC` 자리에 `test`가 왔지만 다른 법령 응답의 상세 링크처럼 키가 들어갈 수 있는 값이기 때문이다.
+  - 항목의 `effective_date`를 `law article --as-of`에 넣으면 그 날짜에 시행 중인 조문을 읽는다. 같은 날 시행된 공포본이 여럿이면 `--as-of`는 가장 늦게 공포된 시행본을 고르므로(위 `--as-of` 규칙), 행마다 공포본을 지정해 읽을 수는 없다. 그 날짜에 시행 중인 조문 본문은 하나라서 쟁점 당시의 조문을 고르는 데는 문제가 없다(law-interface.md 14절 "시행본 조문과 대조"의 20250101 두 행은 본문이 같았다). 공포본마다 제개정이유·부칙을 고르는 조회는 이 명령에 넣지 않는다.
+  - 시행예정 시행본도 이력에 나온다(실측: 개별소비세법 제20조의 시행일 20280101 행). 삭제된 조문의 이력에는 삭제한 공포본의 행이 `변경사유` `조문변경`으로 온다(실측: 국세기본법 제30조. 삭제를 따로 표시하지 않는다). 삭제 여부는 그 날짜의 조문 본문(`law article --as-of`)으로 확인한다.
+  - 행이 0건이면(`totalCnt` `"0"`, 행 키 없음) 법령ID가 없는 경우와 조문이 없는 경우의 응답이 같다(실측). 그래서 시행본 목록(`law versions`와 같은 요청)을 `display=1`로 한 번 더 받아 0건이면 `not_found`(`law`), 1건 이상이면 `not_found`(`article`)다. 이때 원천 읽기는 2회다.
+  - 원천 읽기는 이력 쪽 수(1~20회)이고, 이력이 0건이면 2회다. 응답은 캐시하지 않는다.
 - 법령ID가 없으면 `not_found`, 요청한 조문이 없으면 `not_found`다. 오류에 어느 쪽이 없는지 넣는다.
 
 ### 조문 번호 (`--article`)
@@ -426,6 +440,8 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest ruling search "상속주택" --type inquiry --tax income` | `invalid_argument`. 허용 값 15개 세목 이름 |
 | `taxsift-ingest law article --law-id 001561 --article 제18조의2` | MVP에서는 `unsupported`(#19). #19 뒤에는 키가 없으면 `config_missing`, 있으면 성공 |
 | `taxsift-ingest law versions --law-id 001561` | 성공. 시행본 95건(2026-11-23 실측, 현행 1건, 연혁 94건) |
+| `taxsift-ingest law history --law-id 001586 --article 제26조의2` | (#92 예정) 국세기본법 제26조의2의 변경 이력 50건(2026-12-01 원천 실측). 조문변경일 오름차순 |
+| `taxsift-ingest law history --law-id 001586 --article 26-2` | `invalid_argument`. `--article` 허용 형식(#92 예정) |
 | `taxsift-ingest law get --law-id 001561 --include supplementary-provisions --include revision-reason` | 성공. 부칙 63건과 제개정이유를 본문과 함께 낸다(2026-11-23 실측). `amendment_text`는 `null` |
 | `taxsift-ingest law get --law-id 001561 --include appendix` | `invalid_argument`. 허용 값 `supplementary-provisions`, `amendment-text`, `revision-reason` |
 | `taxsift-ingest law versions --law-id 1561` | `invalid_argument`. 추천 명령 `taxsift-ingest law versions --law-id 001561` |
@@ -468,7 +484,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 
 ### 실행당 한도
 
-한 번의 CLI 실행은 네트워크 시도를 30회(재시도 포함)까지, 경과 시간을 60초까지 쓴다. 경과 시간은 단조 시계로 센다(벽시계가 뒤로 가도 늘지 않는다). 시도하기 전에 매번 검사하고, 간격 파일 잠금을 기다리는 동안과 실제로 보내기 직전에 시간을 한 번 더 검사한다. 다음 허용 시각이 남은 시간 안에 들지 않으면 기다리지 않고 바로 끝낸다(다른 프로세스가 먼 미래의 시각을 적어 두어도 실행 시간이 늘지 않는다). 시도의 전송 제한 시간은 남은 시간을 넘지 않는다. 넘으면 `network`(`reason`=`budget_exceeded`, 종료 코드 8, `retryable` true)로 끝낸다. 재시도 횟수(`diagnostics.retries`)는 한도가 허락해 실제로 보낸 재시도만 센다. 이미 끝난 국세 읽기는 캐시에 남으므로 같은 명령을 다시 실행하면 더 적게 요청한다. 법령 `--as-of`는 최대 21회(목록 20쪽과 선택한 시행본), `law versions`는 최대 20회가 필요해서 한도 안에 든다.
+한 번의 CLI 실행은 네트워크 시도를 30회(재시도 포함)까지, 경과 시간을 60초까지 쓴다. 경과 시간은 단조 시계로 센다(벽시계가 뒤로 가도 늘지 않는다). 시도하기 전에 매번 검사하고, 간격 파일 잠금을 기다리는 동안과 실제로 보내기 직전에 시간을 한 번 더 검사한다. 다음 허용 시각이 남은 시간 안에 들지 않으면 기다리지 않고 바로 끝낸다(다른 프로세스가 먼 미래의 시각을 적어 두어도 실행 시간이 늘지 않는다). 시도의 전송 제한 시간은 남은 시간을 넘지 않는다. 넘으면 `network`(`reason`=`budget_exceeded`, 종료 코드 8, `retryable` true)로 끝낸다. 재시도 횟수(`diagnostics.retries`)는 한도가 허락해 실제로 보낸 재시도만 센다. 이미 끝난 국세 읽기는 캐시에 남으므로 같은 명령을 다시 실행하면 더 적게 요청한다. 법령 `--as-of`는 최대 21회(목록 20쪽과 선택한 시행본), `law versions`와 `law history`(#92 예정)는 최대 20회가 필요해서 한도 안에 든다.
 
 ### 요청 간격
 
