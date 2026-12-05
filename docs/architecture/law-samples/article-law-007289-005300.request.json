@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "law",
+    "type": "JSON",
+    "ID": "007289",
+    "JO": "005300"
+  },
+  "requested_at": "2026-12-06T00:15:14+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 3911,
+  "note": "부가가치세법 시행규칙 제53조(현행). 부가가치세법 제36조의 위임조문 3단비교 시행규칙 칸 조문과 대조했다. 자르지 않았다"
+}

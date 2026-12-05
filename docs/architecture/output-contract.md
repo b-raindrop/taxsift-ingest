@@ -336,7 +336,7 @@
 | 필드 | 타입 | null | 원천 |
 |---|---|---|---|
 | `article` | `{number, branch, label, jo}` | 아님 | 법률 조문의 `조번호`·`조가지번호`. 뜻은 `law_article.article`의 같은 이름 필드와 같다 |
-| `decrees[]` | 배열 | 아님 | 이 조문이 위임한 시행령 조문. 항목은 `{article, rules[]}`이고, `article`은 아래 `delegated_article`, `rules[]`는 그 시행령 조문이 위임한 시행규칙 조문(`delegated_article`)이다 |
+| `decrees[]` | 배열 | 아님 | 원천의 시행령 칸(`시행령조문`)에 온, 이 조문이 위임한 조문. 항목은 `{article, rules[]}`이고, `article`은 아래 `delegated_article`, `rules[]`는 그 조문이 위임한 시행규칙 칸(`시행규칙조문`)의 조문(`delegated_article`)이다. 시행령 칸에는 이름이 시행령이 아닌 대통령령(특례규정, 직제)과 다른 법률의 시행령도 온다. 시행규칙 칸(`rules[]`, `direct_rules[]`)에도 다른 법률의 시행규칙이 온다(law-interface.md 15절 "다른 법률 실측 (#105)"). 법령은 `law_name`으로 가린다 |
 | `direct_rules[]` | 배열 | 아님 | 시행령 조문 없이 온 시행규칙 조문(`delegated_article`). 법률이 시행규칙에 직접 위임한 조문으로 보인다 |
 
 `delegated_article`의 필드:
