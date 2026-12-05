@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "thdCmp",
+    "type": "JSON",
+    "knd": "2",
+    "ID": "003956"
+  },
+  "requested_at": "2026-12-05T22:23:18+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 267000,
+  "note": "소득세법 시행령의 법령ID(003956)를 넣었다. 원본 267,000바이트. 기본정보는 시행령이지만 기준법령명은 법인세법이고, 법률조문은 법인세법의 위임조문 3단비교 499행이다. 앞 8행과 시행령조문 법령명이 '소득세법 시행령'인 1행(원본 348번째)만 남겼다. 기본정보와 기준법령목록(법률 3개)은 자르지 않았다"
+}

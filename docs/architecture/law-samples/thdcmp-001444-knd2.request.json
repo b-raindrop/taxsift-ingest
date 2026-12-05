@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "thdCmp",
+    "type": "JSON",
+    "knd": "2",
+    "ID": "001444"
+  },
+  "requested_at": "2026-12-05T22:23:24+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 430,
+  "note": "대한민국헌법(ID=001444). 삼단비교존재여부 N이고 기본정보만 왔다. 원본 430바이트, 자르지 않았다"
+}

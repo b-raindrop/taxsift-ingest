@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "thdCmp",
+    "type": "JSON",
+    "knd": "2",
+    "MST": "252783"
+  },
+  "requested_at": "2026-12-05T22:23:15+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 289006,
+  "note": "과거 공포본의 법령일련번호(MST=252783, 2023-07-18 공포)를 넣었다. 응답 289,006바이트가 ID=001565 응답과 글자 하나까지 같았다(기본정보 법령일련번호 280405). 응답은 thdcmp-001565-knd2와 같아 남기지 않았다"
+}

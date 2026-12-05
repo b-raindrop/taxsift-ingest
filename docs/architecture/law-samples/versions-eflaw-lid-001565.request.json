@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "LID": "001565",
+    "nw": "1,2,3",
+    "sort": "efdes",
+    "display": "5"
+  },
+  "requested_at": "2026-12-05T22:23:07+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 4054,
+  "note": "소득세법 시행본 목록 display=5. 과거 공포본 MST를 고르려고 받았다. 자르지 않았다"
+}

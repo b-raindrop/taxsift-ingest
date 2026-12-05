@@ -43,6 +43,7 @@ taxsift-ingest law get --law-id <LAW_ID> [--as-of <DATE>] [--include <PART>]... 
 taxsift-ingest law article --law-id <LAW_ID> --article <ARTICLE> [--as-of <DATE>]
 taxsift-ingest law versions --law-id <LAW_ID>
 taxsift-ingest law history --law-id <LAW_ID> --article <ARTICLE>
+taxsift-ingest law delegation --law-id <LAW_ID> [--article <ARTICLE>]
 taxsift-ingest case search <QUERY> --type <court|constitutional> [--scope <name|body>] [--page <N>] [--limit <N>]
 taxsift-ingest case get --type <court|constitutional> (--id <ID> | --number <CASE_NUMBER>) [--max-chars <N>] [--offset <N>]
 taxsift-ingest bill search <QUERY> --assembly <N> [--proposer-kind <member|government|committee-chair>] [--result <passed|passed-original|passed-amended>] [--page <N>] [--limit <N>]
@@ -102,10 +103,11 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `law article` | 지원 | #19 | `lawService.do?target=law&JO=` 또는 `target=eflaw&MST=&efYd=&JO=` | #2 7·8절 |
 | `law versions` | 지원 | #53 | `lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes` | law-interface.md 8절 |
 | `law history` | 지원 | #92 | `lawService.do?target=lsJoHstInf&ID=&JO=` | law-interface.md 14절 |
+| `law delegation` | 예정 | #100 | `lawService.do?target=thdCmp&knd=2&ID=`, 하위 법령ID는 `lawSearch.do?target=law&query=` | law-interface.md 15절 |
 | `case search`, `case get` | 지원 | #60 | `lawSearch.do?target=prec&datSrcNm=대법원`·`target=detc`, `lawService.do?target=prec`·`detc` | law-precedent-interface.md |
 | `bill search`, `bill get` | 지원 | #74 | `ALLBILLV2`, `BILLRCPV2`, `BILLINFODETAIL`, `BPMBILLSUMMARY`, `BILLJUDGECONF`, `TVBPMBILL11` | assembly-interface.md |
 
-`law`·`ruling`·`precedent`·`case`·`bill`에는 예정 상태인 명령이 없다(`case`는 #60, `bill`은 #74, `law history`는 #92로 지원). 두 그룹은 `capabilities`에 나온다.
+`ruling`·`precedent`·`case`·`bill`에는 예정 상태인 명령이 없다(`case`는 #60, `bill`은 #74, `law history`는 #92로 지원). `law`는 `law delegation`(#100)이 예정이다. 예정 명령도 `capabilities`에 `planned`로 나온다.
 
 ## 5. 검색 (`ruling search`, `precedent search`)
 
@@ -225,6 +227,8 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `law versions --law-id` | 위 `--law-id`와 같음 | 필수 | 위와 같음 | `lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes` (#53) |
 | `law history --law-id` | 위 `--law-id`와 같음 | 필수 | 위와 같음 | `ID` |
 | `law history --article` | 아래 "조문 번호" 문법 | 필수 | `law article`과 같음 | `JO` 6자리 |
+| `law delegation --law-id` | 위 `--law-id`와 같음 | 필수 | 위와 같음. 법률이 아닌 법령ID는 응답을 받은 뒤 거절한다(아래) | `ID` |
+| `law delegation --article` | 아래 "조문 번호" 문법 | 없음(모든 조문) | `law article`과 같음 | 원천에 조문 인자가 없어 CLI가 고른다 |
 
 - `law search`는 법령명 부분 일치다. "상속세 및 증여세법"으로 검색하면 법률, 시행령, 시행규칙 3건이 나온다(실측). 이름이 같은 법령을 고르지 않고 결과를 모두 출력한다. 에이전트가 결과의 법령ID로 `law get`을 부른다.
 - `law search`의 정렬, 본문 검색(`search=2`), 시행일·공포일 범위는 조사에서 확인하지 않아 두지 않는다.
@@ -243,6 +247,19 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
   - 시행예정 시행본도 이력에 나온다(실측: 개별소비세법 제20조의 시행일 20280101 행). 삭제된 조문의 이력에는 삭제한 공포본의 행이 `변경사유` `조문변경`으로 온다(실측: 국세기본법 제30조. 삭제를 따로 표시하지 않는다). 삭제 여부는 그 날짜의 조문 본문(`law article --as-of`)으로 확인한다.
   - 행이 0건이면(`totalCnt` `"0"`, 행 키 없음) 법령ID가 없는 경우와 조문이 없는 경우의 응답이 같다(실측). 그래서 시행본 목록(`law versions`와 같은 요청)을 `display=1`로 한 번 더 받아 0건이면 `not_found`(`law`), 1건 이상이면 `not_found`(`article`)다. 이때 원천 읽기는 2회다.
   - 원천 읽기는 이력 쪽 수(1~20회)이고, 이력이 0건이면 2회다. 응답은 캐시하지 않는다.
+- `law delegation`(#100)은 법률 조문이 위임한 시행령·시행규칙 조문, 곧 위임조문 3단비교를 낸다(law-interface.md 15절). 원천은 `lawService.do?target=thdCmp&knd=2&ID=&type=JSON`이다. 인자 검증은 키를 읽기 전에 끝낸다.
+  - **현행만 준다.** 원천이 현행 법률의 비교만 준다(과거 공포본의 `MST`를 넣어도 현행이 왔다). 그래서 `--as-of`가 없고 `MST`도 보내지 않는다. 하위 조문은 현행 조문을 가리킨다. `capabilities`의 `constraints[]`에도 이 제약을 적는다.
+  - 원천은 법령 하나 전체를 준다. `--article`이 있으면 그 조문만, 없으면 모든 조문을 원천 순서대로 낸다. 연결이 없는 조문도 빈 목록으로 낸다. 원천의 법률조문 표에 `--article`의 조문이 없으면 `not_found`(`article`)다.
+  - 원천 행은 (법률 조문, 시행령 조문, 시행규칙 조문) 짝이다. 같은 법률 조문의 행을 모아, 시행령 조문마다 그 조문이 위임한 시행규칙 조문을 묶고, 시행령 조문 없이 온 시행규칙 조문은 법률이 직접 위임한 조문으로 따로 둔다(output-contract.md 7절). 같은 조문은 처음 나온 자리에 한 번만 둔다.
+  - `시행령조문.법령명`이 빈 문자열이면 바로 앞 행과 같은 시행령 조문이고, 그 조문의 법령명을 쓴다(실측 46행 모두. 빈 행이 이어져도 같다). 앞 행에 시행령 조문이 없거나, 앞 행이 같은 법률 조문이 아니거나, 시행령 조문 번호가 다르면 `source_format`(`unexpected_structure`)이다. `시행규칙조문.법령명`은 앞 행에서 이어받지 않는다. 비어 있으면 `source_format`(`unexpected_structure`)이다(실측 231행은 모두 값이 있었다).
+  - 행마다 법률 조문과 하위 조문의 `조번호`(4자리 숫자, `0000` 아님)와 `조가지번호`(2자리 숫자)가 있어야 하고, 같은 법률 조문의 행은 이어서 와야 한다. 아니면 `source_format`(`unexpected_structure`)이다. `기본정보.법령ID`가 요청한 법령ID와 같아야 하고, `기본정보`의 `법령일련번호`·`공포일자`·`공포번호`·`시행일자`가 없거나 형식이 달라도 같다. `삼단비교존재여부`는 `Y`나 `N`이어야 한다.
+  - 응답의 `기준법령명`이 있고 `기본정보.법령명`과 다르면 결과를 내지 않고 `invalid_argument`(`--law-id`)다. 시행령의 법령ID를 넣으면 그 시행령에 위임한 법률 가운데 하나(소득세법 시행령은 법인세법)의 비교가 오기 때문이다(실측). 안내에 법률의 법령ID를 넣으라고 쓴다.
+  - `삼단비교존재여부`가 `N`이면 성공으로 내고 `available` `false`, 조문 목록은 비어 있다(실측: 대한민국헌법). 이때 `--article`의 조문이 있는지는 확인하지 않는다.
+  - 본문이 비어 있으면(없는 법령ID의 실측 응답은 0바이트) 시행본 목록을 `display=1`로 한 번 더 받아 0건이면 `not_found`(`law`), 1건 이상이면 `source_format`(`unexpected_structure`)이다.
+  - 하위 법령의 법령ID는 원천이 주지 않는다. 출력에 넣을 서로 다른 하위 법령 이름마다 현행법령 검색(`lawSearch.do?target=law&query=<이름>&display=100`)을 한 번 하고, `법령명한글`이 이름과 정확히 같은 행이 1건이면 그 법령ID를 쓴다. 0건이거나 2건 이상이거나 `totalCnt`가 받은 행보다 많으면 `law_id`는 `null`이다. 검색 요청이 실패하면 일부를 내지 않고 그 오류로 끝낸다.
+  - 응답의 `위임3단비교상세링크`, 장·절·관 제목(법률 조문의 `조내용`), 하위 조문의 `조제목`·`조내용`은 내지 않는다. 시행령 조문의 제목은 원천이 비워 주어 조문마다 값이 고르지 않기 때문이다. 하위 조문은 `law article --law-id <law_id> --article <label>`로 읽는다.
+  - 원천 읽기는 3단비교 1회에 하위 법령 이름 수를 더한 것이다(소득세법 전체는 3회). 본문이 비면 2회다. 응답은 캐시하지 않는다.
+  - `--format text`는 법률 이름과 법령ID, "현행" 표시, 조문마다 `제20조 → 소득세법 시행령(003956) 제38조 → 소득세법 시행규칙(007507) 제15조의4` 꼴의 줄을 쓰고 마지막 줄에 출처를 쓴다.
 - 법령ID가 없으면 `not_found`, 요청한 조문이 없으면 `not_found`다. 오류에 어느 쪽이 없는지 넣는다.
 
 ### 조문 번호 (`--article`)
@@ -442,6 +459,11 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest law versions --law-id 001561` | 성공. 시행본 95건(2026-11-23 실측, 현행 1건, 연혁 94건) |
 | `taxsift-ingest law history --law-id 001586 --article 제26조의2` | 성공. 국세기본법 제26조의2의 변경 이력 50건(2026-12-01 원천 실측). 조문변경일 오름차순 |
 | `taxsift-ingest law history --law-id 001586 --article 26-2` | `invalid_argument`. `--article` 허용 형식 |
+| `taxsift-ingest law delegation --law-id 001565 --article 제20조` | (#100 예정) 소득세법 제20조 → 소득세법 시행령(`003956`) 제38조 → 소득세법 시행규칙(`007507`) 제15조의4(2026-12-05 원천 실측) |
+| `taxsift-ingest law delegation --law-id 001565` | (#100 예정) 소득세법 조문 325개의 위임 연결. 원천 읽기 3회 |
+| `taxsift-ingest law delegation --law-id 003956` | `invalid_argument`(`--law-id`). 소득세법 시행령의 법령ID라 법인세법의 비교가 온다(#100 예정) |
+| `taxsift-ingest law delegation --law-id 001444` | (#100 예정) 성공. `available` `false`, 조문 목록이 비어 있다(대한민국헌법) |
+| `taxsift-ingest law delegation --law-id 001565 --as-of 2024-01-01` | `invalid_argument`. 모르는 옵션. 3단비교는 현행만 준다(#100 예정) |
 | `taxsift-ingest law get --law-id 001561 --include supplementary-provisions --include revision-reason` | 성공. 부칙 63건과 제개정이유를 본문과 함께 낸다(2026-11-23 실측). `amendment_text`는 `null` |
 | `taxsift-ingest law get --law-id 001561 --include appendix` | `invalid_argument`. 허용 값 `supplementary-provisions`, `amendment-text`, `revision-reason` |
 | `taxsift-ingest law versions --law-id 1561` | `invalid_argument`. 추천 명령 `taxsift-ingest law versions --law-id 001561` |
