@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "thdCmp",
+    "type": "JSON",
+    "knd": "2",
+    "ID": "001584"
+  },
+  "requested_at": "2026-12-06T00:13:23+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 399754,
+  "note": "조세특례제한법(ID=001584) 위임조문 3단비교. 원본 399,754바이트, 법률조문 691행 가운데 조번호 0105의 17행만 남겼다. 시행령 칸에 특례규정, 시행규칙 칸에 그 시행규칙이 온다. 기본정보와 기준법령목록은 자르지 않았다"
+}

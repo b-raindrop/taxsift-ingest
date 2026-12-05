@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "law",
+    "type": "JSON",
+    "ID": "003608",
+    "JO": "006300"
+  },
+  "requested_at": "2026-12-06T00:15:04+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 7911,
+  "note": "법인세법 시행령 제63조(현행). 법인세법 제35조의 위임조문 3단비교 시행령 칸 조문과 대조했다. 자르지 않았다"
+}

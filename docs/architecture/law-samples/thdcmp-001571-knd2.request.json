@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "thdCmp",
+    "type": "JSON",
+    "knd": "2",
+    "ID": "001571"
+  },
+  "requested_at": "2026-12-06T00:13:20+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 993932,
+  "note": "부가가치세법(ID=001571) 위임조문 3단비교. 원본 993,932바이트, 법률조문 189행 가운데 조번호 0036의 2행만 남겼다. 조내용이 조문 본문이다. 기본정보와 기준법령목록은 자르지 않았다"
+}

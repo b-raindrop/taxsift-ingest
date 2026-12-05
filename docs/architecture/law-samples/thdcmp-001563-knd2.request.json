@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "thdCmp",
+    "type": "JSON",
+    "knd": "2",
+    "ID": "001563"
+  },
+  "requested_at": "2026-12-06T00:13:14+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 265953,
+  "note": "법인세법(ID=001563) 위임조문 3단비교. 원본 265,953바이트, 법률조문 499행. thdcmp-003956-knd2(시행령 ID로 받은 같은 법인세법 비교)와 구조가 같아 응답은 남기지 않았다"
+}

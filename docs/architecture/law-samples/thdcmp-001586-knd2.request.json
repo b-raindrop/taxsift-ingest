@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "thdCmp",
+    "type": "JSON",
+    "knd": "2",
+    "ID": "001586"
+  },
+  "requested_at": "2026-12-06T00:13:17+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 688404,
+  "note": "국세기본법(ID=001586) 위임조문 3단비교. 원본 688,404바이트, 법률조문 216행 가운데 조번호 0067·0078의 13행만 남겼다. 제67조에는 시행령 칸에 '국무조정실과 그 소속기관 직제'가 오고, 법률조문 조내용이 장·절·관 제목이 아니라 조문 본문이다. 기본정보와 기준법령목록은 자르지 않았다"
+}

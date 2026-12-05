@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "law",
+    "type": "JSON",
+    "ID": "002884",
+    "JO": "006203"
+  },
+  "requested_at": "2026-12-06T00:15:06+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 3989,
+  "note": "국세기본법 시행령 제62조의3(현행). 국세기본법 제78조의 위임조문 3단비교 시행령 칸 조문과 대조했다. 자르지 않았다"
+}
