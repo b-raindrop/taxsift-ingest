@@ -124,7 +124,7 @@ fn entry<'a>(
 fn delegation_requests_delegation_comparison_by_law_id_then_searches_each_sub_law_name_once() {
     let client = income_tax_client();
 
-    client.delegation("001565", None).unwrap();
+    client.delegation("001565", None, false).unwrap();
 
     let sent = requests(client.transport());
     assert_eq!(sent.len(), 3);
@@ -154,7 +154,7 @@ fn delegation_of_article_20_links_decree_38_and_rule_15_4_with_resolved_law_ids(
     // 소득세법 제20조 → 소득세법 시행령 제38조 → 소득세법 시행규칙 제15조의4(law-interface.md 15절).
     let client = income_tax_client();
 
-    let delegation = client.delegation("001565", Some("제20조")).unwrap();
+    let delegation = client.delegation("001565", Some("제20조"), false).unwrap();
 
     let law = &delegation.law;
     assert_eq!(law.law_id, "001565");
@@ -202,7 +202,7 @@ fn delegation_of_article_20_links_decree_38_and_rule_15_4_with_resolved_law_ids(
 fn delegation_without_article_keeps_every_law_article_once_in_source_order() {
     let client = income_tax_client();
 
-    let delegation = client.delegation("001565", None).unwrap();
+    let delegation = client.delegation("001565", None, false).unwrap();
 
     let order: Vec<&str> = delegation
         .articles
@@ -233,7 +233,7 @@ fn delegation_merges_a_decree_row_with_an_empty_law_name_into_the_previous_decre
     // 제20조의3 → 시행령 제40조의2 → 시행규칙 제100조, 제16조의2. 둘째 행의 시행령 법령명이 빈 문자열이다.
     let client = income_tax_client();
 
-    let delegation = client.delegation("001565", Some("20의3")).unwrap();
+    let delegation = client.delegation("001565", Some("20의3"), false).unwrap();
 
     let article = &delegation.articles[0];
     let decrees: Vec<&str> = article
@@ -253,7 +253,7 @@ fn delegation_merges_a_decree_row_with_an_empty_law_name_into_the_previous_decre
 fn delegation_keeps_a_rule_without_a_decree_as_a_direct_rule() {
     let client = income_tax_client();
 
-    let delegation = client.delegation("001565", Some("제12조")).unwrap();
+    let delegation = client.delegation("001565", Some("제12조"), false).unwrap();
 
     let article = &delegation.articles[0];
     assert_eq!(labels(&article.direct_rules), ["제10조의2"]);
@@ -274,7 +274,7 @@ fn delegation_keeps_a_rule_without_a_decree_as_a_direct_rule() {
 fn delegation_serializes_only_contract_fields_without_headings_titles_or_links() {
     let client = income_tax_client();
 
-    let delegation = client.delegation("001565", Some("제20조")).unwrap();
+    let delegation = client.delegation("001565", Some("제20조"), false).unwrap();
 
     let value = serde_json::to_value(&delegation).unwrap();
     let keys = |v: &Value| {
@@ -296,7 +296,10 @@ fn delegation_serializes_only_contract_fields_without_headings_titles_or_links()
         ]
     );
     let article = &value["articles"][0];
-    assert_eq!(keys(article), ["article", "decrees", "direct_rules"]);
+    assert_eq!(
+        keys(article),
+        ["admin_rules", "article", "decrees", "direct_rules"]
+    );
     assert_eq!(
         keys(&article["article"]),
         ["branch", "jo", "label", "number"]
@@ -336,7 +339,7 @@ fn sub_law_id_is_null_unless_exactly_one_current_law_has_the_same_name() {
             decree_search.clone(),
             search_of(&[RULE]),
         ]);
-        let delegation = client.delegation("001565", Some("제20조")).unwrap();
+        let delegation = client.delegation("001565", Some("제20조"), false).unwrap();
         let decree = &delegation.articles[0].decrees[0];
         assert_eq!(decree.article.law_id, None, "{decree_search}");
         assert_eq!(decree.article.law_name, DECREE);
@@ -350,7 +353,9 @@ fn sub_law_search_failure_fails_the_whole_command() {
         json!({"result": "사용자 정보 검증에 실패하였습니다.", "msg": "IP 확인"}).to_string();
     let client = client(vec![income_tax().to_string(), auth]);
 
-    let error = client.delegation("001565", Some("제20조")).unwrap_err();
+    let error = client
+        .delegation("001565", Some("제20조"), false)
+        .unwrap_err();
 
     assert!(matches!(error, Error::SourceAuth { .. }), "{error:?}");
 }
@@ -359,7 +364,9 @@ fn sub_law_search_failure_fails_the_whole_command() {
 fn delegation_without_any_sub_article_sends_no_search() {
     let client = client(vec![income_tax().to_string()]);
 
-    let delegation = client.delegation("001565", Some("제20조의2")).unwrap();
+    let delegation = client
+        .delegation("001565", Some("제20조의2"), false)
+        .unwrap();
 
     assert!(delegation.articles[0].decrees.is_empty());
     assert_eq!(requests(client.transport()).len(), 1);
@@ -371,7 +378,9 @@ fn delegation_without_any_sub_article_sends_no_search() {
 fn delegation_of_an_article_missing_from_the_table_is_not_found_article_without_searches() {
     let client = client(vec![income_tax().to_string()]);
 
-    let error = client.delegation("001565", Some("9999")).unwrap_err();
+    let error = client
+        .delegation("001565", Some("9999"), false)
+        .unwrap_err();
 
     assert!(
         matches!(
@@ -389,7 +398,7 @@ fn delegation_of_a_decree_law_id_is_invalid_argument_because_another_statute_com
     // 소득세법 시행령의 법령ID를 넣으면 법인세법의 비교가 온다(law-interface.md 15절).
     let client = client(vec![law_sample("thdcmp-003956-knd2")]);
 
-    let error = client.delegation("003956", None).unwrap_err();
+    let error = client.delegation("003956", None, false).unwrap_err();
 
     assert!(
         matches!(&error, Error::InvalidArgument { argument, value, .. }
@@ -405,7 +414,7 @@ fn delegation_without_a_comparison_is_unavailable_with_no_articles() {
     for article in [None, Some("제1조")] {
         let client = client(vec![law_sample("thdcmp-001444-knd2")]);
 
-        let delegation = client.delegation("001444", article).unwrap();
+        let delegation = client.delegation("001444", article, false).unwrap();
 
         assert!(!delegation.available);
         assert!(delegation.articles.is_empty());
@@ -430,7 +439,7 @@ fn empty_body_of_a_missing_law_id_is_not_found_law_after_checking_the_version_li
         law_sample("versions-eflaw-lid-missing"),
     ]);
 
-    let error = client.delegation("999999", None).unwrap_err();
+    let error = client.delegation("999999", None, false).unwrap_err();
 
     assert!(
         matches!(
@@ -450,7 +459,7 @@ fn empty_body_of_a_missing_law_id_is_not_found_law_after_checking_the_version_li
 fn empty_body_of_an_existing_law_is_unexpected_structure() {
     let client = client(vec![String::new(), one_version_of_001565()]);
 
-    assert_unexpected_structure(client.delegation("001565", None).unwrap_err());
+    assert_unexpected_structure(client.delegation("001565", None, false).unwrap_err());
 }
 
 #[test]
@@ -461,7 +470,7 @@ fn invalid_law_id_or_article_is_rejected_without_a_request() {
         ("001565", Some("제0조"), "--article"),
     ] {
         let client = client(vec![]);
-        let error = client.delegation(law_id, article).unwrap_err();
+        let error = client.delegation(law_id, article, false).unwrap_err();
         assert!(
             matches!(&error, Error::InvalidArgument { argument: a, .. } if *a == argument),
             "{law_id} {article:?}: {error:?}"
@@ -478,7 +487,7 @@ fn assert_rejected_after_one_request(body: Value) {
         search_of(&[DECREE]),
         search_of(&[RULE]),
     ]);
-    let error = client.delegation("001565", None).unwrap_err();
+    let error = client.delegation("001565", None, false).unwrap_err();
     assert_unexpected_structure(error);
     assert_eq!(requests(client.transport()).len(), 1);
 }
@@ -514,7 +523,11 @@ fn comparison_marked_available_without_rows_is_unexpected_structure() {
     rows_mut(&mut empty).clear();
     assert_rejected_after_one_request(empty.clone());
     let client = client(vec![empty.to_string()]);
-    assert_unexpected_structure(client.delegation("001565", Some("제20조")).unwrap_err());
+    assert_unexpected_structure(
+        client
+            .delegation("001565", Some("제20조"), false)
+            .unwrap_err(),
+    );
 }
 
 #[test]
@@ -527,7 +540,11 @@ fn sub_law_search_row_with_a_malformed_law_id_is_unexpected_structure() {
         search_of(&[RULE]),
     ]);
 
-    assert_unexpected_structure(client.delegation("001565", Some("제20조")).unwrap_err());
+    assert_unexpected_structure(
+        client
+            .delegation("001565", Some("제20조"), false)
+            .unwrap_err(),
+    );
 }
 
 #[test]
@@ -603,7 +620,7 @@ fn non_json_body_is_still_not_json() {
         "<html>미신청된 목록/본문에 대한 접근입니다</html>",
     ))]);
 
-    let error = client.delegation("001565", None).unwrap_err();
+    let error = client.delegation("001565", None, false).unwrap_err();
 
     assert!(
         matches!(
@@ -638,6 +655,311 @@ fn oc_echoed_in_a_returned_value_is_rejected_not_returned() {
             search_of(&[DECREE]),
             search_of(&[RULE]),
         ]);
-        assert_unexpected_structure(client.delegation("001565", Some("제20조")).unwrap_err());
+        assert_unexpected_structure(
+            client
+                .delegation("001565", Some("제20조"), false)
+                .unwrap_err(),
+        );
     }
+}
+
+// ---------- 위임 행정규칙(`--include admin-rules`, #106) ----------
+
+fn knd1_fixture() -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/law/thdcmp-knd1-admrules.json");
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn knd1_rows_mut(body: &mut Value) -> &mut Vec<Value> {
+    body["ThdCmpLawXService"]["인용조문삼단비교"]["법률조문"]
+        .as_array_mut()
+        .unwrap()
+}
+
+/// 제12조 행(규칙 배열)의 자리.
+fn knd1_row_12(body: &mut Value) -> &mut Value {
+    knd1_rows_mut(body)
+        .iter_mut()
+        .find(|row| row["조번호"] == json!("0012") && row.get("위임행정규칙목록").is_some())
+        .unwrap()
+}
+
+/// 위임조문 표본 → 인용조문 → 시행령 이름 검색 → 시행규칙 이름 검색 순서의 응답.
+fn admin_rules_client(knd1: Value) -> LawClient<FakeTransport> {
+    client(vec![
+        income_tax().to_string(),
+        knd1.to_string(),
+        search_of(&[DECREE]),
+        search_of(&[RULE]),
+    ])
+}
+
+fn rule_names(delegation: &LawDelegation, label: &str) -> Vec<String> {
+    entry(delegation, label)
+        .admin_rules
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|rule| format!("{} {}", rule.name, rule.label))
+        .collect()
+}
+
+#[test]
+fn include_admin_rules_requests_the_citation_comparison_once_after_the_delegation_comparison() {
+    let client = admin_rules_client(knd1_fixture());
+
+    client.delegation("001565", None, true).unwrap();
+
+    let sent = requests(client.transport());
+    assert_eq!(sent.len(), 4);
+    for (request, knd) in sent[..2].iter().zip(["2", "1"]) {
+        assert_eq!(request.url, format!("{BASE}/DRF/lawService.do"));
+        assert_eq!(param(request, "target"), Some("thdCmp"));
+        assert_eq!(param(request, "knd"), Some(knd));
+        assert_eq!(param(request, "ID"), Some("001565"));
+        assert_eq!(param(request, "type"), Some("JSON"));
+    }
+    assert!(
+        sent[2..]
+            .iter()
+            .all(|r| r.url == format!("{BASE}/DRF/lawSearch.do"))
+    );
+}
+
+#[test]
+fn without_include_no_citation_request_is_sent_and_admin_rules_are_none() {
+    let client = income_tax_client();
+
+    let delegation = client.delegation("001565", None, false).unwrap();
+
+    assert_eq!(requests(client.transport()).len(), 3);
+    assert!(delegation.articles.iter().all(|a| a.admin_rules.is_none()));
+    let json = serde_json::to_value(&delegation).unwrap();
+    assert_eq!(json["articles"][0]["admin_rules"], Value::Null);
+}
+
+#[test]
+fn admin_rules_parse_array_and_object_forms_and_dedupe_in_first_seen_order() {
+    let client = admin_rules_client(knd1_fixture());
+
+    let delegation = client.delegation("001565", None, true).unwrap();
+
+    let long_name = "소득세법시행령 제16조제1항제2호의 국외근로자의 비과세급여의 범위 및 금액";
+    assert_eq!(
+        rule_names(&delegation, "제12조"),
+        [
+            "한국표준산업분류 제9조의5".to_string(),
+            "제8차 한국표준직업분류 제12조".to_string(),
+            format!("{long_name} 제16조"),
+            "소득세법시행령 제16조제1항제2호의 재외공관 행정직원과 유사한 업무를 수행하는 사람의 범위에 관한 고시 제16조".to_string(),
+            "국민연금 재평가율 및 연금액 조정 제40조".to_string(),
+            "가상 고시 제13조".to_string(),
+        ]
+    );
+    // 객체 하나로 온 규칙.
+    assert_eq!(
+        rule_names(&delegation, "제20조의3"),
+        ["간편장부 고시 제208조"]
+    );
+    // 규칙이 없는 조문은 빈 배열이다(None이 아니다).
+    assert_eq!(rule_names(&delegation, "제2조"), Vec::<String>::new());
+    assert_eq!(rule_names(&delegation, "제1조의2"), Vec::<String>::new());
+    let rule = &entry(&delegation, "제12조").admin_rules.as_ref().unwrap()[0];
+    assert_eq!((rule.number, rule.branch), (9, Some(5)));
+    let rule = &entry(&delegation, "제20조의3")
+        .admin_rules
+        .as_ref()
+        .unwrap()[0];
+    assert_eq!((rule.number, rule.branch), (208, None));
+}
+
+#[test]
+fn admin_rules_serialize_only_name_number_branch_and_label() {
+    let client = admin_rules_client(knd1_fixture());
+
+    let delegation = client
+        .delegation("001565", Some("제20조의3"), true)
+        .unwrap();
+
+    let json = serde_json::to_value(&delegation).unwrap();
+    assert_eq!(
+        json["articles"][0]["admin_rules"],
+        json!([{"name": "간편장부 고시", "number": 208, "branch": null, "label": "제208조"}])
+    );
+}
+
+#[test]
+fn unavailable_comparison_skips_the_citation_request_even_with_include() {
+    let client = client(vec![law_sample("thdcmp-001444-knd2")]);
+
+    let delegation = client.delegation("001444", None, true).unwrap();
+
+    assert!(!delegation.available);
+    assert!(delegation.articles.is_empty());
+    assert_eq!(requests(client.transport()).len(), 1);
+}
+
+#[test]
+fn include_with_an_article_returns_only_that_article_with_its_rules() {
+    let client = client(vec![
+        income_tax().to_string(),
+        knd1_fixture().to_string(),
+        search_of(&[DECREE]),
+        search_of(&[RULE]),
+    ]);
+
+    let delegation = client.delegation("001565", Some("제12조"), true).unwrap();
+
+    assert_eq!(delegation.articles.len(), 1);
+    assert_eq!(rule_names(&delegation, "제12조").len(), 6);
+    assert_eq!(requests(client.transport()).len(), 4);
+}
+
+#[test]
+fn rules_of_other_articles_do_not_fail_an_article_filtered_request() {
+    let mut knd1 = knd1_fixture();
+    knd1_rows_mut(&mut knd1).push(json!({
+        "조제목": "제99조(기준시가의 산정)", "조가지번호": "00", "조번호": "0099",
+        "위임행정규칙목록": {"위임행정규칙": {
+            "위임행정규칙조번호": "0099", "위임행정규칙명": "건물기준시가", "위임행정규칙조가지번호": "00"
+        }}
+    }));
+    let client = admin_rules_client(knd1);
+
+    let delegation = client.delegation("001565", Some("제12조"), true).unwrap();
+
+    assert_eq!(delegation.articles.len(), 1);
+}
+
+#[test]
+fn an_article_missing_from_the_table_is_still_not_found_with_include() {
+    let client = client(vec![income_tax().to_string(), knd1_fixture().to_string()]);
+
+    let error = client
+        .delegation("001565", Some("제3조"), true)
+        .unwrap_err();
+
+    assert!(matches!(
+        error,
+        Error::NotFound {
+            target: NotFoundTarget::Article { .. }
+        }
+    ));
+}
+
+fn assert_admin_rules_rejected(knd1: Value) {
+    let client = admin_rules_client(knd1);
+    let error = client.delegation("001565", None, true).unwrap_err();
+    assert_unexpected_structure(error);
+    // 하위 법령 이름 검색 전에 끝난다.
+    assert_eq!(requests(client.transport()).len(), 2);
+}
+
+#[test]
+fn malformed_admin_rule_values_are_unexpected_structure() {
+    let edits: [(&str, Value); 8] = [
+        ("위임행정규칙명", json!("")),
+        ("위임행정규칙명", json!(null)),
+        ("위임행정규칙조번호", json!("0000")),
+        ("위임행정규칙조번호", json!("12")),
+        ("위임행정규칙조번호", json!("12AB")),
+        ("위임행정규칙조가지번호", json!("5")),
+        ("위임행정규칙조가지번호", json!("")),
+        ("위임행정규칙조가지번호", json!(5)),
+    ];
+    for (key, value) in edits {
+        let mut knd1 = knd1_fixture();
+        knd1_row_12(&mut knd1)["위임행정규칙목록"]["위임행정규칙"][1][key] = value.clone();
+        assert_admin_rules_rejected(knd1);
+        // 객체 하나로 온 규칙도 같다.
+        let mut object = knd1_fixture();
+        let row = knd1_rows_mut(&mut object)
+            .iter_mut()
+            .find(|row| row["조번호"] == json!("0020"))
+            .unwrap();
+        row["위임행정규칙목록"]["위임행정규칙"][key] = value;
+        assert_admin_rules_rejected(object);
+    }
+}
+
+#[test]
+fn malformed_citation_rows_are_unexpected_structure() {
+    let mut bad_number = knd1_fixture();
+    knd1_rows_mut(&mut bad_number)[1]["조번호"] = json!("12");
+    assert_admin_rules_rejected(bad_number);
+
+    let mut bad_branch = knd1_fixture();
+    knd1_rows_mut(&mut bad_branch)[1]["조가지번호"] = json!("X0");
+    assert_admin_rules_rejected(bad_branch);
+
+    let mut not_list = knd1_fixture();
+    knd1_row_12(&mut not_list)["위임행정규칙목록"]["위임행정규칙"] = json!("한국표준산업분류");
+    assert_admin_rules_rejected(not_list);
+
+    let mut no_rows = knd1_fixture();
+    no_rows["ThdCmpLawXService"]
+        .as_object_mut()
+        .unwrap()
+        .remove("인용조문삼단비교");
+    assert_admin_rules_rejected(no_rows);
+
+    // knd=2 최상위 키는 받지 않는다.
+    let knd1 = knd1_fixture();
+    let renamed = json!({"LspttnThdCmpLawXService": knd1["ThdCmpLawXService"].clone()});
+    assert_admin_rules_rejected(renamed);
+}
+
+#[test]
+fn citation_basic_info_of_another_law_or_without_a_comparison_is_unexpected_structure() {
+    for (key, value) in [
+        ("법령ID", json!("001563")),
+        ("삼단비교존재여부", json!("N")),
+        ("삼단비교존재여부", json!("Q")),
+    ] {
+        let mut knd1 = knd1_fixture();
+        knd1["ThdCmpLawXService"]["기본정보"][key] = value;
+        assert_admin_rules_rejected(knd1);
+    }
+}
+
+#[test]
+fn an_article_with_admin_rules_that_the_delegation_comparison_lacks_is_unexpected_structure() {
+    let mut knd1 = knd1_fixture();
+    knd1_rows_mut(&mut knd1).push(json!({
+        "조제목": "제99조(기준시가의 산정)", "조가지번호": "00", "조번호": "0099",
+        "위임행정규칙목록": {"위임행정규칙": {
+            "위임행정규칙조번호": "0099", "위임행정규칙명": "건물기준시가", "위임행정규칙조가지번호": "00"
+        }}
+    }));
+    assert_admin_rules_rejected(knd1);
+}
+
+#[test]
+fn citation_request_failure_fails_the_whole_command() {
+    let client = client_with(vec![
+        json_ok(&income_tax().to_string()),
+        Ok(response(500, Some("text/html"), "error")),
+    ]);
+
+    let error = client.delegation("001565", None, true).unwrap_err();
+
+    assert!(matches!(
+        error,
+        Error::SourceFormat {
+            reason: FormatReason::HttpStatus,
+            ..
+        }
+    ));
+    assert_eq!(requests(client.transport()).len(), 2);
+}
+
+#[test]
+fn oc_echoed_in_an_admin_rule_name_is_rejected_not_returned() {
+    let mut knd1 = knd1_fixture();
+    knd1_row_12(&mut knd1)["위임행정규칙목록"]["위임행정규칙"][0]["위임행정규칙명"] =
+        json!(format!("고시 {OC}"));
+    let client = admin_rules_client(knd1);
+
+    assert_unexpected_structure(client.delegation("001565", None, true).unwrap_err());
 }

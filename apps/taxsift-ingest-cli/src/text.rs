@@ -310,6 +310,14 @@ fn law_delegation(document: &Value) -> String {
         if decrees.is_empty() && direct_rules.is_empty() {
             out.push_str(&format!("{label} → 없음\n"));
         }
+        // `--include admin-rules`로 요청했을 때만 배열이다. 요청하지 않으면 `null`이다.
+        for rule in list(&article["admin_rules"]) {
+            out.push_str(&format!(
+                "{label} ⇒ {} ({})\n",
+                field(rule, "/name"),
+                field(rule, "/label")
+            ));
+        }
     }
     out
 }

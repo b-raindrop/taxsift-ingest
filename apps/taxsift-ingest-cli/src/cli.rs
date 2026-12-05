@@ -361,6 +361,35 @@ pub struct LawDelegationArgs {
     /// 조문 번호(18, 18의2, 제18조, 제18조의2). 없으면 모든 조문
     #[arg(long)]
     pub article: Option<String>,
+    /// 함께 받을 원천 항목. 여러 번 쓸 수 있다. admin-rules는 조문마다 위임 행정규칙의 이름과 조번호를 낸다
+    #[arg(long, value_enum)]
+    pub include: Vec<DelegationInclude>,
+}
+
+/// `law delegation --include` 값(#106). 선언 순서가 `request.include`에 쓰는 고정 순서다.
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum DelegationInclude {
+    /// 위임 행정규칙(인용조문 3단비교)
+    AdminRules,
+}
+
+impl DelegationInclude {
+    /// 명령줄 값 이름(`admin-rules`).
+    pub fn name(self) -> String {
+        self.to_possible_value()
+            .map(|value| value.get_name().to_string())
+            .unwrap_or_default()
+    }
+}
+
+impl LawDelegationArgs {
+    /// `--include` 값을 중복 없이 고정 순서로.
+    pub fn includes(&self) -> Vec<DelegationInclude> {
+        let mut includes = self.include.clone();
+        includes.sort_unstable();
+        includes.dedup();
+        includes
+    }
 }
 
 /// `case --type` 값. 출력의 `type`과 같다.

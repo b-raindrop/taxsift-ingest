@@ -105,6 +105,7 @@ pub fn constraints(command: &str) -> &'static [&'static str] {
             "current law only: the source compares current versions, so there is no --as-of",
             "--article accepts 18, 18의2, 제18조, 제18조의2; without it every article is returned",
             "sub-law ids come from one current-law name search per sub-law name; law_id is null unless exactly one name matches",
+            "--include is repeatable: duplicates removed; admin-rules adds one source read (the citation comparison) and is skipped when no comparison exists",
             "not cached; --no-cache is not accepted",
         ],
         "law article" => &[

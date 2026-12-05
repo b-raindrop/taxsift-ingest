@@ -12,7 +12,8 @@ pub use case::{
     normalize_case_number, validate_case_id, validate_case_search,
 };
 pub use delegation::{
-    DelegatedArticle, DelegatedDecree, DelegatingArticle, DelegationLaw, LawDelegation,
+    DelegatedAdminRule, DelegatedArticle, DelegatedDecree, DelegatingArticle, DelegationLaw,
+    LawDelegation,
 };
 
 use std::rc::Rc;

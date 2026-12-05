@@ -21,9 +21,9 @@ use taxsift_ingest_core::session::Session;
 
 use crate::cli::{
     BillCommand, BillGetArgs, BillSearchArgs, CacheCommand, CaseCommand, CaseGetArgs,
-    CaseSearchArgs, Cli, Command, Format, GetArgs, LawArticleArgs, LawCommand, LawDelegationArgs,
-    LawGetArgs, LawHistoryArgs, LawSearchArgs, LawVersionsArgs, PrecedentCommand, PrecedentType,
-    RulingCommand, RulingType, SearchArgs,
+    CaseSearchArgs, Cli, Command, DelegationInclude, Format, GetArgs, LawArticleArgs, LawCommand,
+    LawDelegationArgs, LawGetArgs, LawHistoryArgs, LawSearchArgs, LawVersionsArgs,
+    PrecedentCommand, PrecedentType, RulingCommand, RulingType, SearchArgs,
 };
 use crate::errors::{self, CliError};
 use crate::{Context, SCHEMA_VERSION, capabilities, spec, timefmt};
@@ -663,6 +663,9 @@ fn law_delegation(args: &LawDelegationArgs, env: &Env) -> Result<Value, CliError
                     if let Some(article) = &args.article {
                         command.push_str(&format!(" --article {}", shell_quote(article)));
                     }
+                    for include in args.includes() {
+                        command.push_str(&format!(" --include {}", include.name()));
+                    }
                     command
                 }),
         );
@@ -676,12 +679,21 @@ fn law_delegation(args: &LawDelegationArgs, env: &Env) -> Result<Value, CliError
         .transpose()
         .map_err(|e| fail(&e))?
         .map(|(number, branch)| law::article_label(number, branch));
+    let includes = args.includes();
     let delegation = law_client(env)?
-        .delegation(&args.law_id, args.article.as_deref())
+        .delegation(
+            &args.law_id,
+            args.article.as_deref(),
+            includes.contains(&DelegationInclude::AdminRules),
+        )
         .map_err(|e| fail(&e))?;
     let mut output = law_envelope(
         "law_delegation",
-        json!({"law_id": args.law_id, "article": article}),
+        json!({
+            "law_id": args.law_id,
+            "article": article,
+            "include": includes.iter().map(|include| include.name()).collect::<Vec<_>>(),
+        }),
         env,
     );
     output["law"] = json!(delegation.law);
