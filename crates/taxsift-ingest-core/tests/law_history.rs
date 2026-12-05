@@ -588,6 +588,44 @@ fn history_version_check_returning_another_law_is_unexpected_structure() {
     assert_unexpected_structure(client.history("001570", "제20조").unwrap_err());
 }
 
+#[test]
+fn history_zero_total_with_rows_is_unexpected_structure_without_a_version_check() {
+    // totalCnt보다 많은 행이다. 빈 이력으로 보고 없는 대상을 찾으면 안 된다.
+    let client = history_client(vec![history_page(0, &distinct_rows(2))]);
+
+    assert_unexpected_structure(client.history("001586", "제26조의2").unwrap_err());
+    assert_eq!(requests(client.transport()).len(), 1);
+}
+
+#[test]
+fn history_version_check_whose_count_contradicts_its_rows_is_unexpected_structure() {
+    // display=1로 받은 시행본 목록: 건수는 있는데 행이 없거나, 건수가 0인데 행이 있거나, 행이 둘 이상이다.
+    let one: Value = serde_json::from_str(&one_version_of_001586()).unwrap();
+    let row = one["LawSearch"]["law"][0].clone();
+    let cases = [
+        json!({"LawSearch": {"totalCnt": "108", "page": "1", "law": []}}),
+        json!({"LawSearch": {"totalCnt": "0", "page": "1", "law": [row.clone()]}}),
+        json!({"LawSearch": {"totalCnt": "108", "page": "1", "law": [row.clone(), row]}}),
+    ];
+    for check in cases {
+        let client = history_client(vec![
+            history_sample("jo-history-missing-jo"),
+            check.to_string(),
+        ]);
+        let error = client.history("001586", "제9999조").unwrap_err();
+        assert!(
+            matches!(
+                error,
+                Error::SourceFormat {
+                    reason: FormatReason::UnexpectedStructure,
+                    ..
+                }
+            ),
+            "{check}: {error:?}"
+        );
+    }
+}
+
 // ---------- 인자와 인증키 ----------
 
 #[test]

@@ -688,26 +688,24 @@ impl<T: Transport> LawClient<T> {
             Ok(body) => body,
             Err(error) => return error,
         };
-        match search_rows(&body) {
-            Ok((0, _)) => Error::NotFound {
+        let (total, rows) = match search_rows(&body) {
+            Ok(found) => found,
+            Err(error) => return error,
+        };
+        // display=1로 받았으므로 건수가 0이면 행이 없고, 건수가 있으면 행이 하나다. 어긋나면 판정하지 않는다.
+        match (total, rows.as_slice()) {
+            (0, []) => Error::NotFound {
                 target: NotFoundTarget::Law {
                     law_id: law_id.to_string(),
                 },
             },
-            Ok((_, rows))
-                if rows
-                    .iter()
-                    .all(|row| text_field(row, "법령ID") == Some(law_id)) =>
-            {
-                Error::NotFound {
-                    target: NotFoundTarget::Article {
-                        law_id: law_id.to_string(),
-                        article: label.to_string(),
-                    },
-                }
-            }
-            Ok(_) => body.unexpected(),
-            Err(error) => error,
+            (1.., [row]) if text_field(row, "법령ID") == Some(law_id) => Error::NotFound {
+                target: NotFoundTarget::Article {
+                    law_id: law_id.to_string(),
+                    article: label.to_string(),
+                },
+            },
+            _ => body.unexpected(),
         }
     }
 
@@ -716,7 +714,7 @@ impl<T: Transport> LawClient<T> {
     /// 받은 서로 다른 행이 첫 쪽의 `totalCnt`와 정확히 같을 때만 돌려준다. 빈 쪽, 같은 쪽 반복, 쪽 상한,
     /// 요청보다 많은 행, 쪽마다 다른 `totalCnt`, 전체 건수보다 많은 행은 실패다(cli-spec.md 8절).
     /// 완전히 같은 행이 두 번 오면 한 항목으로 세므로, 원천이 그 행을 건수에 넣었다면 끝까지 받지 못해 실패한다.
-    /// 첫 쪽의 `totalCnt`가 0이면 빈 목록이다. 함께 돌려주는 응답은 마지막 쪽이다.
+    /// 첫 쪽의 `totalCnt`가 0이고 행이 없으면 빈 목록이다. 함께 돌려주는 응답은 마지막 쪽이다.
     fn page_rows<R>(
         &self,
         endpoint: &str,
@@ -736,7 +734,8 @@ impl<T: Transport> LawClient<T> {
             let body = self.fetch(endpoint, &query)?;
             let (total, rows) = collection_rows(&body, top, "law")?;
             match expected_total {
-                None if total == 0 => return Ok((items, body)),
+                None if total == 0 && rows.is_empty() => return Ok((items, body)),
+                None if total == 0 => return Err(body.unexpected()),
                 None => expected_total = Some(total),
                 Some(first) if first != total => return Err(body.unexpected()),
                 Some(_) => {}
