@@ -29,11 +29,11 @@ pub const BASE_URL: &str = "https://www.law.go.kr";
 /// 요청 시작 사이의 최소 간격(cli-spec.md 12절).
 pub const MIN_REQUEST_INTERVAL: Duration = Duration::from_secs(2);
 
-/// 시행본 목록의 페이지 크기(가이드 최대, 실측 100).
-const VERSION_PAGE_SIZE: u64 = 100;
-/// 조회 한 번이 시행본 목록에 쓰는 요청의 상한. 넘으면 일부만 보고 고르지 않고 실패한다.
-/// 실측한 "상속세 및 증여세법" 목록은 223행(3쪽)이었다.
-const MAX_VERSION_PAGES: u64 = 20;
+/// 넘겨 받는 목록(시행본 목록, 조문 변경 이력)의 페이지 크기(가이드 최대, 실측 100).
+const LIST_PAGE_SIZE: u64 = 100;
+/// 목록 하나에 쓰는 요청의 상한. 넘으면 일부만 보고 고르지 않고 실패한다.
+/// 실측한 "상속세 및 증여세법" 시행본 목록은 223행(3쪽)이었다.
+const MAX_LIST_PAGES: u64 = 20;
 
 /// 법령 시행본 정보. 출력 계약 7절 `law_version`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -729,7 +729,7 @@ impl<T: Transport> LawClient<T> {
         let mut expected_total: Option<u64> = None;
         let mut page: u64 = 1;
         loop {
-            let display = VERSION_PAGE_SIZE.to_string();
+            let display = LIST_PAGE_SIZE.to_string();
             let page_text = page.to_string();
             let mut query = params.to_vec();
             query.extend([("display", display.as_str()), ("page", page_text.as_str())]);
@@ -741,8 +741,7 @@ impl<T: Transport> LawClient<T> {
                 Some(first) if first != total => return Err(body.unexpected()),
                 Some(_) => {}
             }
-            if total.div_ceil(VERSION_PAGE_SIZE) > MAX_VERSION_PAGES
-                || rows.len() as u64 > VERSION_PAGE_SIZE
+            if total.div_ceil(LIST_PAGE_SIZE) > MAX_LIST_PAGES || rows.len() as u64 > LIST_PAGE_SIZE
             {
                 return Err(body.unexpected());
             }
@@ -760,7 +759,7 @@ impl<T: Transport> LawClient<T> {
                 return Ok((items, body));
             }
             // 아직 남았는데 새 행이 없으면 빈 쪽이거나 같은 쪽의 반복이다.
-            if seen_rows.len() == before || page >= MAX_VERSION_PAGES {
+            if seen_rows.len() == before || page >= MAX_LIST_PAGES {
                 return Err(body.unexpected());
             }
             page += 1;
@@ -947,68 +946,30 @@ impl<T: Transport> LawClient<T> {
     }
 
     /// `law_id`의 시행본 목록(`lawSearch.do?target=eflaw&LID=&nw=&sort=efdes`)을 전체 건수만큼 넘기며 받는다(#53, #69).
-    /// 서로 다른 행마다 받는 즉시 `parse`를 부르므로, 형식이 틀리거나 인증키가 든 행에서 다음 요청을 보내지 않고 멈춘다.
-    /// 받은 서로 다른 행이 첫 쪽의 `totalCnt`와 정확히 같을 때만 돌려준다. 빈 쪽, 같은 쪽 반복, 쪽 상한,
-    /// 요청보다 많은 행, 쪽마다 다른 `totalCnt`, 전체 건수보다 많은 행, 다른 법령의 행은 실패다.
-    /// 완전히 같은 행이 두 번 오면 한 항목으로 세므로, 원천이 그 행을 건수에 넣었다면 끝까지 받지 못해 실패한다.
-    /// 첫 쪽의 `totalCnt`가 0이면 빈 목록이다. 함께 돌려주는 응답은 마지막 쪽이다(호출한 쪽이 형식 오류를 만들 때 쓴다).
+    /// 쪽 검사는 `page_rows`가 한다. 다른 법령의 행도 실패다. 함께 돌려주는 응답은 마지막 쪽이다(호출한 쪽이 형식 오류를 만들 때 쓴다).
     fn version_rows<R>(
         &self,
         law_id: &str,
         nw: &str,
         mut parse: impl FnMut(&Body, &Value) -> Result<R, Error>,
     ) -> Result<(Vec<R>, Body), Error> {
-        let mut items = Vec::new();
-        let mut seen_rows = std::collections::HashSet::new();
-        let mut expected_total: Option<u64> = None;
-        let mut page: u64 = 1;
-        loop {
-            let body = self.fetch(
-                "lawSearch.do",
-                &[
-                    ("target", "eflaw"),
-                    ("LID", law_id),
-                    ("nw", nw),
-                    ("sort", "efdes"),
-                    ("display", &VERSION_PAGE_SIZE.to_string()),
-                    ("page", &page.to_string()),
-                ],
-            )?;
-            let (total, rows) = search_rows(&body)?;
-            match expected_total {
-                None if total == 0 => return Ok((items, body)),
-                None => expected_total = Some(total),
-                Some(first) if first != total => return Err(body.unexpected()),
-                Some(_) => {}
-            }
-            if total.div_ceil(VERSION_PAGE_SIZE) > MAX_VERSION_PAGES
-                || rows.len() as u64 > VERSION_PAGE_SIZE
-            {
-                return Err(body.unexpected());
-            }
-            let before = seen_rows.len();
-            for row in rows {
+        self.page_rows(
+            "lawSearch.do",
+            &[
+                ("target", "eflaw"),
+                ("LID", law_id),
+                ("nw", nw),
+                ("sort", "efdes"),
+            ],
+            "LawSearch",
+            |body, row| {
                 // LID로 걸렀는데 다른 법령의 행이 오면 원천이 요청대로 처리하지 않은 것이다.
                 if text_field(row, "법령ID") != Some(law_id) {
                     return Err(body.unexpected());
                 }
-                if seen_rows.insert(row.to_string()) {
-                    items.push(parse(&body, row)?);
-                }
-            }
-            let seen = seen_rows.len() as u64;
-            if seen > total {
-                return Err(body.unexpected());
-            }
-            if seen == total {
-                return Ok((items, body));
-            }
-            // 아직 남았는데 새 행이 없으면 빈 쪽이거나 같은 쪽의 반복이다.
-            if seen_rows.len() == before || page >= MAX_VERSION_PAGES {
-                return Err(body.unexpected());
-            }
-            page += 1;
-        }
+                parse(body, row)
+            },
+        )
     }
 
     /// 시행본 목록 행에서 시행본 선택에 쓰는 값만 읽는다. 시행일자와 일련번호는 다음 요청의 `efYd`·`MST`로 쓰므로
