@@ -93,6 +93,12 @@ pub fn constraints(command: &str) -> &'static [&'static str] {
             "--law-id is 6 digits with leading zeros",
             "not cached; --no-cache is not accepted",
         ],
+        "law history" => &[
+            "requires LAW_OC",
+            "--law-id is 6 digits with leading zeros",
+            "--article accepts 18, 18의2, 제18조, 제18조의2",
+            "not cached; --no-cache is not accepted",
+        ],
         "law article" => &[
             "requires LAW_OC",
             "--article accepts 18, 18의2, 제18조, 제18조의2",

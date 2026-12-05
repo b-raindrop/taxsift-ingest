@@ -29,6 +29,7 @@ pub fn render(document: &Value) -> String {
         "law_document" => law_detail(document),
         "law_article" => law_article(document),
         "law_version_list" => law_versions(document),
+        "law_article_history" => law_history(document),
         "case_search_result" => case_search(document),
         "case_document" => case_detail(document),
         "bill_search_result" => bill_search(document),
@@ -220,6 +221,42 @@ fn law_versions(document: &Value) -> String {
         ));
     }
     out.push_str(&format!("시행본 {}건\n", document["total"]));
+    out
+}
+
+/// 변경마다 한 줄: 조문변경일, 변경사유, 공포일·공포번호, 제개정 구분, 법령일련번호.
+/// 공포본의 시행일이 조문변경일과 다르면(늦춘 시행) 그 시행일을 덧붙인다.
+fn law_history(document: &Value) -> String {
+    let mut out = format!(
+        "법령명: {}\n법령ID: {}\n조문: {}\n\n",
+        field(document, "/law/name"),
+        field(document, "/law/law_id"),
+        field(document, "/article/label")
+    );
+    let items = document["items"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    for item in items {
+        out.push_str(&format!(
+            "변경 {}  {}  공포 {} 제{}호  {}  법령일련번호 {}",
+            date(item, "/effective_date"),
+            field(item, "/change_reason"),
+            date(item, "/promulgation_date"),
+            field(item, "/promulgation_no"),
+            field(item, "/revision_type"),
+            field(item, "/law_serial_no")
+        ));
+        let law_effective = raw(item, "/law_effective_date/raw");
+        if !law_effective.is_empty() && law_effective != raw(item, "/effective_date/raw") {
+            out.push_str(&format!(
+                "  법령 시행 {}",
+                date(item, "/law_effective_date")
+            ));
+        }
+        out.push('\n');
+    }
+    out.push_str(&format!("변경 이력 {}건\n", document["total"]));
     out
 }
 

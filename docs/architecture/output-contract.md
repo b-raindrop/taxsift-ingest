@@ -269,7 +269,7 @@
 | `law_document` | `law get` | `law`, `full_text`(5절). 1.6부터 `supplementary_provisions`, `amendment_text`, `revision_reason` |
 | `law_article` | `law article` | `law`, `article` |
 | `law_version_list` | `law versions` | `total`, `items[]` (`law_version`). 1.5부터 |
-| `law_article_history` | `law history` | `law`, `article`, `total`, `items[]`. 1.11 예정(#92) |
+| `law_article_history` | `law history` | `law`, `article`, `total`, `items[]`. 1.11부터 |
 
 `law_version_list`는 법령ID 하나의 시행본 목록이다(#53). `request`는 `{law_id}`다.
 
@@ -278,7 +278,7 @@
 - `total`은 `items`의 건수다. 받은 서로 다른 행 수가 원천 `totalCnt`와 정확히 같을 때만 출력하므로 원천 `totalCnt`와 같다. 끝까지 받지 못하거나 건수가 맞지 않으면 일부를 내지 않고 `source_format`(`unexpected_structure`)이다(cli-spec.md 8절). 법령ID가 없으면 `not_found`(`target` `law`)다.
 - 페이지를 나누지 않는다. 실측한 상속세 및 증여세법(`001561`)은 95건이었다(2026-11-23).
 
-`law_article_history`는 조문 하나의 변경 이력이다(#92, cli-spec.md 8절 `law history`). 1.11에서 더할 예정이고, 스키마·예시·`schema_version`은 CLI PR에서 올린다. `request`는 `{law_id, article}`다. `article`은 `law article`처럼 `제26조의2` 꼴로 정규화한 값이다. 최상위 `attribution`(`"법제처 국가법령정보센터"`)을 항상 넣는다.
+`law_article_history`는 조문 하나의 변경 이력이다(#92, cli-spec.md 8절 `law history`). 1.11에서 더했다. `request`는 `{law_id, article}`다. `article`은 입력을 `제26조의2` 꼴로 정규화한 값이고 `article.label`과 같다(`--article 26의2`도 `제26조의2`). 입력을 그대로 두는 `law_article`의 `request.article`과 다르다. 최상위 `attribution`(`"법제처 국가법령정보센터"`)을 항상 넣는다.
 
 | 필드 | 타입 | null | 원천 |
 |---|---|---|---|
@@ -545,10 +545,10 @@
 
 ## 11. 버전과 호환성
 
-- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.10이다(변경 기록 참고).
+- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.11이다(변경 기록 참고).
 - minor를 올리는 변경: 선택 필드나 객체 안의 키 추가, enum 값 추가(`kind`, `error.code`, 자료 유형 등), `null`만 오던 필드에 다른 타입 추가(`attachments`).
 - major를 올리는 변경: 필드 삭제·이름 변경, 타입 변경, 필드 의미 변경, 종료 코드 대응 변경.
-- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`, 1.2의 `config.cache_dir`, 1.3의 `decision_type_name`·`instance`, 1.4의 `request.related_offset`·`related_limit`와 `related_documents.offset`·`returned`·`next_offset`, 1.6의 법령 전문 `request.include`와 `supplementary_provisions`·`amendment_text`·`revision_reason`, 1.8의 `config.assembly_key`, 1.9의 국세 `attribution`, 1.10의 `case_document.prior_decisions`가 이 경우다). 새 `kind`(1.5의 `law_version_list`, 1.7의 `case_search_result`·`case_document`, 1.8의 `bill_search_result`·`bill_document`)는 이전 출력에 없던 것이라 스키마가 `kind`와 버전 조합으로 거른다. 1.7의 두 `kind`는 1.0~1.6으로, 1.8의 두 `kind`는 1.0~1.7로 표시한 문서에 오면 거절한다.
+- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`, 1.2의 `config.cache_dir`, 1.3의 `decision_type_name`·`instance`, 1.4의 `request.related_offset`·`related_limit`와 `related_documents.offset`·`returned`·`next_offset`, 1.6의 법령 전문 `request.include`와 `supplementary_provisions`·`amendment_text`·`revision_reason`, 1.8의 `config.assembly_key`, 1.9의 국세 `attribution`, 1.10의 `case_document.prior_decisions`가 이 경우다). 새 `kind`(1.5의 `law_version_list`, 1.7의 `case_search_result`·`case_document`, 1.8의 `bill_search_result`·`bill_document`, 1.11의 `law_article_history`)는 이전 출력에 없던 것이라 스키마가 `kind`와 버전 조합으로 거른다. 1.7의 두 `kind`는 1.0~1.6으로, 1.8의 두 `kind`는 1.0~1.7로, 1.11의 `kind`는 1.0~1.10으로 표시한 문서에 오면 거절한다.
 - 오류 상세에 더한 값은 `kind`와 달리 버전으로 거르지 않는다. 1.7의 `not_found.details.target` 값 `case`, `ambiguous`·`lookup_incomplete`의 `candidates[]`에 오는 `case_item`, `lookup_incomplete.checked[].collection` 값 `prec`·`detc`는 1.0~1.6으로 표시한 오류 문서에도 스키마가 받는다. 1.8의 `not_found.details.target` 값 `bill`, `source_auth`·`source_error`·`source_format`·`network`의 `source` 값 `open.assembly.go.kr`, `source_error.details.source_result`도 같다. enum 값과 후보 모양의 추가를 minor 변경으로 보는 위 정책을 따른 것이다. 버전으로 거르는 것은 새 `kind`뿐이다.
 - 에이전트는 모르는 필드를 무시하고, 모르는 enum 값은 "알 수 없음"으로 처리한다. 모르는 `error.code`는 `exit_code`와 `retryable`로 판단한다.
 - 스키마는 `additionalProperties: false`로 엄격하게 둔다. 구현이 계약에 없는 필드를 내보내면 #5의 검증 테스트가 실패해야 하기 때문이다. 필드를 추가할 때는 스키마와 이 문서를 함께 고치고 minor를 올린다.
@@ -569,6 +569,7 @@
 | 1.8 | 의안(#74). 명령 `bill search`, `bill get`과 새 `kind` `bill_search_result`(`request`, `pagination`, `items[]`), `bill_document`(`request`, `bill`, `process`, `report_links`, `proposal_reason`, `meetings`, `merged_bills`)를 더했다. 두 `kind`는 `source` `open.assembly.go.kr`과 최상위 `attribution` `"열린국회정보"`를 항상 담는다. `items[]`와 `bill`은 새 구조 `bill_item`이다. `bill get`의 `request.include`에 든 항목만 객체이고 나머지는 `null`인지 스키마가 확인한다. 새 `kind`라 이전 출력에는 영향이 없다. 오류 상세에서 `not_found.target`에 `bill`을, `source_auth.source`와 다른 원천 오류의 `source`에 `open.assembly.go.kr`을, `source_error`에 선택 키 `source_result`를 더했다. `capabilities`에 명령 `bill search`, `bill get`과 `config.assembly_key`가 생겼다. `config.assembly_key`는 1.8부터 필수다. `bill`은 `--type`이 없어 `types[]`는 그대로다. 예시 `bill-search.json`, `bill-document.json`, `bill-document-merged.json`, `error-bill-unsupported.json`을 더했고, 예시 파일은 모두 `"1.8"`이다 |
 | 1.9 | 국세 출력의 출처 표시(#88). `search_result`와 `document`에 최상위 `attribution`(`"국세청 국세법령정보시스템"`)을 더했다. 1.9부터 필수이고 1.0~1.8 출력에는 없어도 된다. `--format text`의 국세 출력도 법령·의안처럼 마지막 줄에 출처를 쓴다. 오류, `capabilities`, `cache_result`는 바뀌지 않았다. 예시는 모두 `schema_version`을 1.9로 올렸고, 국세 예시 5개(`search-inquiry.json`, `search-empty.json`, `document-*.json`)에 `attribution`을 넣었다 |
 | 1.10 | 판결문 머리의 전심 표지(#89). `case_document`에 `prior_decisions`를 더했다. 법원 판결은 배열(항목 `prior_decision`: `label`, `text`, `court`, `date`, `case_number`), 헌법재판소 결정은 `null`이다. 1.10부터 필수이고 1.7~1.9 출력에는 없어도 된다. 다른 `kind`는 바뀌지 않았다. 예시는 모두 `schema_version`을 1.10으로 올렸고, `case-document.json`에 항목 1개, `case-document-constitutional.json`에 `null`을 넣었다 |
+| 1.11 | 조문 변경 이력(#92). 명령 `law history --law-id --article`과 새 `kind` `law_article_history`(`request`: `law_id`, `article`. 본문: `law`, `article`, `total`, `items[]`, `attribution`)를 더했다. `items[]`는 새 구조 `article_change`(`effective_date`, `law_serial_no`, `change_reason`, `promulgation_date`, `promulgation_no`, `revision_type`, `law_effective_date`, `law_kind`, `ministry`)다. 새 `kind`라 이전 출력에는 영향이 없고, 1.0~1.10으로 표시한 문서에 오면 스키마가 거절한다. `capabilities`에 명령 `law history`가 생겼다. 오류 상세는 바뀌지 않았다(`not_found`의 `law`·`article`을 그대로 쓴다). 예시는 모두 `schema_version`을 1.11로 올렸고, `law-history.json`을 더했다 |
 
 ## 12. 예시
 
@@ -586,6 +587,7 @@
 | `law-document-extras.json` | `law get --law-id 001561 --max-chars 300 --include supplementary-provisions --include amendment-text --include revision-reason` | stdout | 0 | 실측(2026-11-23 15:13 KST, 요청 2회). 부칙 63건 가운데 표본(`get-eflaw-id-extras`)과 같은 3건(첫째·둘째·마지막)만 남겼고 나머지는 출력 그대로다 |
 | `law-article.json` | `law article --law-id 001561 --article 제1조` | stdout | 0 | 실측(`get-eflaw-id`의 제1조) |
 | `law-versions.json` | `law versions --law-id 014989` | stdout | 0 | 실측(`versions-eflaw-lid-two-dates`, 2026-11-23 11:33 KST). 공포본 둘이 각각 시행일 두 개로 온 4건이다. `diagnostics`는 예시 값이다 |
+| `law-history.json` | `law history --law-id 001586 --article 제30조` | stdout | 0 | 실측 표본(`jo-history-001586-003000-deleted`, 2026-12-05 15:39 KST). 삭제된 조문의 13건이다. 조문변경일 20120701 항목은 공포본의 시행일(`law_effective_date`)이 20120101이다 |
 | `capabilities.json` | `capabilities` | stdout | 0 | cli-spec.md에서 만든 값. `cli_version`은 예시 값. `diagnostics`는 읽기 없음(0, `none`) |
 | `cache-clear.json` | `cache clear` | stdout | 0 | 가상. 경로는 예시 값 |
 | `case-search.json` | `case search 상속세 --type constitutional --scope body --limit 3` | stdout | 0 | 실측 표본(`detc-search-body-text`). `retrieved_at`은 예시 값이다. 두 번째 행의 `종국일자` `"0"`은 `value`가 `null`인 날짜의 예다 |

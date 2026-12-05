@@ -1443,7 +1443,7 @@ fn law_get_include_returns_whole_requested_parts_deduplicated_in_a_fixed_order()
         extras_law_responses(&extras_sample()),
     );
     let value = success(&run);
-    assert_eq!(value["schema_version"], "1.10");
+    assert_eq!(value["schema_version"], "1.11");
     assert_eq!(
         value["request"]["include"],
         serde_json::json!(["supplementary-provisions", "revision-reason"])
@@ -2269,7 +2269,7 @@ fn nts_json_outputs_carry_the_nts_attribution() {
             value["attribution"], "국세청 국세법령정보시스템",
             "{args:?}"
         );
-        assert_eq!(value["schema_version"], "1.10", "{args:?}");
+        assert_eq!(value["schema_version"], "1.11", "{args:?}");
     }
 }
 
@@ -2589,7 +2589,7 @@ fn ruling_search_has_no_planned_arguments_and_exposes_filter_limits() {
 }
 
 #[test]
-fn schema_version_is_one_point_ten_in_every_output_kind() {
+fn schema_version_is_one_point_eleven_in_every_output_kind() {
     let search = success(&run_with(
         &["ruling", "search", "상속주택", "--type", "inquiry"],
         vec![json_response(&inquiry_page1())],
@@ -2606,7 +2606,7 @@ fn schema_version_is_one_point_ten_in_every_output_kind() {
         ("capabilities", &caps),
         ("error", &error),
     ] {
-        assert_eq!(value["schema_version"], "1.10", "{kind}");
+        assert_eq!(value["schema_version"], "1.11", "{kind}");
     }
 }
 
@@ -2948,6 +2948,213 @@ fn text_law_versions_prints_one_line_per_version_and_the_count() {
          시행 2026-12-17  시행예정  공포 2026-03-17 제21467호  타법개정  법령일련번호 284341\n\
          시행 2026-12-17  시행예정  공포 2025-12-16 제21201호  제정  법령일련번호 280265\n\
          시행본 4건\n\
+         출처: 법제처 국가법령정보센터\n"
+    );
+}
+
+// ---------- law history (#92) ----------
+
+/// 국세기본법 제30조(삭제된 조문)의 변경 이력 13행(실측 표본).
+fn history_deleted_body() -> String {
+    sample("law-samples/jo-history-001586-003000-deleted.response.json")
+}
+
+const HISTORY: [&str; 6] = [
+    "law",
+    "history",
+    "--law-id",
+    "001586",
+    "--article",
+    "제30조",
+];
+
+/// 국세기본법 시행본 목록에서 첫 행만 남긴 `display=1` 응답.
+fn one_version_of_001586() -> String {
+    let mut body: serde_json::Value = serde_json::from_str(&sample(
+        "law-samples/versions-eflaw-lid-001586-p1.response.json",
+    ))
+    .unwrap();
+    let first = body["LawSearch"]["law"][0].clone();
+    body["LawSearch"]["law"] = serde_json::json!([first]);
+    body.to_string()
+}
+
+#[test]
+fn law_history_success_matches_the_contract_example() {
+    let run = run_law(&HISTORY, vec![json_response(&history_deleted_body())]);
+    let value = success(&run);
+    let mut expected = example("law-history.json");
+    expected["retrieved_at"] = serde_json::json!(T0);
+    assert_eq!(value, expected);
+    assert_eq!(run.oc_calls.get(), 1);
+}
+
+#[test]
+fn law_history_requests_the_article_history_with_the_key_only_in_the_query() {
+    let run = run_law(&HISTORY, vec![json_response(&history_deleted_body())]);
+    success(&run);
+    let requests = run.law_requests.borrow();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].url, "https://www.law.go.kr/DRF/lawService.do");
+    assert_eq!(
+        law_param(&requests[0], "target").as_deref(),
+        Some("lsJoHstInf")
+    );
+    assert_eq!(law_param(&requests[0], "ID").as_deref(), Some("001586"));
+    assert_eq!(law_param(&requests[0], "JO").as_deref(), Some("003000"));
+    assert_eq!(law_param(&requests[0], "OC").as_deref(), Some(SENTINEL_OC));
+    assert!(!requests[0].url.contains(SENTINEL_OC));
+    assert!(run.requests.borrow().is_empty(), "국세 전송을 쓰면 안 된다");
+}
+
+#[test]
+fn law_history_normalizes_the_article_in_the_request() {
+    // output-contract.md 7절: request.article은 `제N조의M` 꼴로 정규화한 값이다.
+    let run = run_law(
+        &["law", "history", "--law-id", "001586", "--article", "30"],
+        vec![json_response(&history_deleted_body())],
+    );
+    let value = success(&run);
+    assert_eq!(value["request"]["article"], "제30조");
+    assert_eq!(value["article"]["jo"], "003000");
+}
+
+#[test]
+fn law_history_argument_errors_come_before_the_key_lookup() {
+    let cases: [(&[&str], &str); 5] = [
+        (
+            &["law", "history", "--law-id", "1586", "--article", "30"],
+            "--law-id",
+        ),
+        (
+            &["law", "history", "--law-id", "ABC123", "--article", "30"],
+            "--law-id",
+        ),
+        (
+            &["law", "history", "--law-id", "001586", "--article", "26-2"],
+            "--article",
+        ),
+        (&["law", "history", "--article", "30"], "--law-id"),
+        (&["law", "history", "--law-id", "001586"], "--article"),
+    ];
+    for (args, argument) in cases {
+        let run = run_law_without_oc(args, vec![]);
+        let error = failure(&run);
+        assert_eq!(run.outcome.exit_code, 2, "{args:?}");
+        assert_eq!(error["code"], "invalid_argument", "{args:?}");
+        assert_eq!(error["details"]["argument"], argument, "{args:?}");
+        assert_eq!(run.oc_calls.get(), 0, "{args:?}");
+        assert!(run.law_requests.borrow().is_empty(), "{args:?}");
+    }
+}
+
+#[test]
+fn law_history_unpadded_law_id_suggests_the_padded_command() {
+    let run = run_law_without_oc(
+        &[
+            "law",
+            "history",
+            "--law-id",
+            "1586",
+            "--article",
+            "제26조의2",
+        ],
+        vec![],
+    );
+    let error = failure(&run);
+    assert_eq!(
+        error["suggested_commands"],
+        serde_json::json!(["taxsift-ingest law history --law-id 001586 --article 제26조의2"])
+    );
+}
+
+#[test]
+fn law_history_without_key_is_config_missing_before_any_request() {
+    let run = run_law_without_oc(&HISTORY, vec![]);
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 3);
+    assert_eq!(error["code"], "config_missing");
+    assert!(run.law_requests.borrow().is_empty());
+}
+
+#[test]
+fn law_history_of_a_missing_law_is_not_found_law_exit_four() {
+    let run = run_law(
+        &["law", "history", "--law-id", "999999", "--article", "1"],
+        vec![
+            json_response(&sample("law-samples/jo-history-missing-law.response.json")),
+            json_response(&sample(
+                "law-samples/versions-eflaw-lid-missing.response.json",
+            )),
+        ],
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 4);
+    assert_eq!(error["code"], "not_found");
+    assert_eq!(
+        error["details"],
+        serde_json::json!({"target": "law", "law_id": "999999"})
+    );
+    assert_eq!(run.law_requests.borrow().len(), 2);
+}
+
+#[test]
+fn law_history_of_a_missing_article_is_not_found_article_exit_four() {
+    let run = run_law(
+        &["law", "history", "--law-id", "001586", "--article", "9999"],
+        vec![
+            json_response(&sample("law-samples/jo-history-missing-jo.response.json")),
+            json_response(&one_version_of_001586()),
+        ],
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 4);
+    assert_eq!(
+        error["details"],
+        serde_json::json!({"target": "article", "law_id": "001586", "article": "제9999조"})
+    );
+}
+
+#[test]
+fn law_history_rejects_no_cache_naming_the_command() {
+    let mut args = HISTORY.to_vec();
+    args.push("--no-cache");
+    let run = run_offline(&args);
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 2);
+    assert_eq!(error["details"]["argument"], "--no-cache");
+    assert!(
+        error["message"].as_str().unwrap().contains("law history"),
+        "{error}"
+    );
+}
+
+#[test]
+fn text_law_history_prints_one_line_per_change_and_the_count() {
+    let mut args = HISTORY.to_vec();
+    args.extend(["--format", "text"]);
+    let run = run_law(&args, vec![json_response(&history_deleted_body())]);
+    assert_eq!(run.outcome.exit_code, 0);
+    assert_eq!(run.outcome.stderr, "");
+    assert_eq!(
+        run.outcome.stdout,
+        "법령명: 국세기본법\n\
+         법령ID: 001586\n\
+         조문: 제30조\n\n\
+         변경 1975-01-01  제정  공포 1974-12-21 제02679호  제정  법령일련번호 58382\n\
+         변경 1977-01-01  조문변경  공포 1976-12-22 제02925호  일부개정  법령일련번호 58380\n\
+         변경 1993-12-31  조문변경  공포 1993-12-31 제04672호  일부개정  법령일련번호 58365\n\
+         변경 1994-01-01  조문변경  공포 1993-06-11 제04561호  타법개정  법령일련번호 58364\n\
+         변경 1994-07-01  조문변경  공포 1994-03-24 제04743호  타법개정  법령일련번호 58375\n\
+         변경 2003-12-30  조문변경  공포 2003-12-30 제07008호  일부개정  법령일련번호 2067\n\
+         변경 2010-01-01  조문변경  공포 2010-01-01 제09911호  일부개정  법령일련번호 98313\n\
+         변경 2012-01-01  조문변경  공포 2008-12-26 제09259호  타법개정  법령일련번호 90453\n\
+         변경 2012-01-01  조문변경  공포 2011-12-31 제11124호  일부개정  법령일련번호 120462\n\
+         변경 2012-07-01  조문변경  공포 2011-12-31 제11124호  일부개정  법령일련번호 120462  법령 시행 2012-01-01\n\
+         변경 2021-01-01  조문변경  공포 2020-12-22 제17650호  일부개정  법령일련번호 224309\n\
+         변경 2021-01-01  조문변경  공포 2020-12-22 제17651호  타법개정  법령일련번호 224313\n\
+         변경 2021-01-01  조문변경  공포 2020-12-29 제17758호  타법개정  법령일련번호 224819\n\
+         변경 이력 13건\n\
          출처: 법제처 국가법령정보센터\n"
     );
 }
