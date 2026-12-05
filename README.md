@@ -80,6 +80,9 @@ taxsift-ingest law versions --law-id 001561
 # 조문 하나(18, 18의2, 제18조, 제18조의2). 조문 본문은 자르지 않는다
 taxsift-ingest law article --law-id 001561 --article 제18조의2 --as-of 2023-06-01
 
+# 조문 하나의 변경 이력(그 조문이 바뀐 시행본 목록, 조문변경일 오름차순). 고른 날짜를 law article --as-of에 넣는다
+taxsift-ingest law history --law-id 001586 --article 제26조의2
+
 # 명령·인자·허용 값·지원 상태를 JSON으로 출력한다(네트워크를 쓰지 않는다)
 taxsift-ingest capabilities
 

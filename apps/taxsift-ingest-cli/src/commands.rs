@@ -22,8 +22,8 @@ use taxsift_ingest_core::session::Session;
 use crate::cli::{
     BillCommand, BillGetArgs, BillSearchArgs, CacheCommand, CaseCommand, CaseGetArgs,
     CaseSearchArgs, Cli, Command, Format, GetArgs, LawArticleArgs, LawCommand, LawGetArgs,
-    LawSearchArgs, LawVersionsArgs, PrecedentCommand, PrecedentType, RulingCommand, RulingType,
-    SearchArgs,
+    LawHistoryArgs, LawSearchArgs, LawVersionsArgs, PrecedentCommand, PrecedentType, RulingCommand,
+    RulingType, SearchArgs,
 };
 use crate::errors::{self, CliError};
 use crate::{Context, SCHEMA_VERSION, capabilities, spec, timefmt};
@@ -138,6 +138,9 @@ pub fn execute(cli: &Cli, ctx: &Context, session: &Session) -> Result<Value, Cli
         Command::Law {
             command: LawCommand::Versions(args),
         } => law_versions(args, env),
+        Command::Law {
+            command: LawCommand::History(args),
+        } => law_history(args, env),
         Command::Case {
             command: CaseCommand::Search(args),
         } => case_search(args, env),
@@ -181,6 +184,7 @@ fn command_name(command: &Command) -> &'static str {
             LawCommand::Get(_) => "law get",
             LawCommand::Article(_) => "law article",
             LawCommand::Versions(_) => "law versions",
+            LawCommand::History(_) => "law history",
         },
         Command::Ruling { command } => match command {
             RulingCommand::Search(_) => "ruling search",
@@ -596,6 +600,43 @@ fn law_versions(args: &LawVersionsArgs, env: &Env) -> Result<Value, CliError> {
     let mut output = law_envelope("law_version_list", json!({"law_id": args.law_id}), env);
     output["total"] = json!(list.total);
     output["items"] = json!(list.items);
+    Ok(output)
+}
+
+fn validate_law_history(law_id: &str, args: &LawHistoryArgs) -> Result<(), Error> {
+    law::validate_law_id(law_id)?;
+    law::parse_article(&args.article).map(drop)
+}
+
+/// `law history`: 조문 하나의 변경 이력(#92). `request.article`은 정규화한 조문 표시다.
+fn law_history(args: &LawHistoryArgs, env: &Env) -> Result<Value, CliError> {
+    let fail = |e: &Error| {
+        let mut error = errors::from_core(e, "law history");
+        error.suggested_commands.extend(
+            padded_law_id(e, &args.law_id)
+                .filter(|id| validate_law_history(id, args).is_ok())
+                .map(|id| {
+                    format!(
+                        "taxsift-ingest law history --law-id {id} --article {}",
+                        shell_quote(&args.article)
+                    )
+                }),
+        );
+        error
+    };
+    validate_law_history(&args.law_id, args).map_err(|e| fail(&e))?;
+    let history = law_client(env)?
+        .history(&args.law_id, &args.article)
+        .map_err(|e| fail(&e))?;
+    let mut output = law_envelope(
+        "law_article_history",
+        json!({"law_id": args.law_id, "article": history.article.label}),
+        env,
+    );
+    output["law"] = json!(history.law);
+    output["article"] = json!(history.article);
+    output["total"] = json!(history.total);
+    output["items"] = json!(history.items);
     Ok(output)
 }
 

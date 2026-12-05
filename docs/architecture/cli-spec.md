@@ -101,11 +101,11 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `law get` | 예정 | #19 | `lawService.do?target=eflaw` | #2 6·8절 |
 | `law article` | 예정 | #19 | `lawService.do?target=law&JO=` 또는 `target=eflaw&MST=&efYd=&JO=` | #2 7·8절 |
 | `law versions` | 지원 | #53 | `lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes` | law-interface.md 8절 |
-| `law history` | 예정 | #92 | `lawService.do?target=lsJoHstInf&ID=&JO=` | law-interface.md 14절 |
+| `law history` | 지원 | #92 | `lawService.do?target=lsJoHstInf&ID=&JO=` | law-interface.md 14절 |
 | `case search`, `case get` | 지원 | #60 | `lawSearch.do?target=prec&datSrcNm=대법원`·`target=detc`, `lawService.do?target=prec`·`detc` | law-precedent-interface.md |
 | `bill search`, `bill get` | 지원 | #74 | `ALLBILLV2`, `BILLRCPV2`, `BILLINFODETAIL`, `BPMBILLSUMMARY`, `BILLJUDGECONF`, `TVBPMBILL11` | assembly-interface.md |
 
-`ruling`·`precedent`·`case`·`bill`에는 예정 상태인 명령이 없다(`case`는 #60, `bill`은 #74로 지원). `law`는 `law history`(#92)가 예정이다. 예정 명령도 `capabilities`에 `planned`로 나온다.
+`law`·`ruling`·`precedent`·`case`·`bill`에는 예정 상태인 명령이 없다(`case`는 #60, `bill`은 #74, `law history`는 #92로 지원). 두 그룹은 `capabilities`에 나온다.
 
 ## 5. 검색 (`ruling search`, `precedent search`)
 
@@ -440,8 +440,8 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest ruling search "상속주택" --type inquiry --tax income` | `invalid_argument`. 허용 값 15개 세목 이름 |
 | `taxsift-ingest law article --law-id 001561 --article 제18조의2` | MVP에서는 `unsupported`(#19). #19 뒤에는 키가 없으면 `config_missing`, 있으면 성공 |
 | `taxsift-ingest law versions --law-id 001561` | 성공. 시행본 95건(2026-11-23 실측, 현행 1건, 연혁 94건) |
-| `taxsift-ingest law history --law-id 001586 --article 제26조의2` | (#92 예정) 국세기본법 제26조의2의 변경 이력 50건(2026-12-01 원천 실측). 조문변경일 오름차순 |
-| `taxsift-ingest law history --law-id 001586 --article 26-2` | `invalid_argument`. `--article` 허용 형식(#92 예정) |
+| `taxsift-ingest law history --law-id 001586 --article 제26조의2` | 성공. 국세기본법 제26조의2의 변경 이력 50건(2026-12-01 원천 실측). 조문변경일 오름차순 |
+| `taxsift-ingest law history --law-id 001586 --article 26-2` | `invalid_argument`. `--article` 허용 형식 |
 | `taxsift-ingest law get --law-id 001561 --include supplementary-provisions --include revision-reason` | 성공. 부칙 63건과 제개정이유를 본문과 함께 낸다(2026-11-23 실측). `amendment_text`는 `null` |
 | `taxsift-ingest law get --law-id 001561 --include appendix` | `invalid_argument`. 허용 값 `supplementary-provisions`, `amendment-text`, `revision-reason` |
 | `taxsift-ingest law versions --law-id 1561` | `invalid_argument`. 추천 명령 `taxsift-ingest law versions --law-id 001561` |
@@ -484,7 +484,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 
 ### 실행당 한도
 
-한 번의 CLI 실행은 네트워크 시도를 30회(재시도 포함)까지, 경과 시간을 60초까지 쓴다. 경과 시간은 단조 시계로 센다(벽시계가 뒤로 가도 늘지 않는다). 시도하기 전에 매번 검사하고, 간격 파일 잠금을 기다리는 동안과 실제로 보내기 직전에 시간을 한 번 더 검사한다. 다음 허용 시각이 남은 시간 안에 들지 않으면 기다리지 않고 바로 끝낸다(다른 프로세스가 먼 미래의 시각을 적어 두어도 실행 시간이 늘지 않는다). 시도의 전송 제한 시간은 남은 시간을 넘지 않는다. 넘으면 `network`(`reason`=`budget_exceeded`, 종료 코드 8, `retryable` true)로 끝낸다. 재시도 횟수(`diagnostics.retries`)는 한도가 허락해 실제로 보낸 재시도만 센다. 이미 끝난 국세 읽기는 캐시에 남으므로 같은 명령을 다시 실행하면 더 적게 요청한다. 법령 `--as-of`는 최대 21회(목록 20쪽과 선택한 시행본), `law versions`와 `law history`(#92 예정)는 최대 20회가 필요해서 한도 안에 든다.
+한 번의 CLI 실행은 네트워크 시도를 30회(재시도 포함)까지, 경과 시간을 60초까지 쓴다. 경과 시간은 단조 시계로 센다(벽시계가 뒤로 가도 늘지 않는다). 시도하기 전에 매번 검사하고, 간격 파일 잠금을 기다리는 동안과 실제로 보내기 직전에 시간을 한 번 더 검사한다. 다음 허용 시각이 남은 시간 안에 들지 않으면 기다리지 않고 바로 끝낸다(다른 프로세스가 먼 미래의 시각을 적어 두어도 실행 시간이 늘지 않는다). 시도의 전송 제한 시간은 남은 시간을 넘지 않는다. 넘으면 `network`(`reason`=`budget_exceeded`, 종료 코드 8, `retryable` true)로 끝낸다. 재시도 횟수(`diagnostics.retries`)는 한도가 허락해 실제로 보낸 재시도만 센다. 이미 끝난 국세 읽기는 캐시에 남으므로 같은 명령을 다시 실행하면 더 적게 요청한다. 법령 `--as-of`는 최대 21회(목록 20쪽과 선택한 시행본), `law versions`와 `law history`는 최대 20회(`law history`는 이력이 0건이면 2회)가 필요해서 한도 안에 든다.
 
 ### 요청 간격
 
