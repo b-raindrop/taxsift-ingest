@@ -97,9 +97,9 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `cache clear` | 지원 | #10 | 없음(캐시 파일만 지움) | — |
 | `ruling search`·`get`의 사전답변·과세기준자문 | 지원 | #11 | 질의회신과 같다. 검색은 `dcmClCdCtl=["001_01"]`·`["001_03"]` | #1 4절 |
 | `precedent search`·`get` | 지원 | #12 | 해석례와 같다. 컬렉션 `precedent,precedent_gr`, 검색은 `dcmClCdCtl=["001_07"]`·`["001_08"]`·`["001_09"]` | #1 4절 |
-| `law search` | 예정 | #19 | `lawSearch.do?target=law` | #2 5절 |
-| `law get` | 예정 | #19 | `lawService.do?target=eflaw` | #2 6·8절 |
-| `law article` | 예정 | #19 | `lawService.do?target=law&JO=` 또는 `target=eflaw&MST=&efYd=&JO=` | #2 7·8절 |
+| `law search` | 지원 | #19 | `lawSearch.do?target=law` | #2 5절 |
+| `law get` | 지원 | #19 | `lawService.do?target=eflaw` | #2 6·8절 |
+| `law article` | 지원 | #19 | `lawService.do?target=law&JO=` 또는 `target=eflaw&MST=&efYd=&JO=` | #2 7·8절 |
 | `law versions` | 지원 | #53 | `lawSearch.do?target=eflaw&LID=&nw=1,2,3&sort=efdes` | law-interface.md 8절 |
 | `law history` | 지원 | #92 | `lawService.do?target=lsJoHstInf&ID=&JO=` | law-interface.md 14절 |
 | `case search`, `case get` | 지원 | #60 | `lawSearch.do?target=prec&datSrcNm=대법원`·`target=detc`, `lawService.do?target=prec`·`detc` | law-precedent-interface.md |
@@ -438,7 +438,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `taxsift-ingest ruling search "상속주택" --type inquiry --date-field registered --from 2025-01-01 --to 2025-12-31` | 성공. 등록일자가 2025년인 문서 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --date-field registered` | `invalid_argument`. `--from`이나 `--to`가 없다 |
 | `taxsift-ingest ruling search "상속주택" --type inquiry --tax income` | `invalid_argument`. 허용 값 15개 세목 이름 |
-| `taxsift-ingest law article --law-id 001561 --article 제18조의2` | MVP에서는 `unsupported`(#19). #19 뒤에는 키가 없으면 `config_missing`, 있으면 성공 |
+| `taxsift-ingest law article --law-id 001561 --article 제18조의2` | 키가 없으면 `config_missing`, 있으면 성공 |
 | `taxsift-ingest law versions --law-id 001561` | 성공. 시행본 95건(2026-11-23 실측, 현행 1건, 연혁 94건) |
 | `taxsift-ingest law history --law-id 001586 --article 제26조의2` | 성공. 국세기본법 제26조의2의 변경 이력 50건(2026-12-01 원천 실측). 조문변경일 오름차순 |
 | `taxsift-ingest law history --law-id 001586 --article 26-2` | `invalid_argument`. `--article` 허용 형식 |
