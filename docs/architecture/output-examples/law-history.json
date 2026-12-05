@@ -1,0 +1,168 @@
+{
+  "schema_version": "1.11",
+  "kind": "law_article_history",
+  "source": "law.go.kr",
+  "request": {
+    "law_id": "001586",
+    "article": "제30조"
+  },
+  "retrieved_at": "2026-12-05T06:39:39Z",
+  "law": {
+    "law_id": "001586",
+    "name": "국세기본법"
+  },
+  "article": {
+    "number": 30,
+    "branch": null,
+    "label": "제30조",
+    "jo": "003000"
+  },
+  "total": 13,
+  "items": [
+    {
+      "effective_date": { "value": "1975-01-01", "raw": "19750101" },
+      "law_serial_no": "58382",
+      "change_reason": "제정",
+      "promulgation_date": { "value": "1974-12-21", "raw": "19741221" },
+      "promulgation_no": "02679",
+      "revision_type": "제정",
+      "law_effective_date": { "value": "1975-01-01", "raw": "19750101" },
+      "law_kind": "법률",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    },
+    {
+      "effective_date": { "value": "1977-01-01", "raw": "19770101" },
+      "law_serial_no": "58380",
+      "change_reason": "조문변경",
+      "promulgation_date": { "value": "1976-12-22", "raw": "19761222" },
+      "promulgation_no": "02925",
+      "revision_type": "일부개정",
+      "law_effective_date": { "value": "1977-01-01", "raw": "19770101" },
+      "law_kind": "법률",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    },
+    {
+      "effective_date": { "value": "1993-12-31", "raw": "19931231" },
+      "law_serial_no": "58365",
+      "change_reason": "조문변경",
+      "promulgation_date": { "value": "1993-12-31", "raw": "19931231" },
+      "promulgation_no": "04672",
+      "revision_type": "일부개정",
+      "law_effective_date": { "value": "1993-12-31", "raw": "19931231" },
+      "law_kind": "법률",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    },
+    {
+      "effective_date": { "value": "1994-01-01", "raw": "19940101" },
+      "law_serial_no": "58364",
+      "change_reason": "조문변경",
+      "promulgation_date": { "value": "1993-06-11", "raw": "19930611" },
+      "promulgation_no": "04561",
+      "revision_type": "타법개정",
+      "law_effective_date": { "value": "1994-01-01", "raw": "19940101" },
+      "law_kind": "법률",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    },
+    {
+      "effective_date": { "value": "1994-07-01", "raw": "19940701" },
+      "law_serial_no": "58375",
+      "change_reason": "조문변경",
+      "promulgation_date": { "value": "1994-03-24", "raw": "19940324" },
+      "promulgation_no": "04743",
+      "revision_type": "타법개정",
+      "law_effective_date": { "value": "1994-07-01", "raw": "19940701" },
+      "law_kind": "법률",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    },
+    {
+      "effective_date": { "value": "2003-12-30", "raw": "20031230" },
+      "law_serial_no": "2067",
+      "change_reason": "조문변경",
+      "promulgation_date": { "value": "2003-12-30", "raw": "20031230" },
+      "promulgation_no": "07008",
+      "revision_type": "일부개정",
+      "law_effective_date": { "value": "2003-12-30", "raw": "20031230" },
+      "law_kind": "법률",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    },
+    {
+      "effective_date": { "value": "2010-01-01", "raw": "20100101" },
+      "law_serial_no": "98313",
+      "change_reason": "조문변경",
+      "promulgation_date": { "value": "2010-01-01", "raw": "20100101" },
+      "promulgation_no": "09911",
+      "revision_type": "일부개정",
+      "law_effective_date": { "value": "2010-01-01", "raw": "20100101" },
+      "law_kind": "법률",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    },
+    {
+      "effective_date": { "value": "2012-01-01", "raw": "20120101" },
+      "law_serial_no": "90453",
+      "change_reason": "조문변경",
+      "promulgation_date": { "value": "2008-12-26", "raw": "20081226" },
+      "promulgation_no": "09259",
+      "revision_type": "타법개정",
+      "law_effective_date": { "value": "2012-01-01", "raw": "20120101" },
+      "law_kind": "법률",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    },
+    {
+      "effective_date": { "value": "2012-01-01", "raw": "20120101" },
+      "law_serial_no": "120462",
+      "change_reason": "조문변경",
+      "promulgation_date": { "value": "2011-12-31", "raw": "20111231" },
+      "promulgation_no": "11124",
+      "revision_type": "일부개정",
+      "law_effective_date": { "value": "2012-01-01", "raw": "20120101" },
+      "law_kind": "법률",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    },
+    {
+      "effective_date": { "value": "2012-07-01", "raw": "20120701" },
+      "law_serial_no": "120462",
+      "change_reason": "조문변경",
+      "promulgation_date": { "value": "2011-12-31", "raw": "20111231" },
+      "promulgation_no": "11124",
+      "revision_type": "일부개정",
+      "law_effective_date": { "value": "2012-01-01", "raw": "20120101" },
+      "law_kind": "법률",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    },
+    {
+      "effective_date": { "value": "2021-01-01", "raw": "20210101" },
+      "law_serial_no": "224309",
+      "change_reason": "조문변경",
+      "promulgation_date": { "value": "2020-12-22", "raw": "20201222" },
+      "promulgation_no": "17650",
+      "revision_type": "일부개정",
+      "law_effective_date": { "value": "2021-01-01", "raw": "20210101" },
+      "law_kind": "법률",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    },
+    {
+      "effective_date": { "value": "2021-01-01", "raw": "20210101" },
+      "law_serial_no": "224313",
+      "change_reason": "조문변경",
+      "promulgation_date": { "value": "2020-12-22", "raw": "20201222" },
+      "promulgation_no": "17651",
+      "revision_type": "타법개정",
+      "law_effective_date": { "value": "2021-01-01", "raw": "20210101" },
+      "law_kind": "법률",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    },
+    {
+      "effective_date": { "value": "2021-01-01", "raw": "20210101" },
+      "law_serial_no": "224819",
+      "change_reason": "조문변경",
+      "promulgation_date": { "value": "2020-12-29", "raw": "20201229" },
+      "promulgation_no": "17758",
+      "revision_type": "타법개정",
+      "law_effective_date": { "value": "2021-01-01", "raw": "20210101" },
+      "law_kind": "법률",
+      "ministry": { "code": "1053000", "name": "재정경제부" }
+    }
+  ],
+  "attribution": "법제처 국가법령정보센터",
+  "diagnostics": { "requests": 1, "retries": 0, "cache": "none", "elapsed_ms": 0 }
+}
