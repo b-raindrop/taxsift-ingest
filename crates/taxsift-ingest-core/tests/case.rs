@@ -743,6 +743,29 @@ fn echoed_key_in_body_is_rejected_even_outside_the_returned_slice() {
 }
 
 #[test]
+fn a_key_that_only_appears_in_a_parsed_prior_date_is_rejected() {
+    // #89 보안 리뷰: 원문 `2024. 1. 2.`는 키와 다르지만 나눈 날짜 값 `2024-01-02`는 키와 같다.
+    let body = prec_body_with(
+        "판례내용",
+        Some(json!(
+            "【원고】 ○○○<br/>【원심판결】 서울고법 2024. 1. 2. 선고 2023누1 판결<br/>【주    문】"
+        )),
+    );
+    let (_, control) = get_by_id(CaseType::Court, "618305", json_ok(&body), 1000, 0);
+    assert_eq!(
+        control.unwrap()["prior_decisions"][0]["date"]["value"],
+        "2024-01-02"
+    );
+    let date_key =
+        resolve_law_oc(|k| (k == "LAW_OC").then(|| "2024-01-02".to_string()), None).unwrap();
+    let client = LawClient::new(FakeTransport::new(vec![json_ok(&body)]), BASE, date_key);
+    let error = client
+        .case_get_by_id(CaseType::Court, "618305", 1000, 0)
+        .unwrap_err();
+    assert_unexpected_structure(error);
+}
+
+#[test]
 fn get_by_id_auth_failure_is_source_auth() {
     let (_, result) = get_by_id(CaseType::Court, "1", sample_ok("error-auth-failed"), 10, 0);
     assert!(matches!(result.unwrap_err(), Error::SourceAuth { .. }));

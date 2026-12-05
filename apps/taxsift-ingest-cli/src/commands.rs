@@ -763,6 +763,7 @@ fn case_get(args: &CaseGetArgs, env: &Env) -> Result<Value, CliError> {
     output["referenced_provisions"] = json!(document.referenced_provisions);
     output["referenced_cases"] = json!(document.referenced_cases);
     output["target_provisions"] = json!(document.target_provisions);
+    output["prior_decisions"] = json!(document.prior_decisions);
     output["full_text"] = json!(document.full_text);
     Ok(output)
 }

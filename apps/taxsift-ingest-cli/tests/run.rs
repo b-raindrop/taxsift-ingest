@@ -1443,7 +1443,7 @@ fn law_get_include_returns_whole_requested_parts_deduplicated_in_a_fixed_order()
         extras_law_responses(&extras_sample()),
     );
     let value = success(&run);
-    assert_eq!(value["schema_version"], "1.9");
+    assert_eq!(value["schema_version"], "1.10");
     assert_eq!(
         value["request"]["include"],
         serde_json::json!(["supplementary-provisions", "revision-reason"])
@@ -2269,7 +2269,7 @@ fn nts_json_outputs_carry_the_nts_attribution() {
             value["attribution"], "국세청 국세법령정보시스템",
             "{args:?}"
         );
-        assert_eq!(value["schema_version"], "1.9", "{args:?}");
+        assert_eq!(value["schema_version"], "1.10", "{args:?}");
     }
 }
 
@@ -2589,7 +2589,7 @@ fn ruling_search_has_no_planned_arguments_and_exposes_filter_limits() {
 }
 
 #[test]
-fn schema_version_is_one_point_nine_in_every_output_kind() {
+fn schema_version_is_one_point_ten_in_every_output_kind() {
     let search = success(&run_with(
         &["ruling", "search", "상속주택", "--type", "inquiry"],
         vec![json_response(&inquiry_page1())],
@@ -2606,7 +2606,7 @@ fn schema_version_is_one_point_nine_in_every_output_kind() {
         ("capabilities", &caps),
         ("error", &error),
     ] {
-        assert_eq!(value["schema_version"], "1.9", "{kind}");
+        assert_eq!(value["schema_version"], "1.10", "{kind}");
     }
 }
 

@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "search": "2",
+    "query": "환송판결",
+    "datSrcNm": "대법원",
+    "org": "400202",
+    "display": "20"
+  },
+  "requested_at": "2026-12-02T17:04:07+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 12966,
+  "note": "본문 범위 검색 \"환송판결\"에 org=400202. 고등법원·지방법원 행이 왔다. 원본 12966바이트, 자르지 않았다"
+}
