@@ -294,3 +294,81 @@ curl -sS -A 'taxsift-ingest-research/0.1' \
 | `search-appeal-2016guhap9867`, `detail-appeal-2016guhap9867` | 목록에서 빠진 제1심의 문서번호 검색과 상세. `ntstFareIntcGrpSn` `127616` |
 | `detail-appeal-tribunal-2019jung3395` | 심판청구 `조심-2019-중-3395` 상세. 판례와 같은 목록 |
 | `detail-appeal-missing-entry`, `detail-appeal-missing-entry-2` | 문서 없는 항목 `000610000000554450`, `000500000000555327`의 상세. `dcmDVO`가 `null` |
+
+## 12. 국세청 행정규칙과 위임 연결 (#106)
+
+2026-12-06 00:20~00:24 KST에 조사했다. 국세법령정보시스템에 화면 GET 6회(첫 화면, 고시 목록, 훈령 목록, 행정규칙 팝업, 법령 3단보기 팝업, 법령 상세)와 `/action.do` POST 19회를 3초 이상 간격으로 보냈다. User-Agent는 1절과 같다. 위임 행정규칙 이름을 다시 얻으려고 국가법령정보 `lawService.do?target=thdCmp&knd=1&ID=001565`도 1회(00:22:48, 2,175,112바이트) 불렀다.
+
+### 화면과 액션
+
+| 화면 | 주소 | 쓰는 액션 |
+|---|---|---|
+| 고시 목록 | `/st/USESTF001M.do` | `ASISTF001MR01`, `ntarClCd=01` |
+| 훈령 목록 | `/st/USESTG001M.do` | `ASISTF001MR01`, `ntarClCd=03` |
+| 행정규칙 상세(팝업) | `/st/USESTA011P.do` | `ASISTA011PR01` 주제별 목록, `ASISTA011PR02` 상세, `ASISTA011PR03` 연혁, `ASISTA011PR04` 법령 목록에서 연 위임 행정규칙 |
+| 법령 상세 | `/st/USESTA002M.do` | 법령 단위 "위임행정규칙" 버튼(`#mndtAmstBtn`)이 위 팝업을 `ntstBrkdId`만 넘겨 연다 |
+| 법령 3단보기 | `/st/USESTA006P.do` | `ASISTA006PR02`. 법·시행령·시행규칙 3단만 있고 행정규칙 열은 없다 |
+
+팝업 스크립트에서 `ntarClCd` `02`는 "지침"이다. 지침 목록(`ntarClCd=02`)은 0건이었다. 예규 메뉴는 첫 화면에 없었다.
+
+### 법령 ID 대응
+
+`ASISTZ001MR01`(`ntstSysClCd=01`)은 세법 31개를 돌려준다. 소득세법 행은 `ntstBscId` `100000000000001565`, `ntstUqno` `001565`다. `ntstUqno`는 국가법령정보의 법령 ID와 같다. `ASISTZ002MR01`(`ntstBscId`)이 돌려준 `ntstBrkdId`는 `100028040520260701`이다. 국가법령정보 소득세법 현행 법령일련번호 `280405`(`law-samples/search-law-income.response.json`)와 시행일 `20260701`이 들어 있는 모양이지만, 다른 법령으로 규칙을 확인하지는 않았다.
+
+### 법령에서 위임 행정규칙 찾기
+
+국세법령정보시스템 안에서는 법령·조문에서 위임 행정규칙으로 가는 자료를 얻지 못했다.
+
+- 법령 상세 화면의 조문별 "위임행정규칙" 버튼은 주석 처리되어 있다. 주석은 "차후 법제처 데이터 제공시 다시 기능 활성화"다.
+- 법령 단위 버튼이 부르는 `ASISTA011PR01`에 소득세법 `ntarBrkdId=100028040520260701`을 넣으면 고시(`01`)·훈령(`03`) 모두 `innsSjtCtlDVOList`가 빈 목록이었다.
+- `ASISTA011PR04`는 `ntarBscId`·`ntarBrkdId`를 함께 넣거나 `ntarBrkdId`만 넣어도 `{"status":"ERROR","message":"오류가 발생하였습니다."}`였다.
+
+그래서 위임 관계는 국가법령정보 3단비교 인용조문(`knd=1`)의 `위임행정규칙목록`에서만 얻을 수 있다. 이 목록은 규칙 이름과 `위임행정규칙조번호`·`위임행정규칙조가지번호`만 있고 ID가 없다(law-interface.md 15절). 조번호가 시행령 조문인지 시행규칙 조문인지는 응답에 적혀 있지 않다.
+
+### 목록 (`ASISTF001MR01`)
+
+요청 `paramData`는 `ntarClCd`, `searchKeyword`, `pageIndex`, `recordCountPerPage`, `ntstSjtClCd`다. `ntstSjtClCd`를 빼면 검색어가 없어도 0건이다. 화면은 `All`을 넣는다. `recordCountPerPage=500`으로 고시 207건, 훈령 147건을 한 번에 받았다.
+
+행(`notcFeldDVOList`)의 값 있는 필드는 `ntarBscId`(18자리 문자열), `ntarClCd`, `ntarNm`, `ntarPmgDt`(발령일 `YYYYMMDD`), `ntstJrsdDnoNm`(예: `국세청(소득세과)`), `ntstJrsdDnoCnoCntn`, `ntstSjtClCd`·`ntstSjtClNm`(주제), `stttInfpClCd`다. 발령번호는 목록에 없다(`ntarPmgNo` 필드 없음).
+
+### 연혁과 상세
+
+- `ASISTA011PR01`(`ntarBscId`, `ntarClCd`): 규칙 이름 한 행만 돌려준다.
+- `ASISTA011PR03`(`ntarBscId`, `ntarClCd`): `ntarHsryInqrCtlDVOList`에 판(版)마다 `ntarBrkdId`, `ntarPmgDt`, `ntarPmgNo`, `ntarEnfrDt`, `ntarEnfrCl`이 온다. 간편장부 고시 7판, 원천징수사무처리규정 9판이었다. 최신 판은 두 규칙 모두 `ntarEnfrDt`가 `null`이었고, `ntarEnfrCl`은 모든 판이 `N`이어서 현행 판을 이 값으로 가릴 수 없었다.
+- `ASISTA011PR02`(`ntarBscId`, `ntarBrkdId`): `mndtAmstRuleDetailDVOList`에 조문이 온다. 원천징수사무처리규정(훈령) 최신 판은 100행(145,606바이트)이었고, 행마다 `ntarTextUqno`, `ntarTextUqnm`(예: `제1조`), `ntarTextNm`, `ntarTextCntn`(HTML `<br>` 포함), `fleId`가 있었다. 정확히 100행이라 상한에 걸려 잘렸는지는 확인하지 못했다. 간편장부 고시 최신 판은 1행뿐이고 본문 없이 `fleId`(첨부 파일)만 있었다.
+
+상세 응답에는 근거 법령·조문 필드가 없었다.
+
+### 소득세법 위임 행정규칙 23개 대응
+
+3단비교 `knd=1`의 위임 행정규칙 이름 23개를 고시·훈령 전체 목록의 `ntarNm`과 비교했다.
+
+| 비교 방식 | 찾은 수 | 규칙 |
+|---|---|---|
+| 이름이 정확히 같음 | 9 | 국세청장이 인터넷을 통하여 제공하는 소득공제 및 세액공제 증명서류에 관한 고시, 연말정산 인터넷 증빙서류에 관한 고시, 소득세법에 의한 건물기준시가, 건물에 대한 취득당시 기준시가 산정 기준율, 공동주택에 대한 기준시가, 원천징수사무처리규정, 간편장부 고시, 신용카드 거래승인 대행사업자… 지켜야 할 사항, 현금영수증가맹점이 지켜야 할 사항 |
+| 공백만 다름 | 2 | 국세청 건물 기준시가 계산방법 고시(`국세청 건물기준시가 계산방법 고시`), 소득세사무처리규정(`소득세 사무처리규정`) |
+| 표현이 다름 | 3 | 매입비용·임차료의 범위와 증명서류의 종류 고시(`…증빙서류의 종류`), 종합소득 과세표준확정신고 시 … 범위 고시(공백과 끝의 "고시"), 2026년 오피스텔 및 상업용 건물 기준시가 재산정 고시(`오피스텔 및 상업용 건물 기준시가 재산정 고시`) |
+| 찾지 못함 | 9 | 한국표준산업분류, 제8차 한국표준직업분류, 국민연금 재평가율 및 연금액 조정 등 다른 기관 규칙으로 보이는 6개와 성실신고확인서, 비거주자·외국법인에 대한 원천징수절차특례 적용지역 지정고시, 수입세금계산서 교부에 관한 고시 |
+
+이름을 부분 문자열로 비교하면 `소득세사무처리규정`이 `양도소득세 사무처리규정`과도 맞는다. "다른 기관 규칙으로 보인다"는 이름으로 짐작한 것이고 소관 기관을 확인하지는 않았다.
+
+### 표본
+
+`source-samples/`에 요청과 응답을 함께 두었다. 입력자 식별값(`*UserId`)은 `MASKED`로 바꿨다.
+
+| 파일 이름 앞부분 | 내용 |
+|---|---|
+| `statute-list-tax` | 세법 목록 `ASISTZ001MR01` |
+| `statute-brkd-001565` | 소득세법 `ntstBrkdId` `ASISTZ002MR01` |
+| `admrule-delegated-001565-gosi` | 소득세법 위임 고시 `ASISTA011PR01`. 빈 목록 |
+| `admrule-delegated-pr04-error` | `ASISTA011PR04` 오류 응답 |
+| `admrule-search-gosi-all` | `ntstSjtClCd` 없는 고시 목록. 0건 |
+| `admrule-search-gosi-all-sjt` | `ntstSjtClCd=All` 고시 목록 10건 |
+| `admrule-search-gosi-ganpyeon2`, `admrule-search-hunryung-wonchun` | 이름 검색 "간편장부 고시"(고시), "원천징수사무처리규정"(훈령). 각 1건 |
+| `admrule-list-cl01`, `admrule-list-cl03` | 고시 207건, 훈령 147건 전체 목록. 앞 5행만 남겼다 |
+| `admrule-detail-pr01` | 간편장부 고시 주제별 목록 |
+| `admrule-history-pr03`, `admrule-history-pr03-hunryung` | 간편장부 고시, 원천징수사무처리규정 연혁 |
+| `admrule-detail-pr02` | 간편장부 고시 최신 판 상세. 첨부 파일만 있다 |
+| `admrule-detail-pr02-hunryung` | 원천징수사무처리규정 최신 판 상세. 100행 중 앞 5행만 남겼다 |
+
+확인하지 못한 것: 훈령 상세 100행 상한 여부, 첨부 파일(`fleId`) 내려받기 경로, 현행 판을 가리는 값, `ntstBrkdId` 구성 규칙의 일반성.

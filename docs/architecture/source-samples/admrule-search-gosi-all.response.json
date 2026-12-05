@@ -1,0 +1,30 @@
+{
+  "status": "SUCCESS",
+  "message": null,
+  "data": {
+    "ASISTF001MR01": {
+      "mateStatClCd": "01",
+      "frsRgtDtm": "20261206002309",
+      "frsRgtDataMaagClCd": "02",
+      "frsRgtDataMaagUserId": "MASKED",
+      "frsRgtDataMaagPgmId": "ASISTF001MR01",
+      "lstAltDtm": "20261206002309",
+      "lstAltDataMaagClCd": "02",
+      "lstAltDataMaagUserId": "MASKED",
+      "lstAltDataMaagPgmId": "ASISTF001MR01",
+      "searchCondition": "",
+      "searchKeyword": "",
+      "searchUseYn": "",
+      "pageIndex": 1,
+      "pageSize": 10,
+      "firstIndex": 1,
+      "lastIndex": 0,
+      "recordCountPerPage": 10,
+      "recordCount": 0,
+      "ntarClCd": "01",
+      "ntstSjtClCd": "",
+      "notcFeldDVO": null,
+      "notcFeldDVOList": []
+    }
+  }
+}

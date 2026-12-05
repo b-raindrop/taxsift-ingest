@@ -1,0 +1,10 @@
+{
+  "actionId": "ASISTF001MR01",
+  "paramData": {
+    "ntarClCd": "01",
+    "searchKeyword": "간편장부 고시",
+    "pageIndex": 1,
+    "recordCountPerPage": 10,
+    "ntstSjtClCd": "All"
+  }
+}

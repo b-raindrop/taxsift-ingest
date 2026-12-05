@@ -1,0 +1,51 @@
+{
+  "status": "SUCCESS",
+  "message": null,
+  "data": {
+    "ASISTF001MR01": {
+      "mateStatClCd": "01",
+      "frsRgtDtm": "20261206002327",
+      "frsRgtDataMaagClCd": "02",
+      "frsRgtDataMaagUserId": "MASKED",
+      "frsRgtDataMaagPgmId": "ASISTF001MR01",
+      "lstAltDtm": "20261206002327",
+      "lstAltDataMaagClCd": "02",
+      "lstAltDataMaagUserId": "MASKED",
+      "lstAltDataMaagPgmId": "ASISTF001MR01",
+      "searchCondition": "",
+      "searchKeyword": "간편장부 고시",
+      "searchUseYn": "",
+      "pageIndex": 1,
+      "pageSize": 10,
+      "firstIndex": 1,
+      "lastIndex": 1,
+      "recordCountPerPage": 10,
+      "recordCount": 1,
+      "ntarClCd": "01",
+      "ntstSjtClCd": "All",
+      "notcFeldDVO": null,
+      "notcFeldDVOList": [
+        {
+          "mateStatClCd": "01",
+          "frsRgtDtm": null,
+          "frsRgtDataMaagClCd": null,
+          "frsRgtDataMaagUserId": null,
+          "frsRgtDataMaagPgmId": null,
+          "lstAltDtm": null,
+          "lstAltDataMaagClCd": null,
+          "lstAltDataMaagUserId": null,
+          "lstAltDataMaagPgmId": null,
+          "ntarBscId": "100000000000035013",
+          "ntarClCd": "01",
+          "ntarNm": "간편장부 고시",
+          "ntstSjtClCd": "09",
+          "ntstSjtClNm": "소득",
+          "ntstJrsdDnoNm": "국세청(소득세과)",
+          "ntstJrsdDnoCnoCntn": "박경희$044-204-3264",
+          "stttInfpClCd": "01",
+          "ntarPmgDt": "20240719"
+        }
+      ]
+    }
+  }
+}
