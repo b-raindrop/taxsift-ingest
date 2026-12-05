@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "lsJoHstInf",
+    "type": "JSON",
+    "ID": "001570",
+    "JO": "002000",
+    "display": "100"
+  },
+  "requested_at": "2026-12-05T15:40:16+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 20067,
+  "note": "개별소비세법 제20조. 26행. 시행예정 시행본(91416, 20280101) 행이 원천 순서 18번째에 있다. 최상위 법령명한글은 \"특별소비세법\"이다. 원본 20067바이트, 자르지 않았다"
+}

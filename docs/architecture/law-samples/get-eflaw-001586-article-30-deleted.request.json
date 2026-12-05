@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "ID": "001586"
+  },
+  "requested_at": "2026-12-05T15:39:28+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 587182,
+  "note": "국세기본법 현행본(ID=001586). 제30조가 \"제30조 삭제 <2020.12.22>\"인 것을 보이려고 받았다. 법령키·기본정보와 제30조 조문단위 1개만 남겼다(원본 조문단위 173개, 587182바이트). 부칙·개정문·제개정이유는 지웠다"
+}

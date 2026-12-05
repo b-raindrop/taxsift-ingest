@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "eflaw",
+    "type": "JSON",
+    "MST": "91416",
+    "efYd": "20280101"
+  },
+  "requested_at": "2026-12-05T15:40:07+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 231313,
+  "note": "개별소비세법 시행예정 시행본(MST=91416, efYd=20280101). 조문변경여부가 Y인 조문은 제20조 하나였다. 법령키·기본정보와 제20조 조문단위 1개만 남겼다(원본 조문단위 40개, 231313바이트). 부칙·개정문·제개정이유는 지웠다"
+}

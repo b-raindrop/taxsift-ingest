@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "lsJoHstInf",
+    "type": "JSON",
+    "ID": "999999",
+    "JO": "000100"
+  },
+  "requested_at": "2026-12-05T15:39:10+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 67,
+  "note": "없는 법령ID(ID=999999, JO=000100). 행이 없고 totalCnt \"0\". 없는 조문 응답과 같다. 원본 67바이트, 자르지 않았다"
+}

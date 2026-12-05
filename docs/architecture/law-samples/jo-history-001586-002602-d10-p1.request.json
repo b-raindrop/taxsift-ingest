@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "lsJoHstInf",
+    "type": "JSON",
+    "ID": "001586",
+    "JO": "002602",
+    "display": "10",
+    "page": "1"
+  },
+  "requested_at": "2026-12-05T15:39:00+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 7806,
+  "note": "조문별 변경 이력 쪽 넘김. display=10, page=1. 1~10행(display=100으로 받은 50행의 앞 10행과 같다), totalCnt 50. 원본 7806바이트, 자르지 않았다"
+}
