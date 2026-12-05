@@ -134,6 +134,51 @@ pub struct LawArticle {
     pub article: Article,
 }
 
+/// 조문 하나의 변경 이력(#92). 출력 계약 7절 `law_article_history`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LawArticleHistory {
+    pub law: LawRef,
+    pub article: ArticleRef,
+    /// `items`의 건수.
+    pub total: usize,
+    pub items: Vec<ArticleChange>,
+}
+
+/// 이력 응답 최상위의 법령ID와 법령명. `name`은 원천이 준 이름이라 지금 이름이 아닐 수 있다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LawRef {
+    pub law_id: String,
+    pub name: String,
+}
+
+/// 요청한 조문. 뜻은 `Article`의 같은 이름 필드와 같다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ArticleRef {
+    pub number: u16,
+    pub branch: Option<u8>,
+    pub label: String,
+    pub jo: String,
+}
+
+/// 이력의 한 행. 응답의 `조문링크`는 키가 들어갈 수 있는 값이라 담지 않는다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ArticleChange {
+    /// `조문정보.조문변경일`
+    pub effective_date: DateValue,
+    /// `법령정보.법령일련번호`
+    pub law_serial_no: String,
+    /// `조문정보.변경사유`
+    pub change_reason: Option<String>,
+    pub promulgation_date: DateValue,
+    /// 앞의 0을 지킨다.
+    pub promulgation_no: String,
+    pub revision_type: Option<String>,
+    /// `법령정보.시행일자`. 늦춰 시행한 조문이면 `effective_date`와 다르다.
+    pub law_effective_date: Option<DateValue>,
+    pub law_kind: Option<String>,
+    pub ministry: Option<CodeName>,
+}
+
 // ---------- 인자 검증 ----------
 
 fn invalid(argument: &'static str, value: &str, reason: &str) -> Error {
@@ -577,6 +622,151 @@ impl<T: Transport> LawClient<T> {
         }
     }
 
+    /// 조문 하나의 변경 이력(#92, `lawService.do?target=lsJoHstInf`).
+    pub fn history(&self, law_id: &str, article: &str) -> Result<LawArticleHistory, Error> {
+        validate_law_id(law_id)?;
+        let (number, branch) = parse_article(article)?;
+        let jo = jo(number, branch);
+        let (mut keyed, body) = self.page_rows(
+            "lawService.do",
+            &[("target", "lsJoHstInf"), ("ID", law_id), ("JO", &jo)],
+            "LawService",
+            |body, row| {
+                // ID와 JO로 걸렀는데 다른 법령이나 다른 조문의 행이 오면 원천이 요청대로 처리하지 않은 것이다.
+                let same_law = text_field(&body.value["LawService"], "법령ID") == Some(law_id);
+                let same_article = row.get("조문정보").and_then(|a| text_field(a, "조문번호"))
+                    == Some(jo.as_str());
+                if !(same_law && same_article) {
+                    return Err(body.unexpected());
+                }
+                article_change(row).ok_or_else(|| body.unexpected())
+            },
+        )?;
+        if keyed.is_empty() {
+            return Err(self.missing_history_target(law_id, &article_label(number, branch)));
+        }
+        // 원천 순서는 조문변경일 순서가 아니다. 셋이 같으면 원천 순서를 지킨다(안정 정렬).
+        keyed.sort_by(|a, b| a.0.cmp(&b.0));
+        let items: Vec<ArticleChange> = keyed.into_iter().map(|(_, item)| item).collect();
+        let service = &body.value["LawService"];
+        let law = LawRef {
+            law_id: text_field(service, "법령ID")
+                .ok_or_else(|| body.unexpected())?
+                .to_string(),
+            name: text_field(service, "법령명한글")
+                .ok_or_else(|| body.unexpected())?
+                .to_string(),
+        };
+        let result = LawArticleHistory {
+            law,
+            article: ArticleRef {
+                number,
+                branch,
+                label: article_label(number, branch),
+                jo,
+            },
+            total: items.len(),
+            items,
+        };
+        self.reject_echoed_oc(&body, &result)?;
+        Ok(result)
+    }
+
+    /// 이력이 0건일 때 없는 쪽을 가린다. 없는 법령ID와 없는 조문의 이력 응답이 같아서(law-interface.md 14절)
+    /// 시행본 목록을 한 행만 받아 0건이면 `law`, 있으면 `article`이다.
+    fn missing_history_target(&self, law_id: &str, label: &str) -> Error {
+        let body = match self.fetch(
+            "lawSearch.do",
+            &[
+                ("target", "eflaw"),
+                ("LID", law_id),
+                ("nw", "1,2,3"),
+                ("display", "1"),
+                ("page", "1"),
+            ],
+        ) {
+            Ok(body) => body,
+            Err(error) => return error,
+        };
+        match search_rows(&body) {
+            Ok((0, _)) => Error::NotFound {
+                target: NotFoundTarget::Law {
+                    law_id: law_id.to_string(),
+                },
+            },
+            Ok((_, rows))
+                if rows
+                    .iter()
+                    .all(|row| text_field(row, "법령ID") == Some(law_id)) =>
+            {
+                Error::NotFound {
+                    target: NotFoundTarget::Article {
+                        law_id: law_id.to_string(),
+                        article: label.to_string(),
+                    },
+                }
+            }
+            Ok(_) => body.unexpected(),
+            Err(error) => error,
+        }
+    }
+
+    /// `params`에 `display=100&page=<N>`을 붙여 최상위 `top`의 `law` 행을 전체 건수만큼 넘기며 받는다.
+    /// 서로 다른 행마다 받는 즉시 `parse`를 부르므로, 형식이 틀린 행에서 다음 요청을 보내지 않고 멈춘다.
+    /// 받은 서로 다른 행이 첫 쪽의 `totalCnt`와 정확히 같을 때만 돌려준다. 빈 쪽, 같은 쪽 반복, 쪽 상한,
+    /// 요청보다 많은 행, 쪽마다 다른 `totalCnt`, 전체 건수보다 많은 행은 실패다(cli-spec.md 8절).
+    /// 완전히 같은 행이 두 번 오면 한 항목으로 세므로, 원천이 그 행을 건수에 넣었다면 끝까지 받지 못해 실패한다.
+    /// 첫 쪽의 `totalCnt`가 0이면 빈 목록이다. 함께 돌려주는 응답은 마지막 쪽이다.
+    fn page_rows<R>(
+        &self,
+        endpoint: &str,
+        params: &[(&str, &str)],
+        top: &str,
+        mut parse: impl FnMut(&Body, &Value) -> Result<R, Error>,
+    ) -> Result<(Vec<R>, Body), Error> {
+        let mut items = Vec::new();
+        let mut seen_rows = std::collections::HashSet::new();
+        let mut expected_total: Option<u64> = None;
+        let mut page: u64 = 1;
+        loop {
+            let display = VERSION_PAGE_SIZE.to_string();
+            let page_text = page.to_string();
+            let mut query = params.to_vec();
+            query.extend([("display", display.as_str()), ("page", page_text.as_str())]);
+            let body = self.fetch(endpoint, &query)?;
+            let (total, rows) = collection_rows(&body, top, "law")?;
+            match expected_total {
+                None if total == 0 => return Ok((items, body)),
+                None => expected_total = Some(total),
+                Some(first) if first != total => return Err(body.unexpected()),
+                Some(_) => {}
+            }
+            if total.div_ceil(VERSION_PAGE_SIZE) > MAX_VERSION_PAGES
+                || rows.len() as u64 > VERSION_PAGE_SIZE
+            {
+                return Err(body.unexpected());
+            }
+            let before = seen_rows.len();
+            for row in rows {
+                if seen_rows.insert(row.to_string()) {
+                    items.push(parse(&body, row)?);
+                }
+            }
+            let seen = seen_rows.len() as u64;
+            if seen > total {
+                return Err(body.unexpected());
+            }
+            if seen == total {
+                return Ok((items, body));
+            }
+            // 아직 남았는데 새 행이 없으면 빈 쪽이거나 같은 쪽의 반복이다.
+            if seen_rows.len() == before || page >= MAX_VERSION_PAGES {
+                return Err(body.unexpected());
+            }
+            page += 1;
+        }
+    }
+
     // ---------- 요청 ----------
 
     fn fetch_current(&self, law_id: &str) -> Result<Body, Error> {
@@ -1010,6 +1200,47 @@ fn build_article(unit: &Value, number: u16, branch: Option<u8>) -> Article {
         effective_date: text_field(unit, "조문시행일자").map(DateValue::from_source),
         text: text::unit_text(unit),
     }
+}
+
+/// 달력에 있는 `YYYYMMDD`인지.
+fn is_compact_date(text: &str) -> bool {
+    text.len() == 8
+        && text.bytes().all(|b| b.is_ascii_digit())
+        && DateValue::from_source(text).value.is_some()
+}
+
+/// 정렬 키: (조문변경일, 공포일자, 공포번호의 수).
+type ChangeOrder = (String, String, u64);
+
+/// 이력 행 하나(`조문정보`, `법령정보`)와 정렬 키. 공포번호는 숫자로 비교하므로 숫자가 아니면 `None`이다.
+fn article_change(row: &Value) -> Option<(ChangeOrder, ArticleChange)> {
+    let article = row.get("조문정보")?;
+    let law = row.get("법령정보")?;
+    let effective = text_field(article, "조문변경일").filter(|d| is_compact_date(d))?;
+    let promulgation_date = text_field(law, "공포일자").filter(|d| is_compact_date(d))?;
+    let promulgation_no = text_field(law, "공포번호")?;
+    let number = promulgation_no
+        .bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| promulgation_no.parse::<u64>().ok())??;
+    let serial_no =
+        text_field(law, "법령일련번호").filter(|s| s.bytes().all(|b| b.is_ascii_digit()))?;
+    let order = (effective.to_string(), promulgation_date.to_string(), number);
+    let change = ArticleChange {
+        effective_date: DateValue::from_source(effective),
+        law_serial_no: serial_no.to_string(),
+        change_reason: optional_text(article, "변경사유"),
+        promulgation_date: DateValue::from_source(promulgation_date),
+        promulgation_no: promulgation_no.to_string(),
+        revision_type: optional_text(law, "제개정구분명"),
+        law_effective_date: text_field(law, "시행일자").map(DateValue::from_source),
+        law_kind: optional_text(law, "법령구분명"),
+        ministry: ministry(
+            text_field(law, "소관부처코드"),
+            optional_text(law, "소관부처명"),
+        ),
+    };
+    Some((order, change))
 }
 
 /// 받은 전문·조문이 요청한 법령이고, 시행본을 골랐다면 그 시행일의 것인지 대조한다.
