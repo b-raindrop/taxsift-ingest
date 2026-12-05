@@ -236,6 +236,43 @@
       ]
     },
     {
+      "name": "admrule search",
+      "status": "supported",
+      "issue": null,
+      "source": "taxlaw.nts.go.kr",
+      "arguments": [
+        { "name": "QUERY", "kind": "positional", "value_type": "string", "required": true, "default": null, "min": 1, "max": 200, "values": null, "status": "supported", "issue": null },
+        { "name": "--type", "kind": "option", "value_type": "enum", "required": true, "default": null, "min": null, "max": null, "values": ["notice", "directive"], "status": "supported", "issue": null },
+        { "name": "--page", "kind": "option", "value_type": "integer", "required": false, "default": 1, "min": 1, "max": 1000, "values": null, "status": "supported", "issue": null },
+        { "name": "--limit", "kind": "option", "value_type": "integer", "required": false, "default": 10, "min": 1, "max": 100, "values": null, "status": "supported", "issue": null }
+      ],
+      "constraints": [
+        "--type is notice (고시) or directive (훈령); it is required",
+        "the query matches part of the rule name",
+        "results keep the source order (latest issue date first)"
+      ]
+    },
+    {
+      "name": "admrule get",
+      "status": "supported",
+      "issue": null,
+      "source": "taxlaw.nts.go.kr",
+      "arguments": [
+        { "name": "--type", "kind": "option", "value_type": "enum", "required": true, "default": null, "min": null, "max": null, "values": ["notice", "directive"], "status": "supported", "issue": null },
+        { "name": "--id", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--version", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--max-chars", "kind": "option", "value_type": "integer", "required": false, "default": 20000, "min": 1, "max": 200000, "values": null, "status": "supported", "issue": null },
+        { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null }
+      ],
+      "constraints": [
+        "--type must match the type of --id; an id of the other type is reported as not_found",
+        "--id is the id from admrule search; --version is a version id from the versions of a previous get",
+        "without --version the version with the latest issue date is read (not necessarily in force)",
+        "reads the version history and the version detail (2 source reads)",
+        "rules with attachments only return full_text.status not_provided and file_id; attachments are not downloaded"
+      ]
+    },
+    {
       "name": "cache clear",
       "status": "supported",
       "issue": null,

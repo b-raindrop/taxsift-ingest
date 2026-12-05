@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.13",
+  "kind": "admin_rule_search_result",
+  "source": "taxlaw.nts.go.kr",
+  "request": {
+    "type": "notice",
+    "query": "간편장부 고시",
+    "page": 1,
+    "limit": 10
+  },
+  "retrieved_at": "2026-12-06T00:23:27Z",
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "returned": 1,
+    "total": 1,
+    "has_more": false,
+    "next_page": null
+  },
+  "items": [
+    {
+      "id": "100000000000035013",
+      "type": "notice",
+      "name": "간편장부 고시",
+      "issued_date": {
+        "value": "2024-07-19",
+        "raw": "20240719"
+      },
+      "department": "국세청(소득세과)",
+      "subject": {
+        "code": "09",
+        "name": "소득"
+      }
+    }
+  ],
+  "attribution": "국세청 국세법령정보시스템",
+  "diagnostics": {
+    "requests": 1,
+    "retries": 0,
+    "cache": "miss",
+    "elapsed_ms": 0
+  }
+}

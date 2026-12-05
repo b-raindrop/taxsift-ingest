@@ -5,7 +5,7 @@ use clap::builder::PossibleValuesParser;
 use clap::{ArgGroup, Args, ColorChoice, CommandFactory, Parser, Subcommand, ValueEnum};
 use taxsift_ingest_core::assembly::{BillPart, BillResultFilter, ProposerKind};
 use taxsift_ingest_core::law::{CaseScope, CaseType, LawPart};
-use taxsift_ingest_core::nts::{self, TaxCategory};
+use taxsift_ingest_core::nts::{self, AdminRuleType, TaxCategory};
 
 /// 국세·법령·의안 자료를 검색하고 원문을 조회한다.
 #[derive(Parser, Debug)]
@@ -54,6 +54,11 @@ pub enum Command {
         #[command(subcommand)]
         command: BillCommand,
     },
+    /// 국세청 행정규칙(고시, 훈령)
+    Admrule {
+        #[command(subcommand)]
+        command: AdmruleCommand,
+    },
     /// 캐시를 관리한다
     Cache {
         #[command(subcommand)]
@@ -77,7 +82,10 @@ impl Command {
 
     /// 캐시를 읽는 명령. `--no-cache`는 이 명령에만 뜻이 있다(법령·의안은 인증키를 쓰는 원천이라 캐시하지 않는다).
     pub fn reads_cache(&self) -> bool {
-        matches!(self, Command::Ruling { .. } | Command::Precedent { .. })
+        matches!(
+            self,
+            Command::Ruling { .. } | Command::Precedent { .. } | Command::Admrule { .. }
+        )
     }
 }
 
@@ -127,6 +135,14 @@ pub enum BillCommand {
     Search(BillSearchArgs),
     /// 의안 하나의 상세와 고른 항목을 조회한다
     Get(BillGetArgs),
+}
+
+#[derive(Subcommand, Debug)]
+pub enum AdmruleCommand {
+    /// 국세청 고시나 훈령을 이름으로 검색한다
+    Search(AdmruleSearchArgs),
+    /// 국세청 고시나 훈령 하나의 판 목록과 본문을 조회한다
+    Get(AdmruleGetArgs),
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -390,6 +406,58 @@ impl LawDelegationArgs {
         includes.dedup();
         includes
     }
+}
+
+/// `admrule --type` 값. 출력의 `type`과 같다.
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AdmruleKind {
+    /// 고시
+    Notice,
+    /// 훈령
+    Directive,
+}
+
+impl From<AdmruleKind> for AdminRuleType {
+    fn from(kind: AdmruleKind) -> Self {
+        match kind {
+            AdmruleKind::Notice => AdminRuleType::Notice,
+            AdmruleKind::Directive => AdminRuleType::Directive,
+        }
+    }
+}
+
+#[derive(Args, Debug)]
+pub struct AdmruleSearchArgs {
+    /// 규칙 이름 검색어(앞뒤 공백을 지운 뒤 1자 이상 200자 이하). 부분 일치
+    pub query: String,
+    /// 행정규칙 유형
+    #[arg(long = "type", value_enum, required = true)]
+    pub kind: AdmruleKind,
+    /// 페이지 번호
+    #[arg(long, default_value_t = 1)]
+    pub page: u32,
+    /// 한 번에 받을 최대 건수
+    #[arg(long, default_value_t = 10)]
+    pub limit: u32,
+}
+
+#[derive(Args, Debug)]
+pub struct AdmruleGetArgs {
+    /// 행정규칙 유형
+    #[arg(long = "type", value_enum, required = true)]
+    pub kind: AdmruleKind,
+    /// 행정규칙 ID(검색 결과의 id)
+    #[arg(long, required = true)]
+    pub id: String,
+    /// 판 ID(조회 결과 versions의 id). 없으면 발령일이 가장 늦은 판
+    #[arg(long = "version")]
+    pub version_id: Option<String>,
+    /// 본문에 넣을 최대 글자 수
+    #[arg(long, default_value_t = 20000)]
+    pub max_chars: usize,
+    /// 본문에서 건너뛸 글자 수
+    #[arg(long, default_value_t = 0)]
+    pub offset: usize,
 }
 
 /// `case --type` 값. 출력의 `type`과 같다.

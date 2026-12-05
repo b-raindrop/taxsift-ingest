@@ -232,6 +232,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 - 연혁이 빈 목록이면 `not_found`(`admin_rule`)다. 원천은 없는 ID와 유형을 틀린 요청에 같은 빈 목록을 준다(실측). 그래서 안내에 다른 `--type`으로 다시 부르는 명령을 넣는다.
 - `--version`이 없으면 발령일(`ntarPmgDt`)이 가장 늦은 판을 고른다. 같은 날 판이 여럿이면 발령번호(`ntarPmgNo`, 숫자로 비교)가 가장 큰 판이다. 그래도 둘 이상이거나 발령일이 없거나 형식이 다르면 `source_format`(`unexpected_structure`)이다. 고른 판은 "최신 발령 판"이고 시행 중인지는 판정하지 않는다. 최신 판의 시행일이 비어 오고 `ntarEnfrCl`이 모든 판에서 `N`이었기 때문이다(source-interface.md 12절).
 - `--version`이 있으면 연혁에 그 `ntarBrkdId`가 있어야 한다. 없으면 상세를 요청하지 않고 `not_found`(`version`)다.
+- 연혁 행은 `ntarBscId`가 요청과 같고, `ntarBrkdId`가 숫자이며 서로 다르고, `ntarPmgDt`가 날짜로 읽히는 8자리여야 한다. 아니면 `source_format`(`unexpected_structure`)이다. 상세 첫 행의 `fleId`가 있는데 숫자가 아닐 때도 같다.
 - 상세가 빈 목록이면 `source_format`(`unexpected_structure`)이다. 연혁에 있는 판이기 때문이다. 행의 `ntarBscId`·`ntarBrkdId`가 요청과 다를 때도 같다.
 - 본문은 행 순서대로 `ntarTextCntn`을 output-contract.md 5절 "국세 본문의 텍스트 변환"으로 바꿔 줄을 바꿔 잇는다. 1 MiB 상한도 같다. 장 제목 행도 넣는다. 모든 행의 `ntarTextCntn`이 비어 있으면(실측: 간편장부 고시는 첨부 파일뿐) `full_text.status`가 `not_provided`다. 첨부 파일은 `fleId`만 내고 내려받지 않는다. 내려받는 경로를 확인하지 못했다.
 - 응답은 캐시한다(12절). 같은 판을 `--offset`으로 이어 읽으면 원천 요청이 늘지 않는다.

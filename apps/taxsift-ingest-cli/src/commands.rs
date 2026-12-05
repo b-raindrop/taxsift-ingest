@@ -14,16 +14,17 @@ use taxsift_ingest_core::http::{Request, Response, Transport, TransportError};
 use taxsift_ingest_core::law::{self, CaseType, LawClient, LawPart};
 use taxsift_ingest_core::model::{FullText, Source};
 use taxsift_ingest_core::nts::{
-    self, BASE_URL, DateField, Document, Group, NtsClient, NtsType, RelatedPage, SearchRequest,
-    Sort, TaxCategory,
+    self, AdminRuleGetRequest, AdminRuleSearchRequest, AdminRuleType, BASE_URL, DateField,
+    Document, Group, NtsClient, NtsType, RelatedPage, SearchRequest, Sort, TaxCategory,
 };
 use taxsift_ingest_core::session::Session;
 
 use crate::cli::{
-    BillCommand, BillGetArgs, BillSearchArgs, CacheCommand, CaseCommand, CaseGetArgs,
-    CaseSearchArgs, Cli, Command, DelegationInclude, Format, GetArgs, LawArticleArgs, LawCommand,
-    LawDelegationArgs, LawGetArgs, LawHistoryArgs, LawSearchArgs, LawVersionsArgs,
-    PrecedentCommand, PrecedentType, RulingCommand, RulingType, SearchArgs,
+    AdmruleCommand, AdmruleGetArgs, AdmruleSearchArgs, BillCommand, BillGetArgs, BillSearchArgs,
+    CacheCommand, CaseCommand, CaseGetArgs, CaseSearchArgs, Cli, Command, DelegationInclude,
+    Format, GetArgs, LawArticleArgs, LawCommand, LawDelegationArgs, LawGetArgs, LawHistoryArgs,
+    LawSearchArgs, LawVersionsArgs, PrecedentCommand, PrecedentType, RulingCommand, RulingType,
+    SearchArgs,
 };
 use crate::errors::{self, CliError};
 use crate::{Context, SCHEMA_VERSION, capabilities, spec, timefmt};
@@ -156,6 +157,12 @@ pub fn execute(cli: &Cli, ctx: &Context, session: &Session) -> Result<Value, Cli
         Command::Bill {
             command: BillCommand::Get(args),
         } => bill_get(args, env),
+        Command::Admrule {
+            command: AdmruleCommand::Search(args),
+        } => admrule_search(args, env),
+        Command::Admrule {
+            command: AdmruleCommand::Get(args),
+        } => admrule_get(args, env),
         Command::Cache { .. } if cli.format == Format::Text => {
             Err(errors::json_only(command_name(&cli.command)))
         }
@@ -177,6 +184,10 @@ fn command_name(command: &Command) -> &'static str {
         Command::Case { command } => match command {
             CaseCommand::Search(_) => "case search",
             CaseCommand::Get(_) => "case get",
+        },
+        Command::Admrule { command } => match command {
+            AdmruleCommand::Search(_) => "admrule search",
+            AdmruleCommand::Get(_) => "admrule get",
         },
         Command::Bill { command } => match command {
             BillCommand::Search(_) => "bill search",
@@ -262,6 +273,70 @@ fn nts_get(args: &GetArgs, group: Group, env: &Env) -> Result<Value, CliError> {
     );
     check_document(&document, group, &command)?;
     output["document"] = json!(document);
+    output["attribution"] = json!(NTS_ATTRIBUTION);
+    Ok(output)
+}
+
+/// `admrule search`.
+fn admrule_search(args: &AdmruleSearchArgs, env: &Env) -> Result<Value, CliError> {
+    let rule_type = AdminRuleType::from(args.kind);
+    let request = AdminRuleSearchRequest {
+        rule_type,
+        query: args.query.trim().to_string(),
+        page: args.page,
+        limit: args.limit,
+    };
+    let result = client(env)
+        .search_admin_rules(&request)
+        .map_err(|e| errors::from_core(&e, "admrule search"))?;
+    let mut document = envelope(
+        "admin_rule_search_result",
+        NTS_SOURCE,
+        json!({
+            "type": rule_type.as_str(),
+            "query": request.query,
+            "page": request.page,
+            "limit": request.limit,
+        }),
+        env,
+    );
+    document["pagination"] = json!(result.pagination);
+    document["items"] = json!(result.items);
+    document["attribution"] = json!(NTS_ATTRIBUTION);
+    Ok(document)
+}
+
+/// `admrule get`. 연혁과 판 상세를 읽는다.
+fn admrule_get(args: &AdmruleGetArgs, env: &Env) -> Result<Value, CliError> {
+    let rule_type = AdminRuleType::from(args.kind);
+    let request = AdminRuleGetRequest {
+        rule_type,
+        id: args.id.clone(),
+        version: args.version_id.clone(),
+        max_chars: args.max_chars,
+        offset: args.offset,
+    };
+    let document = client(env)
+        .get_admin_rule(&request)
+        .map_err(|e| errors::from_core(&e, "admrule get"))?;
+    let mut output = envelope(
+        "admin_rule_document",
+        NTS_SOURCE,
+        json!({
+            "type": rule_type.as_str(),
+            "id": request.id,
+            "version": request.version,
+            "max_chars": request.max_chars,
+            "offset": request.offset,
+        }),
+        env,
+    );
+    output["rule"] = json!(document.rule);
+    output["version"] = json!(document.version);
+    output["versions"] = json!(document.versions);
+    output["full_text"] = json!(document.full_text);
+    output["file_id"] = json!(document.file_id);
+    output["url"] = json!(document.url);
     output["attribution"] = json!(NTS_ATTRIBUTION);
     Ok(output)
 }

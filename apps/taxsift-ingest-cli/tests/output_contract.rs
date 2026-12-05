@@ -36,6 +36,8 @@ fn branch_for_kind(kind: &str) -> Option<&'static str> {
         "case_document" => "case_document_result",
         "bill_search_result" => "bill_search_result",
         "bill_document" => "bill_document_result",
+        "admin_rule_search_result" => "admin_rule_search_result",
+        "admin_rule_document" => "admin_rule_document_result",
         "error" => "error_result",
         _ => return None,
     })
@@ -1632,4 +1634,143 @@ fn schema_accepts_admin_rule_not_found_with_a_version_id() {
     assert!(violations(&doc).is_empty(), "{:?}", violations(&doc));
     doc["error"]["details"]["version_id"] = json!(1);
     assert!(!violations(&doc).is_empty());
+}
+
+// ---------- 1.13: admrule search·get(#106) ----------
+
+const ADMIN_RULE_EXAMPLES: [&str; 2] = ["admrule-search.json", "admrule-document.json"];
+
+#[test]
+fn schema_accepts_the_admin_rule_examples_and_their_kinds() {
+    assert_eq!(
+        example("admrule-search.json")["kind"],
+        "admin_rule_search_result"
+    );
+    assert_eq!(
+        example("admrule-document.json")["kind"],
+        "admin_rule_document"
+    );
+    for name in ADMIN_RULE_EXAMPLES {
+        let doc = example(name);
+        assert!(
+            violations(&doc).is_empty(),
+            "{name}: {:?}",
+            violations(&doc)
+        );
+        assert_eq!(doc["source"], "taxlaw.nts.go.kr", "{name}");
+        assert_eq!(doc["attribution"], "국세청 국세법령정보시스템", "{name}");
+    }
+}
+
+#[test]
+fn schema_does_not_accept_admin_rule_kinds_in_an_older_minor_version() {
+    for name in ADMIN_RULE_EXAMPLES {
+        for old in ["1.0", "1.8", "1.12"] {
+            let mut doc = example(name);
+            doc["schema_version"] = json!(old);
+            assert!(!violations(&doc).is_empty(), "{name}: {old}가 통과했다");
+        }
+    }
+}
+
+#[test]
+fn schema_requires_the_admin_rule_fields() {
+    let search = example("admrule-search.json");
+    for field in ["request", "pagination", "items", "attribution", "source"] {
+        let missing = without(&search, "", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "search: {field} 없이 통과했다"
+        );
+    }
+    for field in ["id", "type", "name", "issued_date", "department", "subject"] {
+        let missing = without(&search, "/items/0", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "item: {field} 없이 통과했다"
+        );
+    }
+    for field in ["type", "query", "page", "limit"] {
+        let missing = without(&search, "/request", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "request: {field} 없이 통과했다"
+        );
+    }
+    let document = example("admrule-document.json");
+    for field in [
+        "request",
+        "rule",
+        "version",
+        "versions",
+        "full_text",
+        "file_id",
+        "url",
+        "attribution",
+    ] {
+        let missing = without(&document, "", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "document: {field} 없이 통과했다"
+        );
+    }
+    for field in ["type", "id", "version", "max_chars", "offset"] {
+        let missing = without(&document, "/request", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "request: {field} 없이 통과했다"
+        );
+    }
+    for field in ["id", "issued_date", "issue_no", "effective_date"] {
+        let missing = without(&document, "/version", field);
+        assert!(
+            !violations(&missing).is_empty(),
+            "version: {field} 없이 통과했다"
+        );
+    }
+}
+
+#[test]
+fn schema_rejects_invalid_admin_rule_values() {
+    let search = example("admrule-search.json");
+    let document = example("admrule-document.json");
+    let cases = [
+        (&search, "/request/type", json!("guideline")),
+        (&search, "/request/limit", json!(101)),
+        (&search, "/items/0/id", json!("abc")),
+        (&search, "/items/0/type", json!("guideline")),
+        (&search, "/items/0/subject", json!({"code": "09"})),
+        (&search, "/attribution", json!("법제처 국가법령정보센터")),
+        (&search, "/source", json!("law.go.kr")),
+        (&document, "/request/id", json!("12ab")),
+        (&document, "/request/version", json!("")),
+        (&document, "/file_id", json!("abc")),
+        (&document, "/url", json!("https://taxlaw.nts.go.kr/")),
+        (&document, "/versions", json!([])),
+        (&document, "/version/issued_date", json!("2026-09-21")),
+        (&document, "/attribution", json!("국세청")),
+    ];
+    for (doc, pointer, value) in cases {
+        let mut bad = doc.clone();
+        let (parent, key) = pointer.rsplit_once('/').unwrap();
+        bad.pointer_mut(if parent.is_empty() { "" } else { parent })
+            .unwrap()[key] = value.clone();
+        assert!(!violations(&bad).is_empty(), "{pointer}={value}가 통과했다");
+    }
+}
+
+#[test]
+fn schema_accepts_null_admin_rule_optional_values() {
+    let mut search = example("admrule-search.json");
+    search["items"][0]["department"] = json!(null);
+    search["items"][0]["subject"] = json!(null);
+    assert!(violations(&search).is_empty(), "{:?}", violations(&search));
+    let mut document = example("admrule-document.json");
+    document["file_id"] = json!(null);
+    document["request"]["version"] = json!("100000000000000535");
+    assert!(
+        violations(&document).is_empty(),
+        "{:?}",
+        violations(&document)
+    );
 }
