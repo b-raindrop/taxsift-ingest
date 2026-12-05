@@ -870,3 +870,63 @@ fn unparsable_response_is_not_cached() {
     client.search_admin_rules(&req).unwrap();
     assert_eq!(fake.requests.borrow().len(), 1);
 }
+
+// ---------- 목록 키 누락과 본문 타입 (리뷰 지적) ----------
+
+#[test]
+fn search_without_row_list_is_source_format_error() {
+    for missing in [None, Some(Value::Null)] {
+        let mut body = sample_json("admrule-search-gosi-all");
+        let data = body["data"]["ASISTF001MR01"].as_object_mut().unwrap();
+        match &missing {
+            None => {
+                data.remove("notcFeldDVOList");
+            }
+            Some(value) => {
+                data.insert("notcFeldDVOList".into(), value.clone());
+            }
+        }
+        let error = search(&body, &search_request("없는규칙")).unwrap_err();
+        assert!(is_unexpected_structure(&error), "{missing:?}: {error:?}");
+    }
+}
+
+#[test]
+fn get_history_without_row_list_is_source_format_not_not_found() {
+    for missing in [None, Some(Value::Null)] {
+        let mut body = history();
+        let data = body["data"]["ASISTA011PR03"].as_object_mut().unwrap();
+        match &missing {
+            None => {
+                data.remove("ntarHsryInqrCtlDVOList");
+            }
+            Some(value) => {
+                data.insert("ntarHsryInqrCtlDVOList".into(), value.clone());
+            }
+        }
+        let error = get(&[body], &hunryung()).unwrap_err();
+        assert!(is_unexpected_structure(&error), "{missing:?}: {error:?}");
+    }
+}
+
+#[test]
+fn get_detail_without_row_list_is_source_format_error() {
+    let mut body = detail();
+    body["data"]["ASISTA011PR02"]
+        .as_object_mut()
+        .unwrap()
+        .remove("mndtAmstRuleDetailDVOList");
+    let error = get(&[history(), body], &hunryung()).unwrap_err();
+    assert!(is_unexpected_structure(&error), "{error:?}");
+}
+
+#[test]
+fn get_non_string_body_cell_is_source_format_error() {
+    for bad in [json!(1), json!({"html": "제1조"}), json!(["제1조"])] {
+        let mut body = detail();
+        rows(&mut body, "ASISTA011PR02", "mndtAmstRuleDetailDVOList")[1]["ntarTextCntn"] =
+            bad.clone();
+        let error = get(&[history(), body], &hunryung()).unwrap_err();
+        assert!(is_unexpected_structure(&error), "{bad}: {error:?}");
+    }
+}

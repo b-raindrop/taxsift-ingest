@@ -1,5 +1,7 @@
 //! 국세청 행정규칙(고시·훈령) 검색과 조회(#106).
 
+use std::collections::HashSet;
+
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -244,13 +246,10 @@ fn strict_date(obj: &Value, key: &str) -> Option<DateValue> {
     (raw.len() == 8 && date.value.is_some()).then_some(date)
 }
 
-/// 목록 필드. `null`이거나 없으면 빈 목록이고, 배열이 아니면 `None`.
+/// 액션의 행 목록 필드. 원천은 결과가 없어도 빈 배열을 준다(source-interface.md 12절).
+/// 없거나 `null`이거나 배열이 아니면 구조가 예상과 다른 것이라 `None`이다.
 fn list<'a>(data: &'a Value, key: &str) -> Option<&'a [Value]> {
-    match data.get(key) {
-        None | Some(Value::Null) => Some(&[]),
-        Some(Value::Array(items)) => Some(items),
-        Some(_) => None,
-    }
+    data.get(key)?.as_array().map(Vec::as_slice)
 }
 
 fn parse_search(
@@ -311,6 +310,7 @@ fn parse_history(data: &Value, id: &str, meta: &Meta) -> Result<Vec<AdminRuleVer
     let bad = || meta.unexpected();
     let rows = list(data, "ntarHsryInqrCtlDVOList").ok_or_else(bad)?;
     let mut versions: Vec<AdminRuleVersion> = Vec::with_capacity(rows.len());
+    let mut seen: HashSet<String> = HashSet::with_capacity(rows.len());
     for row in rows {
         if text_field(row, "ntarBscId").as_deref() != Some(id) {
             return Err(bad());
@@ -323,7 +323,7 @@ fn parse_history(data: &Value, id: &str, meta: &Meta) -> Result<Vec<AdminRuleVer
             issue_no: text_field(row, "ntarPmgNo"),
             effective_date: text_field(row, "ntarEnfrDt").map(|raw| DateValue::from_source(&raw)),
         };
-        if versions.iter().any(|v| v.id == version.id) {
+        if !seen.insert(version.id.clone()) {
             return Err(bad());
         }
         versions.push(version);
@@ -403,19 +403,23 @@ fn parse_detail(
 }
 
 /// 행 순서대로 `ntarTextCntn`을 텍스트로 바꿔 줄을 바꿔 잇는다. 본문이 있는 행이 없으면 `Some(None)`(원천이 본문을
-/// 주지 않음). 전체 HTML이 [`MAX_HTML_BYTES`]보다 길면 `None`(구조 오류)이다.
+/// 주지 않음). 값이 문자열·`null`·없음이 아니거나, 전체 HTML이 [`MAX_HTML_BYTES`]보다 길면 `None`(구조 오류)이다.
 fn join_text(rows: &[Value]) -> Option<Option<String>> {
-    let total: usize = rows
+    let cells = rows
         .iter()
-        .filter_map(|row| str_field(row, "ntarTextCntn"))
-        .map(str::len)
-        .sum();
+        .map(|row| match row.get("ntarTextCntn") {
+            None | Some(Value::Null) => Some(None),
+            Some(Value::String(html)) => Some(Some(html.as_str())),
+            Some(_) => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let total: usize = cells.iter().flatten().map(|html| html.len()).sum();
     if total > MAX_HTML_BYTES {
         return None;
     }
-    let parts: Vec<String> = rows
-        .iter()
-        .filter_map(|row| str_field(row, "ntarTextCntn"))
+    let parts: Vec<String> = cells
+        .into_iter()
+        .flatten()
         .filter(|html| !html.trim().is_empty())
         .map(html_to_text)
         .filter(|text| !text.is_empty())

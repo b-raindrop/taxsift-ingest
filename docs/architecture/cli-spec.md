@@ -228,13 +228,14 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `admrule get --max-chars`, `--offset` | 위 표와 같음 | 위 표와 같음 | 위 "본문 크기"와 같음 | — |
 
 - `admrule search`는 이름 부분 일치다(실측: 고시 "기준시가" 14건). 결과를 원천 순서(발령일 내림차순으로 보였다) 그대로 낸다. `total`은 `recordCount`다. 행의 `ntarClCd`가 요청한 유형과 다르거나, 요청한 `--limit`보다 많은 행이 오거나, `ntarBscId`·`ntarNm`·`ntarPmgDt`가 없거나 형식이 다르면 `source_format`(`unexpected_structure`)이다.
+- 세 액션 모두 행 목록 필드(`notcFeldDVOList`, `ntarHsryInqrCtlDVOList`, `mndtAmstRuleDetailDVOList`)가 배열이어야 한다. 원천은 결과가 없어도 빈 배열을 줬다(실측). 필드가 없거나 `null`이면 빈 결과나 `not_found`로 보지 않고 `source_format`(`unexpected_structure`)이다.
 - `admrule get`은 연혁(`ASISTA011PR03`, `ntarBscId`, `ntarClCd`)을 받아 판 목록을 만들고, 고른 판의 상세(`ASISTA011PR02`, `ntarBscId`, `ntarBrkdId`)를 받는다. 원천 읽기는 2회다.
 - 연혁이 빈 목록이면 `not_found`(`admin_rule`)다. 원천은 없는 ID와 유형을 틀린 요청에 같은 빈 목록을 준다(실측). 그래서 안내에 다른 `--type`으로 다시 부르는 명령을 넣는다.
 - `--version`이 없으면 발령일(`ntarPmgDt`)이 가장 늦은 판을 고른다. 같은 날 판이 여럿이면 발령번호(`ntarPmgNo`, 숫자로 비교)가 가장 큰 판이다. 그래도 둘 이상이거나 발령일이 없거나 형식이 다르면 `source_format`(`unexpected_structure`)이다. 고른 판은 "최신 발령 판"이고 시행 중인지는 판정하지 않는다. 최신 판의 시행일이 비어 오고 `ntarEnfrCl`이 모든 판에서 `N`이었기 때문이다(source-interface.md 12절).
 - `--version`이 있으면 연혁에 그 `ntarBrkdId`가 있어야 한다. 없으면 상세를 요청하지 않고 `not_found`(`version`)다.
 - 연혁 행은 `ntarBscId`가 요청과 같고, `ntarBrkdId`가 숫자이며 서로 다르고, `ntarPmgDt`가 날짜로 읽히는 8자리여야 한다. 아니면 `source_format`(`unexpected_structure`)이다. 상세 첫 행의 `fleId`가 있는데 숫자가 아닐 때도 같다.
 - 상세가 빈 목록이면 `source_format`(`unexpected_structure`)이다. 연혁에 있는 판이기 때문이다. 행의 `ntarBscId`·`ntarBrkdId`가 요청과 다를 때도 같다.
-- 본문은 행 순서대로 `ntarTextCntn`을 output-contract.md 5절 "국세 본문의 텍스트 변환"으로 바꿔 줄을 바꿔 잇는다. 1 MiB 상한도 같다. 장 제목 행도 넣는다. 모든 행의 `ntarTextCntn`이 비어 있으면(실측: 간편장부 고시는 첨부 파일뿐) `full_text.status`가 `not_provided`다. 첨부 파일은 `fleId`만 내고 내려받지 않는다. 내려받는 경로를 확인하지 못했다.
+- 본문은 행 순서대로 `ntarTextCntn`을 output-contract.md 5절 "국세 본문의 텍스트 변환"으로 바꿔 줄을 바꿔 잇는다. 1 MiB 상한도 같다. 장 제목 행도 넣는다. `ntarTextCntn`이 문자열이나 `null`이 아니면 `source_format`(`unexpected_structure`)이다. 모든 행의 `ntarTextCntn`이 비어 있으면(실측: 간편장부 고시는 첨부 파일뿐) `full_text.status`가 `not_provided`다. 첨부 파일은 `fleId`만 내고 내려받지 않는다. 내려받는 경로를 확인하지 못했다.
 - 응답은 캐시한다(12절). 같은 판을 `--offset`으로 이어 읽으면 원천 요청이 늘지 않는다.
 - `--format text`는 규칙 이름, 유형, 판(발령일·발령번호), 본문, 출처 줄을 쓴다. 검색은 항목마다 `<id> <발령일> <이름> (<소관 부서>)` 한 줄이다.
 - 법률 조문에서 위임 행정규칙을 찾는 방법은 8절 `law delegation --include admin-rules`다. 그 이름으로 `admrule search`를 부르고 `name`이 같은 항목을 고른다. 국세법령정보시스템 안에는 법령에서 행정규칙으로 가는 자료가 없다(source-interface.md 12절).
