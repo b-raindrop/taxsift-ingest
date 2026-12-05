@@ -1,0 +1,133 @@
+{
+  "schema_version": "1.13",
+  "kind": "law_delegation",
+  "source": "law.go.kr",
+  "request": {
+    "law_id": "001565",
+    "article": "제12조",
+    "include": ["admin-rules"]
+  },
+  "retrieved_at": "2026-12-06T01:00:00Z",
+  "law": {
+    "law_id": "001565",
+    "law_serial_no": "280405",
+    "name": "소득세법",
+    "promulgation_date": { "value": "2025-12-23", "raw": "20251223" },
+    "promulgation_no": "21221",
+    "effective_date": { "value": "2026-01-01", "raw": "20260101" },
+    "revision_type": "일부개정"
+  },
+  "available": true,
+  "articles": [
+    {
+      "article": { "number": 12, "branch": null, "label": "제12조", "jo": "001200" },
+      "decrees": [
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 8, "branch": 2, "label": "제8조의2", "jo": "000802" },
+          "rules": [
+            { "law_id": "007507", "law_name": "소득세법 시행규칙", "number": 5, "branch": 2, "label": "제5조의2", "jo": "000502" }
+          ]
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 9, "branch": null, "label": "제9조", "jo": "000900" },
+          "rules": [
+            { "law_id": "007507", "law_name": "소득세법 시행규칙", "number": 6, "branch": null, "label": "제6조", "jo": "000600" }
+          ]
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 9, "branch": 2, "label": "제9조의2", "jo": "000902" },
+          "rules": [
+            { "law_id": "007507", "law_name": "소득세법 시행규칙", "number": 6, "branch": 2, "label": "제6조의2", "jo": "000602" }
+          ]
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 9, "branch": 3, "label": "제9조의3", "jo": "000903" },
+          "rules": []
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 9, "branch": 4, "label": "제9조의4", "jo": "000904" },
+          "rules": []
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 9, "branch": 5, "label": "제9조의5", "jo": "000905" },
+          "rules": []
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 10, "branch": null, "label": "제10조", "jo": "001000" },
+          "rules": []
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 10, "branch": 2, "label": "제10조의2", "jo": "001002" },
+          "rules": []
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 11, "branch": null, "label": "제11조", "jo": "001100" },
+          "rules": []
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 12, "branch": null, "label": "제12조", "jo": "001200" },
+          "rules": [
+            { "law_id": "007507", "law_name": "소득세법 시행규칙", "number": 6, "branch": 5, "label": "제6조의5", "jo": "000605" },
+            { "law_id": "007507", "law_name": "소득세법 시행규칙", "number": 7, "branch": null, "label": "제7조", "jo": "000700" },
+            { "law_id": "007507", "law_name": "소득세법 시행규칙", "number": 6, "branch": 4, "label": "제6조의4", "jo": "000604" },
+            { "law_id": "007507", "law_name": "소득세법 시행규칙", "number": 6, "branch": 3, "label": "제6조의3", "jo": "000603" }
+          ]
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 14, "branch": null, "label": "제14조", "jo": "001400" },
+          "rules": []
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 16, "branch": null, "label": "제16조", "jo": "001600" },
+          "rules": [
+            { "law_id": "007507", "law_name": "소득세법 시행규칙", "number": 8, "branch": null, "label": "제8조", "jo": "000800" }
+          ]
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 17, "branch": null, "label": "제17조", "jo": "001700" },
+          "rules": [
+            { "law_id": "007507", "law_name": "소득세법 시행규칙", "number": 9, "branch": null, "label": "제9조", "jo": "000900" }
+          ]
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 17, "branch": 2, "label": "제17조의2", "jo": "001702" },
+          "rules": []
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 17, "branch": 3, "label": "제17조의3", "jo": "001703" },
+          "rules": []
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 17, "branch": 4, "label": "제17조의4", "jo": "001704" },
+          "rules": [
+            { "law_id": "007507", "law_name": "소득세법 시행규칙", "number": 9, "branch": 2, "label": "제9조의2", "jo": "000902" }
+          ]
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 17, "branch": 5, "label": "제17조의5", "jo": "001705" },
+          "rules": []
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 18, "branch": null, "label": "제18조", "jo": "001800" },
+          "rules": []
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 19, "branch": null, "label": "제19조", "jo": "001900" },
+          "rules": []
+        }
+      ],
+      "direct_rules": [
+        { "law_id": "007507", "law_name": "소득세법 시행규칙", "number": 10, "branch": 2, "label": "제10조의2", "jo": "001002" }
+      ],
+      "admin_rules": [
+        { "name": "한국표준산업분류", "number": 9, "branch": 5, "label": "제9조의5" },
+        { "name": "제8차 한국표준직업분류", "number": 12, "branch": null, "label": "제12조" },
+        { "name": "소득세법시행령 제16조제1항제2호의 국외근로자의 비과세급여의 범위 및 금액", "number": 16, "branch": null, "label": "제16조" },
+        { "name": "소득세법시행령 제16조제1항제2호의 재외공관 행정직원과 유사한 업무를 수행하는 사람의 범위에 관한 고시", "number": 16, "branch": null, "label": "제16조" },
+        { "name": "국민연금 재평가율 및 연금액 조정", "number": 40, "branch": null, "label": "제40조" }
+      ]
+    }
+  ],
+  "attribution": "법제처 국가법령정보센터",
+  "diagnostics": { "requests": 4, "retries": 0, "cache": "none", "elapsed_ms": 0 }
+}

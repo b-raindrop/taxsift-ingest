@@ -1,0 +1,287 @@
+{
+  "status": "SUCCESS",
+  "message": null,
+  "data": {
+    "ASISTZ001MR01": [
+      {
+        "ntstBscId": "100000000000001586",
+        "ntstUqno": "001586",
+        "ntstNm": "국세기본법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "101"
+      },
+      {
+        "ntstBscId": "100000000000001585",
+        "ntstUqno": "001585",
+        "ntstNm": "국세징수법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "102"
+      },
+      {
+        "ntstBscId": "100000000000001584",
+        "ntstUqno": "001584",
+        "ntstNm": "조세특례제한법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "05",
+        "ntstTlawClCd": "103"
+      },
+      {
+        "ntstBscId": "100000000000001565",
+        "ntstUqno": "001565",
+        "ntstNm": "소득세법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "05",
+        "ntstTlawClCd": "106"
+      },
+      {
+        "ntstBscId": "100000000000001563",
+        "ntstUqno": "001563",
+        "ntstNm": "법인세법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "05",
+        "ntstTlawClCd": "107"
+      },
+      {
+        "ntstBscId": "100000000000000603",
+        "ntstUqno": "000603",
+        "ntstNm": "국제조세조정에 관한 법률",
+        "ntstAbrvNm": "국제조세조정법",
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "108"
+      },
+      {
+        "ntstBscId": "100000000000001561",
+        "ntstUqno": "001561",
+        "ntstNm": "상속세 및 증여세법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "05",
+        "ntstTlawClCd": "109"
+      },
+      {
+        "ntstBscId": "100000000000009873",
+        "ntstUqno": "009873",
+        "ntstNm": "종합부동산세법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "110"
+      },
+      {
+        "ntstBscId": "100000000000001571",
+        "ntstUqno": "001571",
+        "ntstNm": "부가가치세법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "05",
+        "ntstTlawClCd": "111"
+      },
+      {
+        "ntstBscId": "100000000000001570",
+        "ntstUqno": "001570",
+        "ntstNm": "개별소비세법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "05",
+        "ntstTlawClCd": "112"
+      },
+      {
+        "ntstBscId": "100000000000001566",
+        "ntstUqno": "001566",
+        "ntstNm": "주세법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "113"
+      },
+      {
+        "ntstBscId": "100000000000013931",
+        "ntstUqno": "013931",
+        "ntstNm": "주류 면허 등에 관한 법률",
+        "ntstAbrvNm": "주류면허법",
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "114"
+      },
+      {
+        "ntstBscId": "100000000000000623",
+        "ntstUqno": "000623",
+        "ntstNm": "교통ㆍ에너지ㆍ환경세법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "05",
+        "ntstTlawClCd": "115"
+      },
+      {
+        "ntstBscId": "100000000000001568",
+        "ntstUqno": "001568",
+        "ntstNm": "인지세법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "05",
+        "ntstTlawClCd": "116"
+      },
+      {
+        "ntstBscId": "100000000000000621",
+        "ntstUqno": "000621",
+        "ntstNm": "증권거래세법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "117"
+      },
+      {
+        "ntstBscId": "100000000000001966",
+        "ntstUqno": "001966",
+        "ntstNm": "과세자료의 제출 및 관리에 관한 법률",
+        "ntstAbrvNm": "과세자료법",
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "05",
+        "ntstTlawClCd": "201"
+      },
+      {
+        "ntstBscId": "100000000000001556",
+        "ntstUqno": "001556",
+        "ntstNm": "관세법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "202"
+      },
+      {
+        "ntstBscId": "100000000000001729",
+        "ntstUqno": "001729",
+        "ntstNm": "교육세법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "203"
+      },
+      {
+        "ntstBscId": "100000000000000549",
+        "ntstUqno": "000549",
+        "ntstNm": "금융실명거래 및 비밀보장에 관한 법률",
+        "ntstAbrvNm": "금융실명법",
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "205"
+      },
+      {
+        "ntstBscId": "100000000000001569",
+        "ntstUqno": "001569",
+        "ntstNm": "농어촌특별세법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "206"
+      },
+      {
+        "ntstBscId": "100000000000001178",
+        "ntstUqno": "001178",
+        "ntstNm": "부동산 실권리자명의 등기에 관한 법률",
+        "ntstAbrvNm": "부동산실명법",
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "01",
+        "ntstTlawClCd": "207"
+      },
+      {
+        "ntstBscId": "100000000000009276",
+        "ntstUqno": "009276",
+        "ntstNm": "상가건물 임대차보호법",
+        "ntstAbrvNm": "상가임대차법",
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "208"
+      },
+      {
+        "ntstBscId": "100000000000001728",
+        "ntstUqno": "001728",
+        "ntstNm": "자산재평가법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "01",
+        "ntstTlawClCd": "209"
+      },
+      {
+        "ntstBscId": "100000000000001583",
+        "ntstUqno": "001583",
+        "ntstNm": "조세범 처벌법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "210"
+      },
+      {
+        "ntstBscId": "100000000000000641",
+        "ntstUqno": "000641",
+        "ntstNm": "조세범 처벌절차법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "211"
+      },
+      {
+        "ntstBscId": "100000000000001649",
+        "ntstUqno": "001649",
+        "ntstNm": "지방세법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "05",
+        "ntstTlawClCd": "212"
+      },
+      {
+        "ntstBscId": "100000000000011177",
+        "ntstUqno": "011177",
+        "ntstNm": "지방세기본법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "213"
+      },
+      {
+        "ntstBscId": "100000000000012708",
+        "ntstUqno": "012708",
+        "ntstNm": "지방세징수법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "214"
+      },
+      {
+        "ntstBscId": "100000000000011178",
+        "ntstUqno": "011178",
+        "ntstNm": "지방세특례제한법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "05",
+        "ntstTlawClCd": "215"
+      },
+      {
+        "ntstBscId": "100000000000010592",
+        "ntstUqno": "010592",
+        "ntstNm": "질서위반행위규제법",
+        "ntstAbrvNm": null,
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "216"
+      },
+      {
+        "ntstBscId": "100000000000011136",
+        "ntstUqno": "011136",
+        "ntstNm": "취업 후 학자금 상환 특별법",
+        "ntstAbrvNm": "학자금상환법",
+        "ntstSysClCd": "01",
+        "enctRvsnClCd": "04",
+        "ntstTlawClCd": "217"
+      }
+    ]
+  }
+}

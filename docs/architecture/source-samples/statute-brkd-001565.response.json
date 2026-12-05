@@ -1,0 +1,18 @@
+{
+  "status": "SUCCESS",
+  "message": null,
+  "data": {
+    "ASISTZ002MR01": {
+      "ntstBrkdId": "100028040520260701",
+      "ntstTextSn": 0,
+      "ntstTextUqno": "",
+      "ntstTextUqnoNm": "",
+      "dcmNtstTextUqnoNm": "",
+      "ntstTextNm": "",
+      "ntstBracketTextNm": "",
+      "ntstTextCntn": "",
+      "ntstTextEnlrDscCntn": "",
+      "rfrnNtstTextUqno": ""
+    }
+  }
+}

@@ -48,6 +48,17 @@ pub struct DelegatingArticle {
     pub decrees: Vec<DelegatedDecree>,
     /// 시행령 조문 없이 온 시행규칙 조문.
     pub direct_rules: Vec<DelegatedArticle>,
+    /// 인용조문 3단비교(`knd=1`)의 위임 행정규칙(#106). `--include admin-rules`가 없으면 `None`이다.
+    pub admin_rules: Option<Vec<DelegatedAdminRule>>,
+}
+
+/// 법률 조문이 위임한 행정규칙의 이름과 조문. 원천이 규칙 ID와 조문이 속한 법령을 주지 않는다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DelegatedAdminRule {
+    pub name: String,
+    pub number: u16,
+    pub branch: Option<u8>,
+    pub label: String,
 }
 
 /// 시행령 조문과 그 조문이 위임한 시행규칙 조문.
@@ -70,7 +81,12 @@ pub struct DelegatedArticle {
 
 impl<T: Transport> LawClient<T> {
     /// 법률의 위임조문 3단비교. `article`이 있으면 그 조문만 낸다. 원천에 조문 인자가 없어 전체를 받아 고른다.
-    pub fn delegation(&self, law_id: &str, article: Option<&str>) -> Result<LawDelegation, Error> {
+    pub fn delegation(
+        &self,
+        law_id: &str,
+        article: Option<&str>,
+        include_admin_rules: bool,
+    ) -> Result<LawDelegation, Error> {
         validate_law_id(law_id)?;
         let wanted = article.map(parse_article).transpose()?;
         let response = self.send(
@@ -143,6 +159,9 @@ impl<T: Transport> LawClient<T> {
                     })?;
                 articles = vec![found];
             }
+            if include_admin_rules {
+                self.attach_admin_rules(law_id, &mut articles, wanted.is_some())?;
+            }
         }
         let mut result = LawDelegation {
             law,
@@ -153,6 +172,54 @@ impl<T: Transport> LawClient<T> {
         self.reject_echoed_oc(&body, &result)?;
         self.resolve_law_ids(&mut result.articles)?;
         Ok(result)
+    }
+
+    /// 인용조문 3단비교(`knd=1`)를 받아 `articles`의 법률 조문마다 위임 행정규칙을 넣는다(cli-spec.md 8절).
+    /// `articles`는 `--article`로 이미 고른 조문이다(`filtered`). 그 밖의 조문의 규칙은 출력에 쓰지 않으므로 보지 않는다.
+    fn attach_admin_rules(
+        &self,
+        law_id: &str,
+        articles: &mut [DelegatingArticle],
+        filtered: bool,
+    ) -> Result<(), Error> {
+        let response = self.send(
+            "lawService.do",
+            &[("target", "thdCmp"), ("knd", "1"), ("ID", law_id)],
+        )?;
+        let body = self.judge(&response)?;
+        let service = body
+            .value
+            .get("ThdCmpLawXService")
+            .ok_or_else(|| body.unexpected())?;
+        let info = service.get("기본정보").ok_or_else(|| body.unexpected())?;
+        if text_field(info, "법령ID") != Some(law_id)
+            || text_field(info, "삼단비교존재여부") != Some("Y")
+        {
+            return Err(body.unexpected());
+        }
+        let rows: Vec<&Value> = match service
+            .get("인용조문삼단비교")
+            .and_then(|comparison| comparison.get("법률조문"))
+        {
+            Some(Value::Array(rows)) if !rows.is_empty() => rows.iter().collect(),
+            Some(row @ Value::Object(_)) => vec![row],
+            _ => return Err(body.unexpected()),
+        };
+        let wanted: HashSet<ArticleKey> = articles
+            .iter()
+            .map(|a| (a.article.number, a.article.branch))
+            .collect();
+        let mut rules =
+            admin_rules_by_article(&rows, &wanted, filtered).ok_or_else(|| body.unexpected())?;
+        for article in articles {
+            let key = (article.article.number, article.article.branch);
+            article.admin_rules = Some(rules.remove(&key).unwrap_or_default());
+        }
+        // 위임 행정규칙이 있는데 위임조문 3단비교에 없는 조문이 남았다.
+        if rules.values().any(|found| !found.is_empty()) {
+            return Err(body.unexpected());
+        }
+        Ok(())
     }
 
     /// 서로 다른 하위 법령 이름마다 현행법령을 한 번 검색해, 이름이 정확히 같은 행이 1건이면 그 법령ID를 넣는다.
@@ -250,11 +317,70 @@ fn sub_object<'a>(row: &'a Value, key: &str) -> Option<Option<&'a Value>> {
     }
 }
 
+/// 법률 조문의 키: (조 번호, 가지 번호).
+type ArticleKey = (u16, Option<u8>);
+
 /// 하위 조문의 중복 판정 키: (법령명, 조 번호, 가지 번호).
 type SubKey = (String, u16, Option<u8>);
 
 fn sub_key(article: &DelegatedArticle) -> SubKey {
     (article.law_name.clone(), article.number, article.branch)
+}
+
+/// 인용조문 3단비교의 행에서 법률 조문마다 위임 행정규칙을 모은다. 같은 (이름, 조 번호, 가지 번호)는 처음 나온 자리에 한 번만 둔다.
+/// 모든 행의 조번호·가지번호를 확인한다. `filtered`이면 `wanted`에 없는 조문의 규칙은 출력하지 않으므로 보지 않는다.
+/// 형식이 다르면 `None`이다.
+fn admin_rules_by_article(
+    rows: &[&Value],
+    wanted: &HashSet<ArticleKey>,
+    filtered: bool,
+) -> Option<HashMap<ArticleKey, Vec<DelegatedAdminRule>>> {
+    let mut found: HashMap<ArticleKey, Vec<DelegatedAdminRule>> = HashMap::new();
+    let mut seen: HashSet<(ArticleKey, SubKey)> = HashSet::new();
+    for row in rows {
+        let key = article_numbers(row)?;
+        if filtered && !wanted.contains(&key) {
+            continue;
+        }
+        let list = match row.get("위임행정규칙목록") {
+            None | Some(Value::Null) => continue,
+            Some(list @ Value::Object(_)) => list,
+            Some(_) => return None,
+        };
+        let rules: Vec<&Value> = match list.get("위임행정규칙")? {
+            Value::Array(rules) => rules.iter().collect(),
+            rule @ Value::Object(_) => vec![rule],
+            _ => return None,
+        };
+        let entry = found.entry(key).or_default();
+        for rule in rules {
+            let name = text_field(rule, "위임행정규칙명")?;
+            let (number, branch) = admin_rule_numbers(rule)?;
+            if seen.insert((key, (name.to_string(), number, branch))) {
+                entry.push(DelegatedAdminRule {
+                    name: name.to_string(),
+                    number,
+                    branch,
+                    label: article_label(number, branch),
+                });
+            }
+        }
+    }
+    Some(found)
+}
+
+/// `위임행정규칙조번호`(4자리, 0 아님)와 `위임행정규칙조가지번호`(2자리, `00`은 가지 번호 없음).
+fn admin_rule_numbers(rule: &Value) -> Option<(u16, Option<u8>)> {
+    let number: u16 = text_field(rule, "위임행정규칙조번호")
+        .filter(|s| s.len() == 4 && digits(s))?
+        .parse()
+        .ok()
+        .filter(|n| *n > 0)?;
+    let branch: u8 = text_field(rule, "위임행정규칙조가지번호")
+        .filter(|s| s.len() == 2 && digits(s))?
+        .parse()
+        .ok()?;
+    Some((number, (branch > 0).then_some(branch)))
 }
 
 /// (법률 조문, 시행령 조문, 시행규칙 조문) 행을 법률 조문마다 모은다(cli-spec.md 8절).
@@ -288,6 +414,7 @@ fn group_rows(rows: &[&Value]) -> Option<Vec<DelegatingArticle>> {
                 },
                 decrees: Vec::new(),
                 direct_rules: Vec::new(),
+                admin_rules: None,
             });
         }
         let entry = articles.last_mut()?;

@@ -1,0 +1,35 @@
+{
+  "status": "SUCCESS",
+  "message": null,
+  "data": {
+    "ASISTA011PR03": {
+      "mateStatClCd": "01",
+      "frsRgtDtm": "20261206005256",
+      "frsRgtDataMaagClCd": "02",
+      "frsRgtDataMaagUserId": "MASKED",
+      "frsRgtDataMaagPgmId": "ASISTA011PR03",
+      "lstAltDtm": "20261206005256",
+      "lstAltDataMaagClCd": "02",
+      "lstAltDataMaagUserId": "MASKED",
+      "lstAltDataMaagPgmId": "ASISTA011PR03",
+      "searchCondition": "",
+      "searchKeyword": "",
+      "searchUseYn": "",
+      "pageIndex": 1,
+      "pageSize": 10,
+      "firstIndex": 1,
+      "lastIndex": 0,
+      "recordCountPerPage": 3,
+      "recordCount": 0,
+      "ntarBscId": "100000000000999999",
+      "ntarBrkdId": null,
+      "ntarClCd": "01",
+      "ntstSjtClCd": null,
+      "fleId": "",
+      "mndtAmstRuleDetailDVO": null,
+      "mndtAmstRuleDetailDVOList": null,
+      "innsSjtCtlDVOList": null,
+      "ntarHsryInqrCtlDVOList": []
+    }
+  }
+}

@@ -22,7 +22,7 @@
 
 준비(설치, 인증키)부터 법령·해석례·판례를 이어서 조회하는 대표 절차와 에이전트용 판단 규칙은 [조회 가이드](docs/knowledge/cli-workflow.md)에 있습니다.
 
-출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). `law`·`case` 명령은 국가법령정보 인증키 `TAXSIFT_INGEST_LAW_OC`·`LAW_OC`·설정 파일 `law.oc`가, `bill` 명령은 열린국회정보 인증키 `TAXSIFT_INGEST_ASSEMBLY_KEY`·설정 파일 `assembly.key`가 있어야 하며, 없으면 요청 전에 `config_missing`(종료 코드 3)으로 끝납니다. 국세 명령(`ruling`, `precedent`)은 키가 필요 없습니다.
+출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). `law`·`case` 명령은 국가법령정보 인증키 `TAXSIFT_INGEST_LAW_OC`·`LAW_OC`·설정 파일 `law.oc`가, `bill` 명령은 열린국회정보 인증키 `TAXSIFT_INGEST_ASSEMBLY_KEY`·설정 파일 `assembly.key`가 있어야 하며, 없으면 요청 전에 `config_missing`(종료 코드 3)으로 끝납니다. 국세 명령(`ruling`, `precedent`, `admrule`)은 키가 필요 없습니다.
 
 ```bash
 # 해석례 검색. --type은 inquiry(질의회신), advance-ruling(사전답변), standard-advice(과세기준자문) 중 하나다.
@@ -53,6 +53,11 @@ taxsift-ingest precedent search 부당행위계산부인 --type tribunal --limit
 taxsift-ingest precedent get --number 조심-2026-서-2119 --max-chars 3000
 # 사건번호가 같은 판결이 여럿이면 고르지 않고 ambiguous와 후보(생산일자·생산기관)를 낸다
 taxsift-ingest precedent get --number 서울행정법원-2025-구합-55962
+
+# 국세청 행정규칙(고시·훈령). --type은 notice(고시), directive(훈령) 중 하나다. 이름 부분 일치로 찾는다.
+# get은 최신 발령 판의 본문을 낸다(--version으로 다른 판). 본문 없이 첨부 파일만 있는 고시는 full_text가 not_provided다
+taxsift-ingest admrule search "간편장부 고시" --type notice
+taxsift-ingest admrule get --type directive --id 100000000000037184 --max-chars 3000
 
 # 법원 판결·헌재 결정(국가법령정보). --type은 court(법원 판결, 하급심 포함), constitutional(헌재 결정) 중 하나다.
 # 국세법령정보시스템에 없는 사건도 찾는다. 사건번호는 법원 이름 없이 준다
@@ -85,6 +90,8 @@ taxsift-ingest law history --law-id 001586 --article 제26조의2
 
 # 법률 조문이 위임한 시행령·시행규칙 조문(위임조문 3단비교). 현행만 준다. --article이 없으면 모든 조문
 taxsift-ingest law delegation --law-id 001565 --article 제20조
+# 위임 행정규칙의 이름과 조번호도 낸다. 규칙 ID는 없어 admrule search로 이름을 찾는다
+taxsift-ingest law delegation --law-id 001565 --article 제160조 --include admin-rules
 
 # 명령·인자·허용 값·지원 상태를 JSON으로 출력한다(네트워크를 쓰지 않는다)
 taxsift-ingest capabilities

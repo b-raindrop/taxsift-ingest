@@ -1,0 +1,51 @@
+{
+  "status": "SUCCESS",
+  "message": null,
+  "data": {
+    "ASISTF001MR01": {
+      "mateStatClCd": "01",
+      "frsRgtDtm": "20261206002331",
+      "frsRgtDataMaagClCd": "02",
+      "frsRgtDataMaagUserId": "MASKED",
+      "frsRgtDataMaagPgmId": "ASISTF001MR01",
+      "lstAltDtm": "20261206002331",
+      "lstAltDataMaagClCd": "02",
+      "lstAltDataMaagUserId": "MASKED",
+      "lstAltDataMaagPgmId": "ASISTF001MR01",
+      "searchCondition": "",
+      "searchKeyword": "원천징수사무처리규정",
+      "searchUseYn": "",
+      "pageIndex": 1,
+      "pageSize": 10,
+      "firstIndex": 1,
+      "lastIndex": 1,
+      "recordCountPerPage": 10,
+      "recordCount": 1,
+      "ntarClCd": "03",
+      "ntstSjtClCd": "All",
+      "notcFeldDVO": null,
+      "notcFeldDVOList": [
+        {
+          "mateStatClCd": "01",
+          "frsRgtDtm": null,
+          "frsRgtDataMaagClCd": null,
+          "frsRgtDataMaagUserId": null,
+          "frsRgtDataMaagPgmId": null,
+          "lstAltDtm": null,
+          "lstAltDataMaagClCd": null,
+          "lstAltDataMaagUserId": null,
+          "lstAltDataMaagPgmId": null,
+          "ntarBscId": "100000000000037184",
+          "ntarClCd": "03",
+          "ntarNm": "원천징수사무처리규정",
+          "ntstSjtClCd": "11",
+          "ntstSjtClNm": "원천",
+          "ntstJrsdDnoNm": "국세청(원천세과)",
+          "ntstJrsdDnoCnoCntn": "김지연$044-204-3353",
+          "stttInfpClCd": "01",
+          "ntarPmgDt": "20260921"
+        }
+      ]
+    }
+  }
+}

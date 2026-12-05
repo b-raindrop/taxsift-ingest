@@ -201,7 +201,7 @@ taxsift-ingest law article --law-id 003814 --article 1
 
 `--article`은 `18`, `18의2`, `제18조`, `제18조의2`를 받는다. 조문 본문은 자르지 않는다.
 
-시행령 조문 가운데 어느 것이 법률 제18조의2를 위임받았는지는 이 도구가 알려 주지 않는다. 법령 간 위임 관계는 조문 본문을 읽고 사람이나 에이전트가 판단한다.
+법률 조문이 위임한 시행령·시행규칙 조문은 `law delegation --law-id <법률 ID> --article <조문>`으로 찾는다(현행만). `--include admin-rules`를 붙이면 위임 행정규칙의 이름과 조번호도 온다. 규칙 ID는 오지 않으므로, 국세청 고시·훈령이면 `admrule search <이름> --type notice|directive`로 찾아 `name`이 같은 항목의 `id`를 `admrule get`에 넣는다. 다른 기관의 규칙(예: 한국표준산업분류)은 찾지 못한다.
 
 ### 4단계. 시행본 목록을 본다
 

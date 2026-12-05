@@ -7,7 +7,7 @@ use crate::assembly::BillUnsupportedReason;
 use crate::http::TransportError;
 use crate::law::{CaseItem, CaseType};
 use crate::model::Source;
-use crate::nts::{Candidate, CheckedCollection, Group};
+use crate::nts::{AdminRuleType, Candidate, CheckedCollection, Group};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -132,6 +132,19 @@ pub enum NotFoundTarget {
     /// `bill` 의안을 의안ID로 찾지 못했다(#74).
     #[error("의안 {id}")]
     Bill { id: String },
+    /// `admrule get`의 연혁이 비어 규칙을 찾지 못했다(#106).
+    #[error("국세청 행정규칙 {id}")]
+    AdminRule {
+        rule_type: AdminRuleType,
+        id: String,
+    },
+    /// `admrule get --version`이 연혁에 없다(#106).
+    #[error("국세청 행정규칙 {id}의 판 {version_id}")]
+    AdminRuleVersion {
+        rule_type: AdminRuleType,
+        id: String,
+        version_id: String,
+    },
 }
 
 /// `source_format.reason`.
