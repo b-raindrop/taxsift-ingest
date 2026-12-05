@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "thdCmp",
+    "type": "JSON",
+    "knd": "2",
+    "ID": "001565"
+  },
+  "requested_at": "2026-12-05T22:21:23+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 289006,
+  "note": "소득세법(ID=001565) 위임조문 3단비교. 원본 289,006바이트, 법률조문 612행 가운데 조번호 0001·0002·0012·0020의 39행만 남겼다(원본 순서 유지). 기본정보와 기준법령목록은 자르지 않았다. 응답 안 링크의 OC=test는 원천이 준 값이다"
+}

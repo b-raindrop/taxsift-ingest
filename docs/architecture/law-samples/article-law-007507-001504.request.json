@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "law",
+    "type": "JSON",
+    "ID": "007507",
+    "JO": "001504"
+  },
+  "requested_at": "2026-12-05T22:23:57+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 5535,
+  "note": "소득세법 시행규칙 제15조의4(현행). 위임조문 3단비교의 시행규칙조문 0015-04와 대조했다. 자르지 않았다"
+}

@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "law",
+    "type": "JSON",
+    "ID": "003956",
+    "JO": "003800"
+  },
+  "requested_at": "2026-12-05T22:23:55+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 14075,
+  "note": "소득세법 시행령 제38조(현행). 위임조문 3단비교의 시행령조문 0038-00과 대조했다. 자르지 않았다"
+}
