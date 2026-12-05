@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.9",
+  "schema_version": "1.10",
   "kind": "case_document",
   "source": "law.go.kr",
   "request": {
@@ -38,6 +38,15 @@
     "text": null
   },
   "target_provisions": null,
+  "prior_decisions": [
+    {
+      "label": "원심판결",
+      "text": "서울고법 2021. 10. 1. 선고 2020누47436 판결",
+      "court": "서울고법",
+      "date": { "value": "2021-10-01", "raw": "2021. 10. 1." },
+      "case_number": "2020누47436"
+    }
+  ],
   "full_text": {
     "offset": 0,
     "status": "provided",

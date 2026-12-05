@@ -1,0 +1,18 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "search": "2",
+    "query": "환송판결",
+    "datSrcNm": "대법원",
+    "display": "20"
+  },
+  "requested_at": "2026-12-02T17:03:27+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 12598,
+  "note": "본문 범위 검색 \"환송판결\"(datSrcNm=대법원, display=20). 대법원 행이 대부분이다. 원본 12598바이트, 자르지 않았다"
+}

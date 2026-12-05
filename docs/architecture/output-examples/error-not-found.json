@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.9",
+  "schema_version": "1.10",
   "kind": "error",
   "error": {
     "code": "not_found",

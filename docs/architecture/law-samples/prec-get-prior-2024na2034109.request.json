@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "ID": "622953"
+  },
+  "requested_at": "2026-12-02T17:04:15+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 38441,
+  "note": "고등법원 판결(2024나2034109). 【제1심판결】 서울중앙지방법원 … 선고 … 판결(법원 이름 전체). 판례내용은 머리 표지만 남겼다. 이름이 판결·결정으로 끝나는 표지와 변론종결은 원문 그대로 두고, 다른 표지(당사자·대리인 등)의 내용과 주문 이하는 지웠다. 원본 38441바이트"
+}

@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "ID": "625663"
+  },
+  "requested_at": "2026-12-02T17:03:50+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 11168,
+  "note": "대법원 결정(2026마6688). 【원심결정】 대구회법 … 자 … 결정. 판례내용은 머리 표지만 남겼다. 이름이 판결·결정으로 끝나는 표지와 변론종결은 원문 그대로 두고, 다른 표지(당사자·대리인 등)의 내용과 주문 이하는 지웠다. 원본 11168바이트"
+}

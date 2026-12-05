@@ -131,7 +131,162 @@ pub struct CaseDocument {
     pub referenced_provisions: LawTextPart,
     pub referenced_cases: LawTextPart,
     pub target_provisions: Option<LawTextPart>,
+    /// 판결문 머리의 전심 표지(#89). 법원 판결은 배열(표지가 없으면 빈 배열), 헌재 결정은 `None`이다.
+    pub prior_decisions: Option<Vec<PriorDecision>>,
     pub full_text: FullText,
+}
+
+/// 판결문 머리의 전심 표지 하나(`【원심판결】 수원고법 2021. 11. 5. 선고 2021누10237 판결` 등).
+/// 표지 뒤 글자를 법원·날짜·사건번호로 나누지 못하면 셋 모두 `None`이고 `text`만 남는다.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PriorDecision {
+    pub label: String,
+    pub text: String,
+    pub court: Option<String>,
+    pub date: Option<DateValue>,
+    pub case_number: Option<String>,
+}
+
+/// 정리한 판결문(`clean_text`)의 머리 표지 가운데 이름이 `판결`이나 `결정`으로 끝나는 것.
+/// `【주문】`이나 `【이유】` 표지에서 멈춘다. 표지 이름은 연속 공백을 하나로 줄이고, 비교는 공백을 지운 이름으로 한다.
+/// 표지 뒤 글자가 없으면 넣지 않는다.
+fn prior_decisions(text: &str) -> Vec<PriorDecision> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let Some((label, after)) = line
+            .strip_prefix('【')
+            .and_then(|rest| rest.split_once('】'))
+        else {
+            continue;
+        };
+        let compact: String = label.chars().filter(|c| !c.is_whitespace()).collect();
+        if compact == "주문" || compact == "이유" {
+            break;
+        }
+        let after = after.trim();
+        if !(compact.ends_with("판결") || compact.ends_with("결정")) || after.is_empty() {
+            continue;
+        }
+        let (court, date, case_number) = match split_prior_text(after) {
+            Some((court, date, number)) => (Some(court), Some(date), Some(number)),
+            None => (None, None, None),
+        };
+        out.push(PriorDecision {
+            label: label.split_whitespace().collect::<Vec<_>>().join(" "),
+            text: after.to_string(),
+            court,
+            date,
+            case_number,
+        });
+    }
+    out
+}
+
+/// `<법원> <연>. <월>. <일>. 선고|자 <사건번호> 판결|결정`을 나눈다. 한 곳이라도 맞지 않으면 `None`이다.
+/// 법원 이름은 `법`이나 `법원`으로 끝나야 하고, 사건번호는 전체가 `is_case_number` 형식이어야 한다.
+/// 날짜 원문과 사건번호는 원문의 공백을 그대로 둔 부분 문자열이다.
+fn split_prior_text(text: &str) -> Option<(String, DateValue, String)> {
+    // 공백으로 나눈 낱말과 그 바이트 위치. 위치로 원문을 잘라 공백을 바꾸지 않는다.
+    let mut tokens: Vec<(usize, &str)> = Vec::new();
+    let mut start = None;
+    for (i, c) in text
+        .char_indices()
+        .chain(std::iter::once((text.len(), ' ')))
+    {
+        match (c.is_whitespace(), start) {
+            (true, Some(s)) => {
+                tokens.push((s, &text[s..i]));
+                start = None;
+            }
+            (false, None) => start = Some(i),
+            _ => {}
+        }
+    }
+    let span = |from: usize, to: usize| {
+        let (begin, _) = tokens[from];
+        let (last_start, last) = tokens[to];
+        &text[begin..last_start + last.len()]
+    };
+    let (_, last) = *tokens.last()?;
+    if !matches!(last, "판결" | "결정") {
+        return None;
+    }
+    let body_end = tokens.len() - 1;
+    let marker = tokens[..body_end]
+        .iter()
+        .position(|(_, t)| matches!(*t, "선고" | "자"))?;
+    if marker < 2 || marker + 1 >= body_end {
+        return None;
+    }
+    let court = tokens[0].1;
+    if !(court.ends_with('법') || court.ends_with("법원")) {
+        return None;
+    }
+    let number = span(marker + 1, body_end - 1);
+    if !is_case_number(number) {
+        return None;
+    }
+    let date_raw = span(1, marker - 1);
+    let compact: String = date_raw.chars().filter(|c| !c.is_whitespace()).collect();
+    let parts: Vec<&str> = compact.split('.').collect();
+    let [year, month, day, ""] = parts.as_slice() else {
+        return None;
+    };
+    let digits = |s: &str, range: std::ops::RangeInclusive<usize>| {
+        range.contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
+    };
+    if !(digits(year, 4..=4) && digits(month, 1..=2) && digits(day, 1..=2)) {
+        return None;
+    }
+    let value = DateValue::from_source(&format!("{year}{month:0>2}{day:0>2}")).value?;
+    let date = DateValue {
+        value: Some(value),
+        raw: date_raw.to_string(),
+    };
+    Some((court.to_string(), date, number.to_string()))
+}
+
+/// 사건번호 전체가 다음 형식인지. 하나라도 맞지 않으면 거짓이다.
+/// `<연도 4자리><한글 사건부호><번호>[(병합)]`에 병합 사건이면 `,`(뒤 공백 허용)로
+/// `<연도><부호><번호>` 또는 `<번호>`를 더 잇고 각각 `(병합)`이 붙을 수 있다
+/// (`2021누10237`, `2008누12345,23624`, `2020누1234,  2020누1235(병합)`).
+fn is_case_number(number: &str) -> bool {
+    /// 숫자를 `min`자 이상 읽고 나머지를 돌려준다.
+    fn digits(s: &str, min: usize) -> Option<&str> {
+        let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+        (end >= min).then(|| &s[end..])
+    }
+    /// `<연도 4자리><한글 부호><번호>`를 읽고 나머지를 돌려준다.
+    fn full(s: &str) -> Option<&str> {
+        let year = s
+            .get(..4)
+            .filter(|y| y.bytes().all(|b| b.is_ascii_digit()))?;
+        let rest = &s[year.len()..];
+        let code_end = rest
+            .find(|c: char| !('가'..='힣').contains(&c))
+            .unwrap_or(rest.len());
+        if code_end == 0 {
+            return None;
+        }
+        digits(&rest[code_end..], 1)
+    }
+    fn merged_mark(s: &str) -> &str {
+        s.strip_prefix("(병합)").unwrap_or(s)
+    }
+    let Some(mut rest) = full(number).map(merged_mark) else {
+        return false;
+    };
+    while !rest.is_empty() {
+        let Some(next) = rest.strip_prefix(',') else {
+            return false;
+        };
+        let next = next.trim_start();
+        match full(next).or_else(|| digits(next, 1)) {
+            Some(after) => rest = merged_mark(after),
+            None => return false,
+        }
+    }
+    true
 }
 
 /// 검색어를 앞뒤 공백을 지운 값으로 돌려준다. 1자 이상 200자 이하, `--page` 1~1000, `--limit` 1~100.
@@ -387,7 +542,10 @@ impl<T: Transport> LawClient<T> {
             .transpose()?;
         let text =
             cleaned_field(doc, case_type.full_text_key()).ok_or_else(|| body.unexpected())?;
-        // 인증키는 잘라 내기 전의 전체 본문에서 찾는다.
+        let prior_decisions =
+            (case_type == CaseType::Court).then(|| prior_decisions(text.as_deref().unwrap_or("")));
+        // 인증키는 잘라 내기 전의 전체 본문에서 찾는다. 본문에서 나눈 값(날짜를 `YYYY-MM-DD`로 바꾼 값 등)도
+        // 원문과 모양이 달라질 수 있어 함께 본다(#89).
         self.reject_echoed_oc(
             &body,
             &(
@@ -397,6 +555,7 @@ impl<T: Transport> LawClient<T> {
                 &referenced_provisions,
                 &referenced_cases,
                 &target_provisions,
+                &prior_decisions,
                 &text,
             ),
         )?;
@@ -407,6 +566,7 @@ impl<T: Transport> LawClient<T> {
             referenced_provisions,
             referenced_cases,
             target_provisions,
+            prior_decisions,
             full_text: FullText::slice(text.as_deref(), offset, max_chars)?,
         })
     }

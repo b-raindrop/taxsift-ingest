@@ -7,8 +7,8 @@ mod case;
 mod text;
 
 pub use case::{
-    CaseDocument, CaseItem, CaseScope, CaseSearchResult, CaseType, normalize_case_number,
-    validate_case_id, validate_case_search,
+    CaseDocument, CaseItem, CaseScope, CaseSearchResult, CaseType, PriorDecision,
+    normalize_case_number, validate_case_id, validate_case_search,
 };
 
 use std::rc::Rc;

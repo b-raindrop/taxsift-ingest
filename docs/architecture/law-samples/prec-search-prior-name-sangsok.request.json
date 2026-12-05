@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "prec",
+    "type": "JSON",
+    "query": "상속세",
+    "datSrcNm": "대법원",
+    "display": "100"
+  },
+  "requested_at": "2026-12-02T17:03:32+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 65050,
+  "note": "사건명 검색 \"상속세\"(datSrcNm=대법원, display=100). 법원 10곳. 원본 65050바이트, 자르지 않았다"
+}

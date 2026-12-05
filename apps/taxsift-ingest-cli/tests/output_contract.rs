@@ -198,11 +198,11 @@ fn schema_requires_the_new_search_request_fields() {
 }
 
 #[test]
-fn every_example_declares_schema_version_one_point_nine() {
+fn every_example_declares_schema_version_one_point_ten() {
     for entry in fs::read_dir(docs_dir().join("output-examples")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|x| x == "json") {
-            assert_eq!(load(&path)["schema_version"], "1.9", "{}", path.display());
+            assert_eq!(load(&path)["schema_version"], "1.10", "{}", path.display());
         }
     }
 }
@@ -1278,4 +1278,62 @@ fn schema_requires_the_nts_attribution_from_one_point_nine_on() {
             violations(&without)
         );
     }
+}
+
+// ---------- 1.10: case get의 전심 표지(#89) ----------
+
+#[test]
+fn schema_requires_prior_decisions_in_a_case_document_from_one_point_ten_on() {
+    for name in ["case-document.json", "case-document-constitutional.json"] {
+        let missing = without(&example(name), "", "prior_decisions");
+        assert!(
+            !violations(&missing).is_empty(),
+            "{name}: 1.10에서 prior_decisions 없이 통과했다"
+        );
+        let mut older = missing.clone();
+        older["schema_version"] = json!("1.9");
+        assert!(
+            violations(&older).is_empty(),
+            "{name}: 1.9 출력은 prior_decisions 없이 통과해야 한다: {:?}",
+            violations(&older)
+        );
+    }
+}
+
+#[test]
+fn schema_checks_the_prior_decision_shape_and_ties_it_to_the_type() {
+    let doc = example("case-document.json");
+    let unparsed = json!({"label": "원심판결", "text": "서울고법 판결", "court": null,
+        "date": null, "case_number": null});
+    for accepted in [json!([]), json!([unparsed.clone()])] {
+        let mut ok = doc.clone();
+        ok["prior_decisions"] = accepted;
+        assert!(violations(&ok).is_empty(), "{:?}", violations(&ok));
+    }
+    let parsed = doc["prior_decisions"][0].clone();
+    let mut rejected = vec![json!(null), json!([{"label": "원심판결"}])];
+    for (key, value) in [
+        ("label", json!("")),
+        ("text", json!("")),
+        ("court", json!("")),
+        ("case_number", json!("")),
+        ("date", json!("2021-10-01")),
+        ("extra", json!(1)),
+    ] {
+        let mut item = parsed.clone();
+        item[key] = value;
+        rejected.push(json!([item]));
+    }
+    for value in rejected {
+        let mut bad = doc.clone();
+        bad["prior_decisions"] = value.clone();
+        assert!(
+            !violations(&bad).is_empty(),
+            "법원 판결에서 통과했다: {value}"
+        );
+    }
+    // 헌법재판소 결정은 표지를 읽지 않는 유형이라 null만 받는다.
+    let mut constitutional = example("case-document-constitutional.json");
+    constitutional["prior_decisions"] = json!([]);
+    assert!(!violations(&constitutional).is_empty());
 }
