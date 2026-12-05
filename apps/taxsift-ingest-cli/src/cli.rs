@@ -109,6 +109,8 @@ pub enum LawCommand {
     Versions(LawVersionsArgs),
     /// 법령 조문 하나의 변경 이력(그 조문이 바뀐 시행본 목록)을 조회한다
     History(LawHistoryArgs),
+    /// 법률 조문이 위임한 시행령·시행규칙 조문(위임조문 3단비교, 현행만)을 조회한다
+    Delegation(LawDelegationArgs),
 }
 
 #[derive(Subcommand, Debug)]
@@ -349,6 +351,16 @@ pub struct LawHistoryArgs {
     /// 조문 번호(18, 18의2, 제18조, 제18조의2)
     #[arg(long, required = true)]
     pub article: String,
+}
+
+#[derive(Args, Debug)]
+pub struct LawDelegationArgs {
+    /// 법률의 법령ID(6자리)
+    #[arg(long, required = true)]
+    pub law_id: String,
+    /// 조문 번호(18, 18의2, 제18조, 제18조의2). 없으면 모든 조문
+    #[arg(long)]
+    pub article: Option<String>,
 }
 
 /// `case --type` 값. 출력의 `type`과 같다.

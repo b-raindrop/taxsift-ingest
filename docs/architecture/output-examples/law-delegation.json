@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.12",
+  "kind": "law_delegation",
+  "source": "law.go.kr",
+  "request": {
+    "law_id": "001565",
+    "article": "제20조의3"
+  },
+  "retrieved_at": "2026-12-05T13:21:23Z",
+  "law": {
+    "law_id": "001565",
+    "law_serial_no": "280405",
+    "name": "소득세법",
+    "promulgation_date": { "value": "2025-12-23", "raw": "20251223" },
+    "promulgation_no": "21221",
+    "effective_date": { "value": "2026-01-01", "raw": "20260101" },
+    "revision_type": "일부개정"
+  },
+  "available": true,
+  "articles": [
+    {
+      "article": { "number": 20, "branch": 3, "label": "제20조의3", "jo": "002003" },
+      "decrees": [
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 40, "branch": null, "label": "제40조", "jo": "004000" },
+          "rules": []
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 40, "branch": 2, "label": "제40조의2", "jo": "004002" },
+          "rules": [
+            { "law_id": "007507", "law_name": "소득세법 시행규칙", "number": 100, "branch": null, "label": "제100조", "jo": "010000" },
+            { "law_id": "007507", "law_name": "소득세법 시행규칙", "number": 16, "branch": 2, "label": "제16조의2", "jo": "001602" }
+          ]
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 40, "branch": 3, "label": "제40조의3", "jo": "004003" },
+          "rules": []
+        },
+        {
+          "article": { "law_id": "003956", "law_name": "소득세법 시행령", "number": 40, "branch": 4, "label": "제40조의4", "jo": "004004" },
+          "rules": [
+            { "law_id": "007507", "law_name": "소득세법 시행규칙", "number": 100, "branch": null, "label": "제100조", "jo": "010000" }
+          ]
+        }
+      ],
+      "direct_rules": []
+    }
+  ],
+  "attribution": "법제처 국가법령정보센터",
+  "diagnostics": { "requests": 3, "retries": 0, "cache": "none", "elapsed_ms": 0 }
+}
