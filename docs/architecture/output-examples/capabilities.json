@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.11",
+  "schema_version": "1.12",
   "kind": "capabilities",
   "cli_version": "0.1.0",
   "global_arguments": [
@@ -145,6 +145,17 @@
         { "name": "--article", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null }
       ],
       "constraints": ["requires LAW_OC", "--law-id is 6 digits with leading zeros", "--article accepts 18, 18의2, 제18조, 제18조의2", "not cached; --no-cache is not accepted"]
+    },
+    {
+      "name": "law delegation",
+      "status": "supported",
+      "issue": null,
+      "source": "law.go.kr",
+      "arguments": [
+        { "name": "--law-id", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--article", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null }
+      ],
+      "constraints": ["requires LAW_OC", "--law-id is the 6-digit id of a statute (법률); a decree or rule id is rejected after the response", "current law only: the source compares current versions, so there is no --as-of", "--article accepts 18, 18의2, 제18조, 제18조의2; without it every article is returned", "sub-law ids come from one current-law name search per sub-law name; law_id is null unless exactly one name matches", "not cached; --no-cache is not accepted"]
     },
     {
       "name": "case search",

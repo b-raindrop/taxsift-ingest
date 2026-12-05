@@ -21,9 +21,9 @@ use taxsift_ingest_core::session::Session;
 
 use crate::cli::{
     BillCommand, BillGetArgs, BillSearchArgs, CacheCommand, CaseCommand, CaseGetArgs,
-    CaseSearchArgs, Cli, Command, Format, GetArgs, LawArticleArgs, LawCommand, LawGetArgs,
-    LawHistoryArgs, LawSearchArgs, LawVersionsArgs, PrecedentCommand, PrecedentType, RulingCommand,
-    RulingType, SearchArgs,
+    CaseSearchArgs, Cli, Command, Format, GetArgs, LawArticleArgs, LawCommand, LawDelegationArgs,
+    LawGetArgs, LawHistoryArgs, LawSearchArgs, LawVersionsArgs, PrecedentCommand, PrecedentType,
+    RulingCommand, RulingType, SearchArgs,
 };
 use crate::errors::{self, CliError};
 use crate::{Context, SCHEMA_VERSION, capabilities, spec, timefmt};
@@ -141,6 +141,9 @@ pub fn execute(cli: &Cli, ctx: &Context, session: &Session) -> Result<Value, Cli
         Command::Law {
             command: LawCommand::History(args),
         } => law_history(args, env),
+        Command::Law {
+            command: LawCommand::Delegation(args),
+        } => law_delegation(args, env),
         Command::Case {
             command: CaseCommand::Search(args),
         } => case_search(args, env),
@@ -185,6 +188,7 @@ fn command_name(command: &Command) -> &'static str {
             LawCommand::Article(_) => "law article",
             LawCommand::Versions(_) => "law versions",
             LawCommand::History(_) => "law history",
+            LawCommand::Delegation(_) => "law delegation",
         },
         Command::Ruling { command } => match command {
             RulingCommand::Search(_) => "ruling search",
@@ -637,6 +641,52 @@ fn law_history(args: &LawHistoryArgs, env: &Env) -> Result<Value, CliError> {
     output["article"] = json!(history.article);
     output["total"] = json!(history.total);
     output["items"] = json!(history.items);
+    Ok(output)
+}
+
+fn validate_law_delegation(law_id: &str, args: &LawDelegationArgs) -> Result<(), Error> {
+    law::validate_law_id(law_id)?;
+    args.article
+        .as_deref()
+        .map_or(Ok(()), |article| law::parse_article(article).map(drop))
+}
+
+/// `law delegation`: 위임조문 3단비교(#100). `request.article`은 정규화한 조문 표시이고, 없으면 `null`이다.
+fn law_delegation(args: &LawDelegationArgs, env: &Env) -> Result<Value, CliError> {
+    let fail = |e: &Error| {
+        let mut error = errors::from_core(e, "law delegation");
+        error.suggested_commands.extend(
+            padded_law_id(e, &args.law_id)
+                .filter(|id| validate_law_delegation(id, args).is_ok())
+                .map(|id| {
+                    let mut command = format!("taxsift-ingest law delegation --law-id {id}");
+                    if let Some(article) = &args.article {
+                        command.push_str(&format!(" --article {}", shell_quote(article)));
+                    }
+                    command
+                }),
+        );
+        error
+    };
+    validate_law_delegation(&args.law_id, args).map_err(|e| fail(&e))?;
+    let article = args
+        .article
+        .as_deref()
+        .map(law::parse_article)
+        .transpose()
+        .map_err(|e| fail(&e))?
+        .map(|(number, branch)| law::article_label(number, branch));
+    let delegation = law_client(env)?
+        .delegation(&args.law_id, args.article.as_deref())
+        .map_err(|e| fail(&e))?;
+    let mut output = law_envelope(
+        "law_delegation",
+        json!({"law_id": args.law_id, "article": article}),
+        env,
+    );
+    output["law"] = json!(delegation.law);
+    output["available"] = json!(delegation.available);
+    output["articles"] = json!(delegation.articles);
     Ok(output)
 }
 

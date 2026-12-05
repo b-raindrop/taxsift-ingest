@@ -99,6 +99,14 @@ pub fn constraints(command: &str) -> &'static [&'static str] {
             "--article accepts 18, 18의2, 제18조, 제18조의2",
             "not cached; --no-cache is not accepted",
         ],
+        "law delegation" => &[
+            "requires LAW_OC",
+            "--law-id is the 6-digit id of a statute (법률); a decree or rule id is rejected after the response",
+            "current law only: the source compares current versions, so there is no --as-of",
+            "--article accepts 18, 18의2, 제18조, 제18조의2; without it every article is returned",
+            "sub-law ids come from one current-law name search per sub-law name; law_id is null unless exactly one name matches",
+            "not cached; --no-cache is not accepted",
+        ],
         "law article" => &[
             "requires LAW_OC",
             "--article accepts 18, 18의2, 제18조, 제18조의2",

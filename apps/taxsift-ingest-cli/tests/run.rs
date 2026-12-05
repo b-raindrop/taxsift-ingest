@@ -1443,7 +1443,7 @@ fn law_get_include_returns_whole_requested_parts_deduplicated_in_a_fixed_order()
         extras_law_responses(&extras_sample()),
     );
     let value = success(&run);
-    assert_eq!(value["schema_version"], "1.11");
+    assert_eq!(value["schema_version"], "1.12");
     assert_eq!(
         value["request"]["include"],
         serde_json::json!(["supplementary-provisions", "revision-reason"])
@@ -2269,7 +2269,7 @@ fn nts_json_outputs_carry_the_nts_attribution() {
             value["attribution"], "국세청 국세법령정보시스템",
             "{args:?}"
         );
-        assert_eq!(value["schema_version"], "1.11", "{args:?}");
+        assert_eq!(value["schema_version"], "1.12", "{args:?}");
     }
 }
 
@@ -2589,7 +2589,7 @@ fn ruling_search_has_no_planned_arguments_and_exposes_filter_limits() {
 }
 
 #[test]
-fn schema_version_is_one_point_eleven_in_every_output_kind() {
+fn schema_version_is_one_point_twelve_in_every_output_kind() {
     let search = success(&run_with(
         &["ruling", "search", "상속주택", "--type", "inquiry"],
         vec![json_response(&inquiry_page1())],
@@ -2606,7 +2606,7 @@ fn schema_version_is_one_point_eleven_in_every_output_kind() {
         ("capabilities", &caps),
         ("error", &error),
     ] {
-        assert_eq!(value["schema_version"], "1.11", "{kind}");
+        assert_eq!(value["schema_version"], "1.12", "{kind}");
     }
 }
 
@@ -3157,4 +3157,295 @@ fn text_law_history_prints_one_line_per_change_and_the_count() {
          변경 이력 13건\n\
          출처: 법제처 국가법령정보센터\n"
     );
+}
+
+// ---------- law delegation (#100) ----------
+
+/// 소득세법 위임조문 3단비교(실측 표본, 39행).
+fn delegation_body() -> String {
+    sample("law-samples/thdcmp-001565-knd2.response.json")
+}
+
+/// 3단비교 뒤에 하위 법령 이름 검색 두 번(시행령, 시행규칙). 둘 다 "소득세법" 검색 표본에 이름이 같은 행이 있다.
+fn delegation_responses() -> Responses {
+    vec![
+        json_response(&delegation_body()),
+        json_response(&sample(
+            "law-samples/search-law-income-decree.response.json",
+        )),
+        json_response(&sample("law-samples/search-law-income.response.json")),
+    ]
+}
+
+const DELEGATION: [&str; 6] = [
+    "law",
+    "delegation",
+    "--law-id",
+    "001565",
+    "--article",
+    "제20조의3",
+];
+
+#[test]
+fn law_delegation_success_matches_the_contract_example() {
+    let run = run_law(&DELEGATION, delegation_responses());
+    let value = success(&run);
+    let mut expected = example("law-delegation.json");
+    expected["retrieved_at"] = serde_json::json!(T0);
+    // 원천 읽기 3회 사이에 요청 간격(2초)을 두 번 기다린다. 예시의 elapsed_ms는 예시 값이다.
+    expected["diagnostics"]["elapsed_ms"] = serde_json::json!(4000);
+    assert_eq!(value, expected);
+    assert_eq!(run.oc_calls.get(), 1);
+}
+
+#[test]
+fn law_delegation_requests_the_comparison_then_one_search_per_sub_law_with_the_key_only_in_the_query()
+ {
+    let run = run_law(&DELEGATION, delegation_responses());
+    success(&run);
+    let requests = run.law_requests.borrow();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[0].url, "https://www.law.go.kr/DRF/lawService.do");
+    assert_eq!(law_param(&requests[0], "target").as_deref(), Some("thdCmp"));
+    assert_eq!(law_param(&requests[0], "knd").as_deref(), Some("2"));
+    assert_eq!(law_param(&requests[0], "ID").as_deref(), Some("001565"));
+    for (request, name) in requests[1..]
+        .iter()
+        .zip(["소득세법 시행령", "소득세법 시행규칙"])
+    {
+        assert_eq!(request.url, "https://www.law.go.kr/DRF/lawSearch.do");
+        assert_eq!(law_param(request, "query").as_deref(), Some(name));
+    }
+    for request in requests.iter() {
+        assert_eq!(law_param(request, "OC").as_deref(), Some(SENTINEL_OC));
+        assert!(!request.url.contains(SENTINEL_OC));
+    }
+    assert!(run.requests.borrow().is_empty(), "국세 전송을 쓰면 안 된다");
+}
+
+#[test]
+fn law_delegation_without_article_has_a_null_request_article_and_every_article() {
+    let run = run_law(
+        &["law", "delegation", "--law-id", "001565"],
+        delegation_responses(),
+    );
+    let value = success(&run);
+    assert_eq!(value["request"]["article"], serde_json::Value::Null);
+    assert_eq!(value["articles"].as_array().unwrap().len(), 9);
+    assert_eq!(value["diagnostics"]["requests"], 3);
+}
+
+#[test]
+fn law_delegation_normalizes_the_article_in_the_request() {
+    let run = run_law(
+        &[
+            "law",
+            "delegation",
+            "--law-id",
+            "001565",
+            "--article",
+            "20의3",
+        ],
+        delegation_responses(),
+    );
+    let value = success(&run);
+    assert_eq!(value["request"]["article"], "제20조의3");
+}
+
+#[test]
+fn law_delegation_argument_errors_come_before_the_key_lookup() {
+    let cases: [(&[&str], &str); 4] = [
+        (&["law", "delegation", "--law-id", "1565"], "--law-id"),
+        (
+            &[
+                "law",
+                "delegation",
+                "--law-id",
+                "001565",
+                "--article",
+                "20-3",
+            ],
+            "--article",
+        ),
+        (&["law", "delegation"], "--law-id"),
+        (
+            &[
+                "law",
+                "delegation",
+                "--law-id",
+                "001565",
+                "--as-of",
+                "2024-01-01",
+            ],
+            "--as-of",
+        ),
+    ];
+    for (args, argument) in cases {
+        let run = run_law_without_oc(args, vec![]);
+        let error = failure(&run);
+        assert_eq!(run.outcome.exit_code, 2, "{args:?}");
+        assert_eq!(error["code"], "invalid_argument", "{args:?}");
+        assert_eq!(error["details"]["argument"], argument, "{args:?}");
+        assert_eq!(run.oc_calls.get(), 0, "{args:?}");
+        assert!(run.law_requests.borrow().is_empty(), "{args:?}");
+    }
+}
+
+#[test]
+fn law_delegation_unpadded_law_id_suggests_the_padded_command() {
+    let run = run_law_without_oc(
+        &[
+            "law",
+            "delegation",
+            "--law-id",
+            "1565",
+            "--article",
+            "제20조",
+        ],
+        vec![],
+    );
+    let error = failure(&run);
+    assert_eq!(
+        error["suggested_commands"],
+        serde_json::json!(["taxsift-ingest law delegation --law-id 001565 --article 제20조"])
+    );
+}
+
+#[test]
+fn law_delegation_of_a_decree_law_id_is_invalid_argument_after_the_response() {
+    let run = run_law(
+        &["law", "delegation", "--law-id", "003956"],
+        vec![json_response(&sample(
+            "law-samples/thdcmp-003956-knd2.response.json",
+        ))],
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 2);
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(error["details"]["argument"], "--law-id");
+    assert_eq!(error["details"]["value"], "003956");
+    assert_eq!(error["suggested_commands"], serde_json::json!([]));
+    assert_eq!(run.law_requests.borrow().len(), 1);
+}
+
+#[test]
+fn law_delegation_of_a_missing_law_is_not_found_law_exit_four() {
+    let run = run_law(
+        &["law", "delegation", "--law-id", "999999"],
+        vec![
+            json_response(""),
+            json_response(&sample(
+                "law-samples/versions-eflaw-lid-missing.response.json",
+            )),
+        ],
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 4);
+    assert_eq!(
+        error["details"],
+        serde_json::json!({"target": "law", "law_id": "999999"})
+    );
+}
+
+#[test]
+fn law_delegation_of_a_missing_article_is_not_found_article_exit_four() {
+    let run = run_law(
+        &[
+            "law",
+            "delegation",
+            "--law-id",
+            "001565",
+            "--article",
+            "9999",
+        ],
+        vec![json_response(&delegation_body())],
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 4);
+    assert_eq!(
+        error["details"],
+        serde_json::json!({"target": "article", "law_id": "001565", "article": "제9999조"})
+    );
+    assert_eq!(run.law_requests.borrow().len(), 1);
+}
+
+#[test]
+fn law_delegation_without_a_comparison_is_unavailable() {
+    let run = run_law(
+        &["law", "delegation", "--law-id", "001444"],
+        vec![json_response(&sample(
+            "law-samples/thdcmp-001444-knd2.response.json",
+        ))],
+    );
+    let value = success(&run);
+    assert_eq!(value["available"], false);
+    assert_eq!(value["articles"], serde_json::json!([]));
+    assert_matches_schema(&value);
+}
+
+#[test]
+fn law_delegation_rejects_no_cache_naming_the_command() {
+    let mut args = DELEGATION.to_vec();
+    args.push("--no-cache");
+    let run = run_offline(&args);
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 2);
+    assert_eq!(error["details"]["argument"], "--no-cache");
+    assert!(
+        error["message"]
+            .as_str()
+            .unwrap()
+            .contains("law delegation"),
+        "{error}"
+    );
+}
+
+#[test]
+fn text_law_delegation_prints_one_line_per_chain_and_the_current_only_note() {
+    let mut args = DELEGATION.to_vec();
+    args.extend(["--format", "text"]);
+    let run = run_law(&args, delegation_responses());
+    assert_eq!(run.outcome.exit_code, 0);
+    assert_eq!(run.outcome.stderr, "");
+    assert_eq!(
+        run.outcome.stdout,
+        "법령명: 소득세법\n\
+         법령ID: 001565\n\
+         기준: 현행(3단비교 시행일 2026-01-01)\n\n\
+         제20조의3 → 소득세법 시행령(003956) 제40조\n\
+         제20조의3 → 소득세법 시행령(003956) 제40조의2 → 소득세법 시행규칙(007507) 제100조\n\
+         제20조의3 → 소득세법 시행령(003956) 제40조의2 → 소득세법 시행규칙(007507) 제16조의2\n\
+         제20조의3 → 소득세법 시행령(003956) 제40조의3\n\
+         제20조의3 → 소득세법 시행령(003956) 제40조의4 → 소득세법 시행규칙(007507) 제100조\n\
+         출처: 법제처 국가법령정보센터\n"
+    );
+}
+
+#[test]
+fn text_law_delegation_marks_direct_rules_unknown_ids_and_articles_without_delegation() {
+    // 제12조는 시행규칙에 직접 위임한 조문(제10조의2)이 있고, 제20조의2는 위임한 조문이 없다.
+    // 시행규칙 이름 검색이 0건이면 법령ID 자리에 ?를 쓴다.
+    let run = run_law(
+        &[
+            "law",
+            "delegation",
+            "--law-id",
+            "001565",
+            "--format",
+            "text",
+        ],
+        vec![
+            json_response(&delegation_body()),
+            json_response(&sample(
+                "law-samples/search-law-income-decree.response.json",
+            )),
+            json_response(&sample("law-samples/search-law-empty.response.json")),
+        ],
+    );
+    let stdout = &run.outcome.stdout;
+    assert!(
+        stdout.contains("제12조 → 소득세법 시행규칙(?) 제10조의2\n"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("제20조의2 → 없음\n"), "{stdout}");
 }

@@ -30,6 +30,7 @@ pub fn render(document: &Value) -> String {
         "law_article" => law_article(document),
         "law_version_list" => law_versions(document),
         "law_article_history" => law_history(document),
+        "law_delegation" => law_delegation(document),
         "case_search_result" => case_search(document),
         "case_document" => case_detail(document),
         "bill_search_result" => bill_search(document),
@@ -257,6 +258,59 @@ fn law_history(document: &Value) -> String {
         out.push('\n');
     }
     out.push_str(&format!("변경 이력 {}건\n", document["total"]));
+    out
+}
+
+/// 하위 조문 하나: `소득세법 시행령(003956) 제38조`. 법령ID를 찾지 못했으면 `?`를 쓴다.
+fn delegated(article: &Value) -> String {
+    let law_id = match raw(article, "/law_id") {
+        "" => "?".to_string(),
+        _ => field(article, "/law_id"),
+    };
+    format!(
+        "{}({law_id}) {}",
+        field(article, "/law_name"),
+        field(article, "/label")
+    )
+}
+
+/// 위임 연결마다 한 줄: `법률 조문 → 시행령 조문[ → 시행규칙 조문]`, 직접 위임은 `법률 조문 → 시행규칙 조문`.
+/// 위임한 조문이 없는 법률 조문은 `→ 없음`이다. 3단비교가 현행만 준다는 것을 머리에 적는다.
+fn law_delegation(document: &Value) -> String {
+    let mut out = format!(
+        "법령명: {}\n법령ID: {}\n기준: 현행(3단비교 시행일 {})\n\n",
+        field(document, "/law/name"),
+        field(document, "/law/law_id"),
+        date(document, "/law/effective_date")
+    );
+    if document["available"] != Value::Bool(true) {
+        out.push_str("3단비교 없음\n");
+        return out;
+    }
+    fn list(value: &Value) -> &[Value] {
+        value.as_array().map(Vec::as_slice).unwrap_or(&[])
+    }
+    for article in list(&document["articles"]) {
+        let label = field(article, "/article/label");
+        let decrees = list(&article["decrees"]);
+        let direct_rules = list(&article["direct_rules"]);
+        for decree in decrees {
+            let head = format!("{label} → {}", delegated(&decree["article"]));
+            let rules = list(&decree["rules"]);
+            if rules.is_empty() {
+                out.push_str(&format!("{head}\n"));
+            }
+            for rule in rules {
+                out.push_str(&format!("{head} → {}\n", delegated(rule)));
+            }
+        }
+        for rule in direct_rules {
+            out.push_str(&format!("{label} → {}\n", delegated(rule)));
+        }
+        if decrees.is_empty() && direct_rules.is_empty() {
+            out.push_str(&format!("{label} → 없음\n"));
+        }
+    }
     out
 }
 
