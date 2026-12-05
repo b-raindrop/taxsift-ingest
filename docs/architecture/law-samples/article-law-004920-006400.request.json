@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "law",
+    "type": "JSON",
+    "ID": "004920",
+    "JO": "006400"
+  },
+  "requested_at": "2026-12-06T00:15:16+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 17553,
+  "note": "조세특례제한법 시행령 제64조(현행). 조세특례제한법 제67조의 위임조문 3단비교 시행령 칸 조문과 대조했다. 자르지 않았다"
+}

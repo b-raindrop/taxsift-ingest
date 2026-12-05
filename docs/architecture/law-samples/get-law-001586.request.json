@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "law",
+    "type": "JSON",
+    "ID": "001586"
+  },
+  "requested_at": "2026-12-06T00:15:44+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 587936,
+  "note": "국세기본법 현행 전문(target=law). 원본 587,936바이트. 조문여부 '조문'인 조문 집합을 위임조문 3단비교의 법률조문 집합과 대조했다(같았다). 응답이 커서 남기지 않았다"
+}
