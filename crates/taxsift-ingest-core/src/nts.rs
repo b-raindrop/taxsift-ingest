@@ -12,10 +12,15 @@ use crate::http::{Request, Response, Transport};
 use crate::model::{CodeName, DateValue, MAX_PAGE, Pagination, Source};
 use crate::{Error, FormatReason};
 
+mod admrule;
 mod codes;
 mod detail;
 mod lookup;
 
+pub use admrule::{
+    AdminRuleDocument, AdminRuleGetRequest, AdminRuleItem, AdminRuleRef, AdminRuleSearchRequest,
+    AdminRuleSearchResult, AdminRuleType, AdminRuleVersion,
+};
 pub use codes::{decision_type_name, instance_name};
 pub use detail::{
     Conclusion, ConclusionStatus, DEFAULT_RELATED_LIMIT, Document, MAX_RELATED_LIMIT,

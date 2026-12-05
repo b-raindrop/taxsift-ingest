@@ -1,0 +1,10 @@
+{
+  "actionId": "ASISTF001MR01",
+  "paramData": {
+    "ntarClCd": "03",
+    "searchKeyword": "원천징수사무처리규정",
+    "pageIndex": 1,
+    "recordCountPerPage": 10,
+    "ntstSjtClCd": "All"
+  }
+}

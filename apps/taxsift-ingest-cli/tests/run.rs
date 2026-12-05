@@ -1443,7 +1443,7 @@ fn law_get_include_returns_whole_requested_parts_deduplicated_in_a_fixed_order()
         extras_law_responses(&extras_sample()),
     );
     let value = success(&run);
-    assert_eq!(value["schema_version"], "1.12");
+    assert_eq!(value["schema_version"], "1.13");
     assert_eq!(
         value["request"]["include"],
         serde_json::json!(["supplementary-provisions", "revision-reason"])
@@ -2269,7 +2269,7 @@ fn nts_json_outputs_carry_the_nts_attribution() {
             value["attribution"], "국세청 국세법령정보시스템",
             "{args:?}"
         );
-        assert_eq!(value["schema_version"], "1.12", "{args:?}");
+        assert_eq!(value["schema_version"], "1.13", "{args:?}");
     }
 }
 
@@ -2606,7 +2606,7 @@ fn schema_version_is_one_point_twelve_in_every_output_kind() {
         ("capabilities", &caps),
         ("error", &error),
     ] {
-        assert_eq!(value["schema_version"], "1.12", "{kind}");
+        assert_eq!(value["schema_version"], "1.13", "{kind}");
     }
 }
 
@@ -3196,6 +3196,124 @@ fn law_delegation_success_matches_the_contract_example() {
     expected["diagnostics"]["elapsed_ms"] = serde_json::json!(4000);
     assert_eq!(value, expected);
     assert_eq!(run.oc_calls.get(), 1);
+}
+
+/// 위임조문(`knd=2`), 인용조문(`knd=1`), 하위 법령 이름 검색 두 번.
+fn delegation_admin_rules_responses() -> Responses {
+    vec![
+        json_response(&delegation_body()),
+        json_response(&sample(
+            "law-samples/thdcmp-001565-knd1-admrule.response.json",
+        )),
+        json_response(&sample(
+            "law-samples/search-law-income-decree.response.json",
+        )),
+        json_response(&sample("law-samples/search-law-income.response.json")),
+    ]
+}
+
+const DELEGATION_ADMIN_RULES: [&str; 8] = [
+    "law",
+    "delegation",
+    "--law-id",
+    "001565",
+    "--article",
+    "제12조",
+    "--include",
+    "admin-rules",
+];
+
+#[test]
+fn law_delegation_with_admin_rules_matches_the_contract_example() {
+    let run = run_law(&DELEGATION_ADMIN_RULES, delegation_admin_rules_responses());
+    let value = success(&run);
+    let mut expected = example("law-delegation-admin-rules.json");
+    expected["retrieved_at"] = serde_json::json!(T0);
+    // 원천 읽기 4회 사이에 요청 간격(2초)을 세 번 기다린다.
+    expected["diagnostics"]["elapsed_ms"] = serde_json::json!(6000);
+    assert_eq!(value, expected);
+    assert_eq!(
+        value["request"]["include"],
+        serde_json::json!(["admin-rules"])
+    );
+    assert_eq!(
+        value["articles"][0]["admin_rules"]
+            .as_array()
+            .unwrap()
+            .len(),
+        5
+    );
+}
+
+#[test]
+fn law_delegation_with_admin_rules_reads_the_citation_comparison_second() {
+    let run = run_law(&DELEGATION_ADMIN_RULES, delegation_admin_rules_responses());
+    success(&run);
+    let requests = run.law_requests.borrow();
+    assert_eq!(requests.len(), 4);
+    assert_eq!(law_param(&requests[1], "target").as_deref(), Some("thdCmp"));
+    assert_eq!(law_param(&requests[1], "knd").as_deref(), Some("1"));
+    assert_eq!(law_param(&requests[1], "ID").as_deref(), Some("001565"));
+    assert_eq!(law_param(&requests[1], "OC").as_deref(), Some(SENTINEL_OC));
+}
+
+#[test]
+fn law_delegation_include_is_deduplicated_and_empty_without_the_option() {
+    let mut args = DELEGATION_ADMIN_RULES.to_vec();
+    args.extend(["--include", "admin-rules"]);
+    let run = run_law(&args, delegation_admin_rules_responses());
+    assert_eq!(
+        success(&run)["request"]["include"],
+        serde_json::json!(["admin-rules"])
+    );
+    let run = run_law(&DELEGATION, delegation_responses());
+    let value = success(&run);
+    assert_eq!(value["request"]["include"], serde_json::json!([]));
+    assert_eq!(value["articles"][0]["admin_rules"], serde_json::Value::Null);
+    assert_eq!(run.law_requests.borrow().len(), 3);
+}
+
+#[test]
+fn law_delegation_unknown_include_is_invalid_argument_before_the_key_lookup() {
+    let run = run_law_without_oc(
+        &[
+            "law",
+            "delegation",
+            "--law-id",
+            "001565",
+            "--include",
+            "appendix",
+        ],
+        vec![],
+    );
+    let error = failure(&run);
+    assert_eq!(run.outcome.exit_code, 2);
+    assert_eq!(error["code"], "invalid_argument");
+    assert_eq!(error["details"]["argument"], "--include");
+    assert_eq!(
+        error["details"]["allowed_values"],
+        serde_json::json!(["admin-rules"])
+    );
+    assert_eq!(run.oc_calls.get(), 0);
+    assert!(run.law_requests.borrow().is_empty());
+}
+
+#[test]
+fn text_law_delegation_with_admin_rules_adds_one_line_per_rule() {
+    let mut args = DELEGATION_ADMIN_RULES.to_vec();
+    args.extend(["--format", "text"]);
+    let run = run_law(&args, delegation_admin_rules_responses());
+    assert_eq!(run.outcome.exit_code, 0);
+    let stdout = &run.outcome.stdout;
+    assert!(
+        stdout.contains("제12조 ⇒ 한국표준산업분류 (제9조의5)\n"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("제12조 ⇒ 국민연금 재평가율 및 연금액 조정 (제40조)\n"),
+        "{stdout}"
+    );
+    assert_eq!(stdout.matches(" ⇒ ").count(), 5, "{stdout}");
 }
 
 #[test]

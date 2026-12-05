@@ -35,6 +35,8 @@ pub fn render(document: &Value) -> String {
         "case_document" => case_detail(document),
         "bill_search_result" => bill_search(document),
         "bill_document" => bill_detail(document),
+        "admin_rule_search_result" => admin_rule_search(document),
+        "admin_rule_document" => admin_rule_detail(document),
         _ => format!("{document}\n"),
     };
     // 국세·법령·의안 출력에는 출처를 남긴다(cli-spec 9절). JSON의 attribution을 그대로 쓴다.
@@ -310,6 +312,14 @@ fn law_delegation(document: &Value) -> String {
         if decrees.is_empty() && direct_rules.is_empty() {
             out.push_str(&format!("{label} → 없음\n"));
         }
+        // `--include admin-rules`로 요청했을 때만 배열이다. 요청하지 않으면 `null`이다.
+        for rule in list(&article["admin_rules"]) {
+            out.push_str(&format!(
+                "{label} ⇒ {} ({})\n",
+                field(rule, "/name"),
+                field(rule, "/label")
+            ));
+        }
     }
     out
 }
@@ -325,6 +335,67 @@ fn detail(document: &Value) -> String {
         field(doc, "/id")
     );
     let full_text = &doc["full_text"];
+    match full_text["text"].as_str() {
+        Some(text) => out.push_str(text),
+        None => out.push_str("(원천이 본문을 제공하지 않았다)"),
+    }
+    out.push('\n');
+    if let Some(next) = full_text["next_offset"].as_u64() {
+        out.push_str(&format!("(본문이 잘렸다. 이어 읽기: --offset {next})\n"));
+    }
+    out
+}
+
+/// 규칙마다 한 줄: ID, 발령일, 이름, 소관 부서(없으면 생략).
+fn admin_rule_search(document: &Value) -> String {
+    let mut out = String::new();
+    for item in document["items"].as_array().into_iter().flatten() {
+        let department = field(item, "/department");
+        let department = if department.is_empty() {
+            String::new()
+        } else {
+            format!(" ({department})")
+        };
+        out.push_str(&format!(
+            "{} {} {}{department}\n",
+            field(item, "/id"),
+            date(item, "/issued_date"),
+            field(item, "/name"),
+        ));
+    }
+    out.push_str(&page_info(document));
+    out
+}
+
+/// 규칙 이름, 유형, 고른 판, 첨부 파일 ID, 본문.
+fn admin_rule_detail(document: &Value) -> String {
+    let rule = &document["rule"];
+    let version = &document["version"];
+    let type_name = match raw(rule, "/type") {
+        "notice" => "고시",
+        "directive" => "훈령",
+        other => other,
+    };
+    let issue_no = field(version, "/issue_no");
+    let issue_no = if issue_no.is_empty() {
+        String::new()
+    } else {
+        format!(", 발령번호 {issue_no}")
+    };
+    let mut out = format!(
+        "규칙: {}\n유형: {}\nID: {}\n판: {} (발령 {}{issue_no})\n",
+        field(rule, "/name"),
+        escape_inline(type_name),
+        field(rule, "/id"),
+        field(version, "/id"),
+        date(version, "/issued_date"),
+    );
+    let file_id = field(document, "/file_id");
+    if !file_id.is_empty() {
+        out.push_str(&format!("첨부 파일ID: {file_id}\n"));
+    }
+    out.push('\n');
+    let full_text = &document["full_text"];
     match full_text["text"].as_str() {
         Some(text) => out.push_str(text),
         None => out.push_str("(원천이 본문을 제공하지 않았다)"),

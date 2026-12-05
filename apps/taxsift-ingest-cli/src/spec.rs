@@ -32,7 +32,12 @@ pub fn limits(command: &str, arg: &str) -> (Option<i64>, Option<i64>) {
         "QUERY" | "<QUERY>" => (Some(1), Some(200)),
         "--exclude" => (Some(1), i64::try_from(nts::MAX_EXCLUDE_CHARS).ok()),
         "--page" => (Some(1), Some(1000)),
-        "--limit" if matches!(command, "law search" | "case search" | "bill search") => {
+        "--limit"
+            if matches!(
+                command,
+                "law search" | "case search" | "bill search" | "admrule search"
+            ) =>
+        {
             (Some(1), Some(100))
         }
         "--assembly" => (
@@ -65,6 +70,7 @@ pub fn source_of(command: &str) -> Option<&'static str> {
         "ruling search" | "ruling get" | "precedent search" | "precedent get" => {
             Some("taxlaw.nts.go.kr")
         }
+        c if c.starts_with("admrule ") => Some("taxlaw.nts.go.kr"),
         c if c.starts_with("law ") || c.starts_with("case ") => Some("law.go.kr"),
         c if c.starts_with("bill ") => Some("open.assembly.go.kr"),
         _ => None,
@@ -105,6 +111,7 @@ pub fn constraints(command: &str) -> &'static [&'static str] {
             "current law only: the source compares current versions, so there is no --as-of",
             "--article accepts 18, 18의2, 제18조, 제18조의2; without it every article is returned",
             "sub-law ids come from one current-law name search per sub-law name; law_id is null unless exactly one name matches",
+            "--include is repeatable: duplicates removed; admin-rules adds one source read (the citation comparison) and is skipped when no comparison exists",
             "not cached; --no-cache is not accepted",
         ],
         "law article" => &[
@@ -138,6 +145,18 @@ pub fn constraints(command: &str) -> &'static [&'static str] {
             "reads the receipt and the integrated bill detail (2 source reads); each --include adds at least 1 read",
             "--include is repeatable: duplicates removed",
             "not cached; --no-cache is not accepted",
+        ],
+        "admrule search" => &[
+            "--type is notice (고시) or directive (훈령); it is required",
+            "the query matches part of the rule name",
+            "results keep the source order (latest issue date first)",
+        ],
+        "admrule get" => &[
+            "--type must match the type of --id; an id of the other type is reported as not_found",
+            "--id is the id from admrule search; --version is a version id from the versions of a previous get",
+            "without --version the version with the latest issue date is read (not necessarily in force)",
+            "reads the version history and the version detail (2 source reads)",
+            "rules with attachments only return full_text.status not_provided and file_id; attachments are not downloaded",
         ],
         "cache clear" | "capabilities" => &["json output only", "--no-cache is not accepted"],
         _ => &[],

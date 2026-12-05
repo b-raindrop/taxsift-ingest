@@ -1,10 +1,11 @@
 {
-  "schema_version": "1.12",
+  "schema_version": "1.13",
   "kind": "law_delegation",
   "source": "law.go.kr",
   "request": {
     "law_id": "001565",
-    "article": "제20조의3"
+    "article": "제20조의3",
+    "include": []
   },
   "retrieved_at": "2026-12-05T13:21:23Z",
   "law": {
@@ -43,7 +44,8 @@
           ]
         }
       ],
-      "direct_rules": []
+      "direct_rules": [],
+      "admin_rules": null
     }
   ],
   "attribution": "법제처 국가법령정보센터",

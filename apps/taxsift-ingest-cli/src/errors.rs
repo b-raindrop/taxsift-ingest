@@ -7,7 +7,7 @@ use taxsift_ingest_core::assembly::{BillUnsupportedReason, MAX_ASSEMBLY, MIN_ASS
 use taxsift_ingest_core::http::TransportError;
 use taxsift_ingest_core::law::CaseItem;
 use taxsift_ingest_core::model::Source;
-use taxsift_ingest_core::nts::{Candidate, Document, Group, NtsType};
+use taxsift_ingest_core::nts::{AdminRuleType, Candidate, Document, Group, NtsType};
 use taxsift_ingest_core::{Error, FormatReason, NotFoundTarget};
 
 use crate::spec::{self, exit_info};
@@ -98,6 +98,38 @@ fn invalid_argument(
     }
 }
 
+/// 빠진 필수 옵션 하나가 값 목록을 가진 옵션이면 그 허용 값. clap은 빠진 인자의 허용 값을 오류에 담지 않아
+/// 사용법 줄(`Usage: taxsift-ingest admrule search --type <TYPE> <QUERY>`)의 명령 이름으로 명령을 찾아 읽는다.
+fn missing_allowed_values(error: &clap::Error, names: &[String]) -> Vec<String> {
+    let [name] = names else {
+        return Vec::new();
+    };
+    let Some(long) = name.strip_prefix("--") else {
+        return Vec::new();
+    };
+    let usage = match error.get(ContextKind::Usage) {
+        Some(ContextValue::StyledStr(usage)) => usage.to_string(),
+        _ => return Vec::new(),
+    };
+    let mut command = crate::cli::command();
+    for word in usage.split_whitespace().skip(2) {
+        if let Some(sub) = command.find_subcommand(word) {
+            command = sub.clone();
+        }
+    }
+    command
+        .get_arguments()
+        .find(|arg| arg.get_long() == Some(long))
+        .map(|arg| {
+            arg.get_possible_values()
+                .iter()
+                .filter(|v| !v.is_hide_set())
+                .map(|v| v.get_name().to_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// clap의 인자 오류를 `invalid_argument`로 옮긴다. 도움말·버전 표시는 호출자가 먼저 걸러야 한다.
 pub fn from_clap(error: &clap::Error) -> CliError {
     let names: Vec<String> = context_strings(error, ContextKind::InvalidArg)
@@ -123,13 +155,24 @@ pub fn from_clap(error: &clap::Error) -> CliError {
             format!("모르는 옵션 {shown}을(를) 받을 수 없다."),
             CAPABILITIES_HINT.to_string(),
         ),
-        ErrorKind::MissingRequiredArgument => invalid_argument(
-            shown.clone(),
-            None,
-            Vec::new(),
-            format!("필수 인자 {shown}이(가) 빠졌다."),
-            format!("{shown}을(를) 줘서 다시 실행한다. {CAPABILITIES_HINT}"),
-        ),
+        ErrorKind::MissingRequiredArgument => {
+            let allowed = missing_allowed_values(error, &names);
+            let hint = if allowed.is_empty() {
+                format!("{shown}을(를) 줘서 다시 실행한다. {CAPABILITIES_HINT}")
+            } else {
+                format!(
+                    "{shown}을(를) 줘서 다시 실행한다. 허용 값: {}.",
+                    allowed.join(", ")
+                )
+            };
+            invalid_argument(
+                shown.clone(),
+                None,
+                allowed,
+                format!("필수 인자 {shown}이(가) 빠졌다."),
+                hint,
+            )
+        }
         ErrorKind::ArgumentConflict => {
             let prior = context_strings(error, ContextKind::PriorArg)
                 .iter()
@@ -212,7 +255,7 @@ pub fn no_cache_unused(command: &str) -> CliError {
     CliError {
         code: "invalid_argument",
         message: format!("{command}에는 --no-cache를 쓸 수 없다."),
-        hint: "--no-cache는 캐시를 읽는 국세 명령(ruling, precedent)에서만 캐시를 건너뛴다. 법령(law), 판례·헌재결정례(case), 의안(bill)은 캐시하지 않아 늘 원천에서 읽는다. 이 명령에서는 빼고 다시 실행한다."
+        hint: "--no-cache는 캐시를 읽는 국세 명령(ruling, precedent, admrule)에서만 캐시를 건너뛴다. 법령(law), 판례·헌재결정례(case), 의안(bill)은 캐시하지 않아 늘 원천에서 읽는다. 이 명령에서는 빼고 다시 실행한다."
             .to_string(),
         suggested_commands: runnable_without_args
             .then(|| format!("taxsift-ingest {command}"))
@@ -612,6 +655,10 @@ fn not_found(error: &Error, target: &NotFoundTarget) -> CliError {
         }
         NotFoundTarget::CaseId { id, .. } => json!({"target": "case", "id": id}),
         NotFoundTarget::CaseNumber { number, .. } => json!({"target": "case", "number": number}),
+        NotFoundTarget::AdminRule { id, .. } => json!({"target": "admin_rule", "id": id}),
+        NotFoundTarget::AdminRuleVersion { id, version_id, .. } => {
+            json!({"target": "version", "id": id, "version_id": version_id})
+        }
     };
     let (hint, suggested_commands) = match target {
         NotFoundTarget::CaseNumber { case_type, number } => (
@@ -626,6 +673,20 @@ fn not_found(error: &Error, target: &NotFoundTarget) -> CliError {
             "bill search로 의안을 다시 찾아 결과의 id를 쓴다.".to_string(),
             Vec::new(),
         ),
+        // 원천은 없는 ID와 유형을 틀린 요청에 같은 빈 연혁을 준다. 다른 유형으로 다시 불러 본다.
+        NotFoundTarget::AdminRule { rule_type, id } => {
+            let other = other_admin_rule_type(*rule_type);
+            (
+                format!(
+                    "행정규칙 ID가 없거나 --type이 틀렸을 수 있다. 원천은 둘을 구분하지 않는다. --type {other}로 다시 조회하거나, admrule search로 id와 유형을 다시 찾는다."
+                ),
+                vec![admrule_get_command(other, id)],
+            )
+        }
+        NotFoundTarget::AdminRuleVersion { rule_type, id, .. } => (
+            "--version을 빼고 조회하면 출력의 versions에 이 규칙의 판 ID 목록이 나온다. 그 id 중 하나를 --version에 쓴다.".to_string(),
+            vec![admrule_get_command(rule_type.as_str(), id)],
+        ),
         _ => (
             "검색으로 문서를 다시 찾아 결과의 id를 쓴다.".to_string(),
             Vec::new(),
@@ -638,6 +699,18 @@ fn not_found(error: &Error, target: &NotFoundTarget) -> CliError {
         suggested_commands,
         details,
     }
+}
+
+/// 행정규칙 `--type`의 다른 값.
+fn other_admin_rule_type(rule_type: AdminRuleType) -> &'static str {
+    match rule_type {
+        AdminRuleType::Notice => AdminRuleType::Directive.as_str(),
+        AdminRuleType::Directive => AdminRuleType::Notice.as_str(),
+    }
+}
+
+fn admrule_get_command(rule_type: &str, id: &str) -> String {
+    format!("taxsift-ingest admrule get --type {rule_type} --id {id}")
 }
 
 /// 범위가 있는 인자는 허용 범위를, 날짜 인자는 형식을 details에 넣는다. hint는 실제 원인을 말한다:

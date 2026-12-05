@@ -180,6 +180,55 @@
 
 첨부 파일은 1.0에서 다루지 않는다. 확인한 상세 응답 2건(`detail-advance-ruling` 표본과 2026-11-17에 조회한 `200000000000024072`)에서 첨부 필드(`fleDVOList`)는 모두 `null`이었고, 첨부만 있는 문서는 보지 못했다. 그런 문서가 본문 HTML을 주지 않으면 `full_text.status`가 `not_provided`로 나온다. 첨부 구조를 확인하면 `attachments`를 배열로 바꾸는 minor 버전을 낸다(11절).
 
+### 국세청 행정규칙 (`admin_rule_search_result`, `admin_rule_document`, 1.13)
+
+`admrule search`, `admrule get`의 출력이다(#106, cli-spec.md 7절 "국세청 행정규칙"). 1.13에서 더했다. 두 `kind` 모두 `source`는 `taxlaw.nts.go.kr`이고 최상위 `attribution`(`"국세청 국세법령정보시스템"`)을 항상 담는다.
+
+`admin_rule_search_result`:
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `request` | `{type, query, page, limit}` | 아님 | 입력과 기본값. `type`은 `notice`, `directive`. `query`는 앞뒤 공백을 지운 값 |
+| `pagination` | 객체 | 아님 | 6절. `total`은 `recordCount` |
+| `items[]` | `admin_rule_item` 배열 | 아님. 결과가 없으면 `[]` | `notcFeldDVOList[]`, 원천 순서 |
+
+`admin_rule_item`의 필드:
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `id` | 숫자 문자열 | 아님 | `ntarBscId`. `admrule get --id`에 그대로 넣는다 |
+| `type` | `notice`, `directive` | 아님 | `ntarClCd` (`01`, `03`) |
+| `name` | 문자열 | 아님 | `ntarNm`, 앞뒤 공백 제거 |
+| `issued_date` | 날짜 | 아님 | `ntarPmgDt`. 그 규칙의 최근 발령일로 보인다(간편장부 고시는 연혁의 최신 판과 같은 20240719) |
+| `department` | 문자열 | 원천에 값이 없음 | `ntstJrsdDnoNm`(예: `국세청(소득세과)`) |
+| `subject` | `{code, name}` | 원천에 값이 없음 | `ntstSjtClCd`, `ntstSjtClNm` |
+
+`admin_rule_document`:
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `request` | `{type, id, version, max_chars, offset}` | 아님(`version`은 주지 않으면 `null`) | 입력과 기본값 |
+| `rule` | `{id, type, name}` | 아님 | `id`·`type`은 요청 값, `name`은 상세 첫 행의 `ntarNm` |
+| `version` | `admin_rule_version` | 아님 | 고른 판. `--version`이 없으면 최신 발령 판(cli-spec.md 7절) |
+| `versions[]` | `admin_rule_version` 배열 | 아님 | 연혁 `ntarHsryInqrCtlDVOList[]`, 원천 순서(발령일 내림차순이었다) |
+| `full_text` | 객체 | 아님 | 5절. 상세 행의 `ntarTextCntn`을 이은 본문 |
+| `file_id` | 숫자 문자열 | 원천에 값이 없음 | 상세 첫 행의 `fleId`. 첨부 파일의 원천 ID다. 내려받는 경로는 확인하지 못했다 |
+| `url` | 문자열 | 아님 | 유형의 목록 화면(`https://taxlaw.nts.go.kr/st/USESTF001M.do` 고시, `.../USESTG001M.do` 훈령). 문서 화면 주소는 팝업이라 확인하지 못했다 |
+
+`admin_rule_version`의 필드:
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `id` | 숫자 문자열 | 아님 | `ntarBrkdId`. `admrule get --version`에 넣는다 |
+| `issued_date` | 날짜 | 아님 | `ntarPmgDt` |
+| `issue_no` | 문자열 | 원천에 값이 없음 | `ntarPmgNo`. 앞의 0 보존 |
+| `effective_date` | 날짜 | 원천에 값이 없음 | `ntarEnfrDt`. 최신 판은 비어 왔다 |
+
+- 시행 중인 판인지는 담지 않는다. `ntarEnfrCl`이 모든 판에서 `N`이라 뜻을 확인하지 못했다(source-interface.md 12절).
+- 본문이 없고 첨부 파일만 있는 규칙(실측: 간편장부 고시)은 `full_text.status`가 `not_provided`이고 `file_id`가 있다.
+- 연혁이 비면 `not_found`(`target` `admin_rule`, 선택 키 `id`), `--version`이 연혁에 없으면 `not_found`(`target` `version`, 선택 키 `id`, `version_id`)다(8절).
+- 근거 법령은 담지 않는다. 원천 상세에 없다. 법률 조문에서 위임 행정규칙 이름을 찾는 방법은 7절 `law_delegation`의 `admin_rules`다.
+
 ## 5. 본문 (`full_text`)
 
 국세 상세와 법령 전문이 같은 구조를 쓴다.
@@ -309,7 +358,7 @@
 - 시행예정 시행본의 행도 들어 있어 `effective_date`가 오늘보다 뒤일 수 있다(개별소비세법 제20조의 20280101). 시행 여부는 호출하는 쪽이 날짜로 판단한다.
 - 이력이 0건이면 결과를 내지 않고 `not_found`다. 법령ID가 없으면 `target` `law`, 법령은 있고 조문이 없으면 `target` `article`이다(cli-spec.md 8절). 선택 키로 `law_id`, `article`을 넣는다.
 
-`law_delegation`은 법률 조문이 위임한 시행령·시행규칙 조문, 곧 위임조문 3단비교다(#100, cli-spec.md 8절 `law delegation`). 1.12에서 더했다. `request`는 `{law_id, article}`다. `article`은 `law_article_history`처럼 `제20조` 꼴로 정규화한 값이고, `--article`이 없으면 `null`이다. 최상위 `attribution`(`"법제처 국가법령정보센터"`)을 항상 넣는다.
+`law_delegation`은 법률 조문이 위임한 시행령·시행규칙 조문, 곧 위임조문 3단비교다(#100, cli-spec.md 8절 `law delegation`). 1.12에서 더했다. `request`는 `{law_id, article, include}`다. `article`은 `law_article_history`처럼 `제20조` 꼴로 정규화한 값이고, `--article`이 없으면 `null`이다. `include`는 1.13부터 들어 있고 `--include`로 준 값(`admin-rules`)을 중복 없이 담는다. 주지 않았으면 `[]`다. 최상위 `attribution`(`"법제처 국가법령정보센터"`)을 항상 넣는다.
 
 **현행만 담는다.** 원천이 현행 법률의 비교만 주므로 기준일을 받지 않고, 하위 조문은 현행 조문을 가리킨다(law-interface.md 15절).
 
@@ -338,6 +387,7 @@
 | `article` | `{number, branch, label, jo}` | 아님 | 법률 조문의 `조번호`·`조가지번호`. 뜻은 `law_article.article`의 같은 이름 필드와 같다 |
 | `decrees[]` | 배열 | 아님 | 원천의 시행령 칸(`시행령조문`)에 온, 이 조문이 위임한 조문. 항목은 `{article, rules[]}`이고, `article`은 아래 `delegated_article`, `rules[]`는 그 조문이 위임한 시행규칙 칸(`시행규칙조문`)의 조문(`delegated_article`)이다. 시행령 칸에는 이름이 시행령이 아닌 대통령령(특례규정, 직제)과 다른 법률의 시행령도 온다. 시행규칙 칸(`rules[]`, `direct_rules[]`)에도 다른 법률의 시행규칙이 온다(law-interface.md 15절 "다른 법률 실측 (#105)"). 법령은 `law_name`으로 가린다 |
 | `direct_rules[]` | 배열 | 아님 | 시행령 조문 없이 온 시행규칙 조문(`delegated_article`). 법률이 시행규칙에 직접 위임한 조문으로 보인다 |
+| `admin_rules` | `delegated_admin_rule` 배열 | `include`에 `admin-rules`가 없음 | 인용조문 3단비교(`knd=1`)의 `위임행정규칙목록`(#106). 1.13부터. 위임 행정규칙이 없는 조문은 `[]` |
 
 `delegated_article`의 필드:
 
@@ -355,7 +405,19 @@
 - `law_name`은 법률마다 다를 수 있다. 법인세법의 비교에 `소득세법 시행령` 조문이 1행 있었다(law-interface.md 15절).
 - 하위 조문을 읽으려면 `law article --law-id <law_id> --article <label>`을 부른다. `law_id`가 `null`이면 `law search <law_name>`으로 찾는다.
 - 원천의 장·절·관 제목, 하위 조문 제목, `위임3단비교상세링크`는 어떤 필드에도 넣지 않는다.
-- 행정규칙(고시 등) 위임은 담지 않는다. 위임조문 응답에 없다.
+
+`delegated_admin_rule`의 필드(1.13):
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `name` | 문자열 | 아님 | `위임행정규칙명` 그대로 |
+| `number` | 정수 | 아님 | `위임행정규칙조번호` |
+| `branch` | 정수 | 가지 번호 없음(`00`) | `위임행정규칙조가지번호` |
+| `label` | 문자열 | 아님 | `제208조`처럼 만든 표시 |
+
+- 조번호가 어느 법령(법률, 시행령, 시행규칙)의 조문인지는 원천이 밝히지 않는다. 그래서 `law_id`를 두지 않는다(cli-spec.md 8절).
+- 규칙 ID가 없다. 국세청 고시·훈령은 `admrule search <name> --type <notice|directive>`로 찾고 `name`이 같은 항목을 고른다(4절 "국세청 행정규칙"). 다른 기관의 규칙은 찾지 못한다. 소득세법 23개 가운데 이름이 정확히 같은 고시·훈령은 9개였다(source-interface.md 12절).
+- 같은 법률 조문 안에서 같은 (`name`, `number`, `branch`)는 처음 나온 자리에 한 번만 둔다.
 
 `law_document`의 `request`는 `{law_id, as_of, max_chars, offset, include}`다. `include`는 1.6부터 들어 있고, `--include`로 준 값을 중복 없이 `supplementary-provisions`, `amendment-text`, `revision-reason` 순서로 담는다. 주지 않았으면 `[]`다.
 
@@ -528,7 +590,7 @@
 | `invalid_argument` | `argument`, `value`(값이 없으면 `null`) | `min`, `max`, `allowed_values`, `expected_format` |
 | `unsupported` | `issue`(구현 이슈 번호. `null`이면 구현 계획이 없다), `supported_values`, 그리고 `command`와 `argument` 중 하나 이상 | `value` |
 | `config_missing` | `sources_checked`(키를 찾아본 위치. 키 값은 넣지 않는다) | — |
-| `not_found` | `target`(`document`, `law`, `article`, `version`. 1.7부터 `case`, 1.8부터 `bill`) | 찾은 값: `id`, `number`, `law_id`, `article`, `as_of` |
+| `not_found` | `target`(`document`, `law`, `article`, `version`. 1.7부터 `case`, 1.8부터 `bill`, 1.13부터 `admin_rule`) | 찾은 값: `id`, `number`, `law_id`, `article`, `as_of`. 1.13부터 `version_id`(`admrule get --version`) |
 | `ambiguous` | `number`, `complete`, `candidates[]`(2건 이상). 1.7부터 `case`는 후보가 `case_item`(7절)이다 | — |
 | `type_mismatch` | `expected_group`, `actual_group`, `candidates[]`(1건 이상) | — |
 | `lookup_incomplete` | `number`, `checked[]`(`collection`, `rows`, `complete`), `candidates[]`(0건 이상). 1.7부터 `case`는 `collection`이 `prec` 또는 `detc`이고 후보가 `case_item`(7절)이다 | — |
@@ -594,7 +656,7 @@
 
 ## 11. 버전과 호환성
 
-- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.12이다(변경 기록 참고).
+- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.13이다(변경 기록 참고).
 - minor를 올리는 변경: 선택 필드나 객체 안의 키 추가, enum 값 추가(`kind`, `error.code`, 자료 유형 등), `null`만 오던 필드에 다른 타입 추가(`attachments`).
 - major를 올리는 변경: 필드 삭제·이름 변경, 타입 변경, 필드 의미 변경, 종료 코드 대응 변경.
 - 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`, 1.2의 `config.cache_dir`, 1.3의 `decision_type_name`·`instance`, 1.4의 `request.related_offset`·`related_limit`와 `related_documents.offset`·`returned`·`next_offset`, 1.6의 법령 전문 `request.include`와 `supplementary_provisions`·`amendment_text`·`revision_reason`, 1.8의 `config.assembly_key`, 1.9의 국세 `attribution`, 1.10의 `case_document.prior_decisions`가 이 경우다). 새 `kind`(1.5의 `law_version_list`, 1.7의 `case_search_result`·`case_document`, 1.8의 `bill_search_result`·`bill_document`, 1.11의 `law_article_history`, 1.12의 `law_delegation`)는 이전 출력에 없던 것이라 스키마가 `kind`와 버전 조합으로 거른다. 1.7의 두 `kind`는 1.0~1.6으로, 1.8의 두 `kind`는 1.0~1.7로, 1.11의 `kind`는 1.0~1.10으로, 1.12의 `kind`는 1.0~1.11로 표시한 문서에 오면 거절한다.
@@ -620,6 +682,7 @@
 | 1.10 | 판결문 머리의 전심 표지(#89). `case_document`에 `prior_decisions`를 더했다. 법원 판결은 배열(항목 `prior_decision`: `label`, `text`, `court`, `date`, `case_number`), 헌법재판소 결정은 `null`이다. 1.10부터 필수이고 1.7~1.9 출력에는 없어도 된다. 다른 `kind`는 바뀌지 않았다. 예시는 모두 `schema_version`을 1.10으로 올렸고, `case-document.json`에 항목 1개, `case-document-constitutional.json`에 `null`을 넣었다 |
 | 1.11 | 조문 변경 이력(#92). 명령 `law history --law-id --article`과 새 `kind` `law_article_history`(`request`: `law_id`, `article`. 본문: `law`, `article`, `total`, `items[]`, `attribution`)를 더했다. `items[]`는 새 구조 `article_change`(`effective_date`, `law_serial_no`, `change_reason`, `promulgation_date`, `promulgation_no`, `revision_type`, `law_effective_date`, `law_kind`, `ministry`)다. 새 `kind`라 이전 출력에는 영향이 없고, 1.0~1.10으로 표시한 문서에 오면 스키마가 거절한다. `capabilities`에 명령 `law history`가 생겼다. 오류 상세는 바뀌지 않았다(`not_found`의 `law`·`article`을 그대로 쓴다). 예시는 모두 `schema_version`을 1.11로 올렸고, `law-history.json`을 더했다 |
 | 1.12 | 위임조문 3단비교(#100). 명령 `law delegation --law-id [--article]`과 새 `kind` `law_delegation`(`request`: `law_id`, `article`(없으면 `null`). 본문: `law`, `available`, `articles[]`, `attribution`)을 더했다. `articles[]`는 새 구조 `delegating_article`(`article`, `decrees[]`, `direct_rules[]`)이고, 하위 조문은 `delegated_article`(`law_id`(`null` 가능), `law_name`, `number`, `branch`, `label`, `jo`)이다. 원천이 현행만 주므로 기준일 인자가 없다. `available`이 `false`이면 `articles`는 비어 있어야 한다. 새 `kind`라 이전 출력에는 영향이 없고, 1.0~1.11로 표시한 문서에 오면 스키마가 거절한다. `capabilities`에 명령 `law delegation`이 생겼다. 오류 상세는 바뀌지 않았다(`not_found`의 `law`·`article`, `invalid_argument`의 `--law-id`를 그대로 쓴다). 예시는 모두 `schema_version`을 1.12로 올렸고, `law-delegation.json`을 더했다 |
+| 1.13 | 국세청 행정규칙(#106). 명령 `admrule search <QUERY> --type`, `admrule get --type --id [--version]`과 새 `kind` `admin_rule_search_result`(`request`: `type`, `query`, `page`, `limit`. 본문: `pagination`, `items[]`), `admin_rule_document`(`request`: `type`, `id`, `version`, `max_chars`, `offset`. 본문: `rule`, `version`, `versions[]`, `full_text`, `file_id`, `url`)를 더했다. 두 `kind`는 `source` `taxlaw.nts.go.kr`과 `attribution` `"국세청 국세법령정보시스템"`을 담는다. `items[]`는 새 구조 `admin_rule_item`, 판은 `admin_rule_version`이다. `law delegation`에 `--include admin-rules`를 더하고, `law_delegation`의 `request`에 `include`를, `delegating_article`에 `admin_rules`(`delegated_admin_rule`: `name`, `number`, `branch`, `label`. 요청하지 않으면 `null`)를 더했다. 두 필드는 1.13부터 필수이고 1.12 출력에는 없어도 된다. 스키마는 `include`에 `admin-rules`가 있을 때만 `admin_rules`가 배열인지 확인한다. 오류 상세에서 `not_found.target`에 `admin_rule`을, 선택 키 `version_id`를 더했다. `capabilities`에 명령 둘과 `law delegation`의 인자 `--include`가 생겼다. 예시는 모두 `schema_version`을 1.13으로 올렸고 `admrule-search.json`, `admrule-document.json`, `law-delegation-admin-rules.json`을 더했다 |
 
 ## 12. 예시
 
@@ -639,6 +702,9 @@
 | `law-versions.json` | `law versions --law-id 014989` | stdout | 0 | 실측(`versions-eflaw-lid-two-dates`, 2026-11-23 11:33 KST). 공포본 둘이 각각 시행일 두 개로 온 4건이다. `diagnostics`는 예시 값이다 |
 | `law-history.json` | `law history --law-id 001586 --article 제30조` | stdout | 0 | 실측 표본(`jo-history-001586-003000-deleted`, 2026-12-05 15:39 KST). 삭제된 조문의 13건이다. 조문변경일 20120701 항목은 공포본의 시행일(`law_effective_date`)이 20120101이다 |
 | `law-delegation.json` | `law delegation --law-id 001565 --article 제20조의3` | stdout | 0 | 실측 표본(`thdcmp-001565-knd2`, 2026-12-05 22:21 KST)과 이름 검색 표본(`search-law-income-decree`, `search-law-income`). 시행규칙 이름 검색은 "소득세법" 검색 표본의 같은 이름 행으로 대신했다. 시행령 제40조의2는 원천의 둘째 행 법령명이 빈 문자열인 경우이고, 시행규칙 조문 둘로 묶었다. `diagnostics`는 예시 값이다 |
+| `law-delegation-admin-rules.json` | `law delegation --law-id 001565 --article 제12조 --include admin-rules` | stdout | 0 | 위임조문 표본(`thdcmp-001565-knd2`)과 인용조문 표본(`thdcmp-001565-knd1-admrule`, 2026-12-06 00:22 KST)의 제12조. 하위 법령 이름 검색은 `law-delegation.json`과 같은 표본이다. `admin_rules` 5건에는 국세법령정보시스템에 없는 다른 기관 규칙(한국표준산업분류 등)이 들어 있다. `diagnostics`는 예시 값이다 |
+| `admrule-search.json` | `admrule search "간편장부 고시" --type notice` | stdout | 0 | 실측 표본 `admrule-search-gosi-ganpyeon2`(2026-12-06 00:23 KST). `diagnostics`는 예시 값이다 |
+| `admrule-document.json` | `admrule get --type directive --id 100000000000037184 --max-chars 300` | stdout | 0 | 실측 표본 `admrule-history-pr03-hunryung`, `admrule-detail-pr02-hunryung`(앞 5행). `full_text.total_chars`는 표본 5행으로 만든 값이다. `diagnostics`는 예시 값이다 |
 | `capabilities.json` | `capabilities` | stdout | 0 | cli-spec.md에서 만든 값. `cli_version`은 예시 값. `diagnostics`는 읽기 없음(0, `none`) |
 | `cache-clear.json` | `cache clear` | stdout | 0 | 가상. 경로는 예시 값 |
 | `case-search.json` | `case search 상속세 --type constitutional --scope body --limit 3` | stdout | 0 | 실측 표본(`detc-search-body-text`). `retrieved_at`은 예시 값이다. 두 번째 행의 `종국일자` `"0"`은 `value`가 `null`인 날짜의 예다 |

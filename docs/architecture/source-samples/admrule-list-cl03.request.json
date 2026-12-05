@@ -1,0 +1,10 @@
+{
+  "actionId": "ASISTF001MR01",
+  "paramData": {
+    "ntarClCd": "03",
+    "searchKeyword": "",
+    "pageIndex": 1,
+    "recordCountPerPage": 500,
+    "ntstSjtClCd": "All"
+  }
+}

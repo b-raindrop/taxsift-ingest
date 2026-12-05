@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "thdCmp",
+    "type": "JSON",
+    "knd": "1",
+    "ID": "001565"
+  },
+  "requested_at": "2026-12-06T00:22:48+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 2175112,
+  "note": "소득세법(ID=001565) 인용조문 3단비교(#106). 원본 2,175,112바이트, 법률조문 392행 가운데 위임행정규칙목록이 있는 제12조, 제99조, 제160조, 제162조의3 4행만 남겼다. 기본정보와 관련삼단비교목록은 자르지 않았다. 응답 안 링크의 OC=test는 원천이 준 값이다"
+}

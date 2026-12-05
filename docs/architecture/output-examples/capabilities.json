@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.12",
+  "schema_version": "1.13",
   "kind": "capabilities",
   "cli_version": "0.1.0",
   "global_arguments": [
@@ -153,9 +153,10 @@
       "source": "law.go.kr",
       "arguments": [
         { "name": "--law-id", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
-        { "name": "--article", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null }
+        { "name": "--article", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--include", "kind": "option", "value_type": "enum", "required": false, "default": null, "min": null, "max": null, "values": ["admin-rules"], "status": "supported", "issue": null }
       ],
-      "constraints": ["requires LAW_OC", "--law-id is the 6-digit id of a statute (법률); a decree or rule id is rejected after the response", "current law only: the source compares current versions, so there is no --as-of", "--article accepts 18, 18의2, 제18조, 제18조의2; without it every article is returned", "sub-law ids come from one current-law name search per sub-law name; law_id is null unless exactly one name matches", "not cached; --no-cache is not accepted"]
+      "constraints": ["requires LAW_OC", "--law-id is the 6-digit id of a statute (법률); a decree or rule id is rejected after the response", "current law only: the source compares current versions, so there is no --as-of", "--article accepts 18, 18의2, 제18조, 제18조의2; without it every article is returned", "sub-law ids come from one current-law name search per sub-law name; law_id is null unless exactly one name matches", "--include is repeatable: duplicates removed; admin-rules adds one source read (the citation comparison) and is skipped when no comparison exists", "not cached; --no-cache is not accepted"]
     },
     {
       "name": "case search",
@@ -232,6 +233,43 @@
         "reads the receipt and the integrated bill detail (2 source reads); each --include adds at least 1 read",
         "--include is repeatable: duplicates removed",
         "not cached; --no-cache is not accepted"
+      ]
+    },
+    {
+      "name": "admrule search",
+      "status": "supported",
+      "issue": null,
+      "source": "taxlaw.nts.go.kr",
+      "arguments": [
+        { "name": "QUERY", "kind": "positional", "value_type": "string", "required": true, "default": null, "min": 1, "max": 200, "values": null, "status": "supported", "issue": null },
+        { "name": "--type", "kind": "option", "value_type": "enum", "required": true, "default": null, "min": null, "max": null, "values": ["notice", "directive"], "status": "supported", "issue": null },
+        { "name": "--page", "kind": "option", "value_type": "integer", "required": false, "default": 1, "min": 1, "max": 1000, "values": null, "status": "supported", "issue": null },
+        { "name": "--limit", "kind": "option", "value_type": "integer", "required": false, "default": 10, "min": 1, "max": 100, "values": null, "status": "supported", "issue": null }
+      ],
+      "constraints": [
+        "--type is notice (고시) or directive (훈령); it is required",
+        "the query matches part of the rule name",
+        "results keep the source order (latest issue date first)"
+      ]
+    },
+    {
+      "name": "admrule get",
+      "status": "supported",
+      "issue": null,
+      "source": "taxlaw.nts.go.kr",
+      "arguments": [
+        { "name": "--type", "kind": "option", "value_type": "enum", "required": true, "default": null, "min": null, "max": null, "values": ["notice", "directive"], "status": "supported", "issue": null },
+        { "name": "--id", "kind": "option", "value_type": "string", "required": true, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--version", "kind": "option", "value_type": "string", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
+        { "name": "--max-chars", "kind": "option", "value_type": "integer", "required": false, "default": 20000, "min": 1, "max": 200000, "values": null, "status": "supported", "issue": null },
+        { "name": "--offset", "kind": "option", "value_type": "integer", "required": false, "default": 0, "min": 0, "max": null, "values": null, "status": "supported", "issue": null }
+      ],
+      "constraints": [
+        "--type must match the type of --id; an id of the other type is reported as not_found",
+        "--id is the id from admrule search; --version is a version id from the versions of a previous get",
+        "without --version the version with the latest issue date is read (not necessarily in force)",
+        "reads the version history and the version detail (2 source reads)",
+        "rules with attachments only return full_text.status not_provided and file_id; attachments are not downloaded"
       ]
     },
     {
