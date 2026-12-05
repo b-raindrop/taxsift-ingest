@@ -239,6 +239,19 @@ fn text_field(obj: &Value, key: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+/// 값이 없어도 되는 문자열 필드. 없거나 `null`·빈 문자열이면 `Some(None)`, 문자열이 아니면 `None`(구조 오류)이다.
+/// 형식이 깨진 값을 "원천에 값이 없음"으로 내지 않으려는 것이다.
+fn optional_text(obj: &Value, key: &str) -> Option<Option<String>> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Some(None),
+        Some(Value::String(raw)) => {
+            let raw = raw.trim();
+            Some((!raw.is_empty()).then(|| raw.to_string()))
+        }
+        Some(_) => None,
+    }
+}
+
 /// `YYYYMMDD` 8자리이고 달력에 있는 날짜.
 fn strict_date(obj: &Value, key: &str) -> Option<DateValue> {
     let raw = text_field(obj, key)?;
@@ -285,8 +298,8 @@ fn parse_item(row: &Value, requested: AdminRuleType) -> Option<AdminRuleItem> {
     }
     // 주제는 코드와 이름이 모두 있을 때만 낸다.
     let subject = match (
-        text_field(row, "ntstSjtClCd"),
-        text_field(row, "ntstSjtClNm"),
+        optional_text(row, "ntstSjtClCd")?,
+        optional_text(row, "ntstSjtClNm")?,
     ) {
         (Some(code), Some(name)) => Some(CodeName {
             code,
@@ -299,7 +312,7 @@ fn parse_item(row: &Value, requested: AdminRuleType) -> Option<AdminRuleItem> {
         rule_type,
         name: text_field(row, "ntarNm")?,
         issued_date: strict_date(row, "ntarPmgDt")?,
-        department: text_field(row, "ntstJrsdDnoNm"),
+        department: optional_text(row, "ntstJrsdDnoNm")?,
         subject,
     })
 }
@@ -320,8 +333,10 @@ fn parse_history(data: &Value, id: &str, meta: &Meta) -> Result<Vec<AdminRuleVer
                 .filter(|v| is_digits(v))
                 .ok_or_else(bad)?,
             issued_date: strict_date(row, "ntarPmgDt").ok_or_else(bad)?,
-            issue_no: text_field(row, "ntarPmgNo"),
-            effective_date: text_field(row, "ntarEnfrDt").map(|raw| DateValue::from_source(&raw)),
+            issue_no: optional_text(row, "ntarPmgNo").ok_or_else(bad)?,
+            effective_date: optional_text(row, "ntarEnfrDt")
+                .ok_or_else(bad)?
+                .map(|raw| DateValue::from_source(&raw)),
         };
         if !seen.insert(version.id.clone()) {
             return Err(bad());
@@ -383,12 +398,10 @@ fn parse_detail(
     }
     let name = text_field(first, "ntarNm").ok_or_else(bad)?;
     // 없거나 `null`·빈 문자열이면 첨부 없음. 문자열이 아니거나 숫자가 아니면 구조 오류다.
-    let file_id = match first.get("fleId") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(raw)) if raw.trim().is_empty() => None,
-        Some(Value::String(raw)) if is_digits(raw.trim()) => Some(raw.trim().to_string()),
-        Some(_) => return Err(bad()),
-    };
+    let file_id = optional_text(first, "fleId").ok_or_else(bad)?;
+    if file_id.as_deref().is_some_and(|id| !is_digits(id)) {
+        return Err(bad());
+    }
     let text = join_text(rows).ok_or_else(bad)?;
     Ok(AdminRuleDocument {
         rule: AdminRuleRef {

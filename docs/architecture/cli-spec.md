@@ -228,7 +228,7 @@ MVP는 `ruling search --type inquiry`, `ruling get`, `capabilities`, `--help`, `
 | `admrule get --max-chars`, `--offset` | 위 표와 같음 | 위 표와 같음 | 위 "본문 크기"와 같음 | — |
 
 - `admrule search`는 이름 부분 일치다(실측: 고시 "기준시가" 14건). 결과를 원천 순서(발령일 내림차순으로 보였다) 그대로 낸다. `total`은 `recordCount`다. 행의 `ntarClCd`가 요청한 유형과 다르거나, 요청한 `--limit`보다 많은 행이 오거나, `ntarBscId`·`ntarNm`·`ntarPmgDt`가 없거나 형식이 다르면 `source_format`(`unexpected_structure`)이다.
-- 세 액션 모두 행 목록 필드(`notcFeldDVOList`, `ntarHsryInqrCtlDVOList`, `mndtAmstRuleDetailDVOList`)가 배열이어야 한다. 원천은 결과가 없어도 빈 배열을 줬다(실측). 필드가 없거나 `null`이면 빈 결과나 `not_found`로 보지 않고 `source_format`(`unexpected_structure`)이다.
+- 세 액션 모두 행 목록 필드(`notcFeldDVOList`, `ntarHsryInqrCtlDVOList`, `mndtAmstRuleDetailDVOList`)가 배열이어야 한다. 원천은 결과가 없어도 빈 배열을 줬다(실측). 필드가 없거나 `null`이면 빈 결과나 `not_found`로 보지 않고 `source_format`(`unexpected_structure`)이다. 값이 없어도 되는 필드(`ntstJrsdDnoNm`, `ntstSjtClCd`, `ntstSjtClNm`, `ntarPmgNo`, `ntarEnfrDt`, `fleId`)도 없음·`null`·빈 문자열만 "값 없음"으로 보고, 문자열이 아닌 값이 오면 `source_format`(`unexpected_structure`)이다.
 - `admrule get`은 연혁(`ASISTA011PR03`, `ntarBscId`, `ntarClCd`)을 받아 판 목록을 만들고, 고른 판의 상세(`ASISTA011PR02`, `ntarBscId`, `ntarBrkdId`)를 받는다. 원천 읽기는 2회다.
 - 연혁이 빈 목록이면 `not_found`(`admin_rule`)다. 원천은 없는 ID와 유형을 틀린 요청에 같은 빈 목록을 준다(실측). 그래서 안내에 다른 `--type`으로 다시 부르는 명령을 넣는다.
 - `--version`이 없으면 발령일(`ntarPmgDt`)이 가장 늦은 판을 고른다. 같은 날 판이 여럿이면 발령번호(`ntarPmgNo`, 숫자로 비교)가 가장 큰 판이다. 그래도 둘 이상이거나 발령일이 없거나 형식이 다르면 `source_format`(`unexpected_structure`)이다. 고른 판은 "최신 발령 판"이고 시행 중인지는 판정하지 않는다. 최신 판의 시행일이 비어 오고 `ntarEnfrCl`이 모든 판에서 `N`이었기 때문이다(source-interface.md 12절).

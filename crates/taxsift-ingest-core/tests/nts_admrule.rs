@@ -944,3 +944,32 @@ fn get_non_string_file_id_is_source_format_error() {
         assert!(is_unexpected_structure(&error), "{bad}: {error:?}");
     }
 }
+
+#[test]
+fn get_wrong_typed_optional_history_fields_are_source_format_errors() {
+    for (field, bad) in [
+        ("ntarPmgNo", json!(2764)),
+        ("ntarPmgNo", json!({"no": "2764"})),
+        ("ntarEnfrDt", json!(20260921)),
+        ("ntarEnfrDt", json!(["20260921"])),
+    ] {
+        let mut body = history();
+        rows(&mut body, "ASISTA011PR03", "ntarHsryInqrCtlDVOList")[1][field] = bad.clone();
+        let error = get(&[body, detail()], &hunryung()).unwrap_err();
+        assert!(is_unexpected_structure(&error), "{field}={bad}: {error:?}");
+    }
+}
+
+#[test]
+fn search_wrong_typed_optional_fields_are_source_format_errors() {
+    for (field, bad) in [
+        ("ntstJrsdDnoNm", json!(1)),
+        ("ntstSjtClCd", json!(9)),
+        ("ntstSjtClNm", json!({"name": "소득"})),
+    ] {
+        let mut body = sample_json("admrule-search-gosi-ganpyeon2");
+        rows(&mut body, "ASISTF001MR01", "notcFeldDVOList")[0][field] = bad.clone();
+        let error = search(&body, &search_request("간편장부 고시")).unwrap_err();
+        assert!(is_unexpected_structure(&error), "{field}={bad}: {error:?}");
+    }
+}
