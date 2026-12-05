@@ -2004,6 +2004,14 @@ fn versions_of_a_missing_law_id_is_not_found_law() {
 }
 
 #[test]
+fn versions_zero_total_with_rows_is_unexpected_structure() {
+    // totalCnt보다 많은 행이다. 없는 법령ID로 보면 안 된다(cli-spec.md 8절).
+    let client = versions_client(vec![lid_page(0, 1, &distinct_rows(2))]);
+
+    assert_unexpected_structure(client.versions("001561").unwrap_err());
+}
+
+#[test]
 fn versions_row_of_another_law_is_unexpected_structure() {
     let mut body = lid_sample("versions-eflaw-lid");
     body["LawSearch"]["law"][2]["법령ID"] = json!("003814");
