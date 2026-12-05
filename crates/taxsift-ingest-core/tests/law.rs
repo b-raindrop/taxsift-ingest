@@ -1510,6 +1510,28 @@ fn oc_echoed_in_a_model_field_is_rejected_not_returned() {
 }
 
 #[test]
+fn oc_with_a_space_echoed_as_an_encoded_plus_is_rejected_not_returned() {
+    // 공백은 폼 인코딩에서 `+`, 그 `+`를 다시 퍼센트 인코딩하면 `%2B`다. 풀고 난 뒤의 `+`도 공백으로 본다.
+    // 키에 리터럴 `+`와 공백이 함께 있으면 원래의 `+`(공백)와 `%2B`를 푼 `+`(리터럴)를 따로 읽어야 한다.
+    for (oc, echoed) in [
+        ("KEY PART", "KEY%2BPART"),
+        ("A+B C", "A%2BB+C"),
+        ("A+B C", "A%252BB%2BC"),
+    ] {
+        let mut body: Value =
+            serde_json::from_str(&sample("law-samples/search-law.response.json")).unwrap();
+        body["LawSearch"]["law"][0]["법령명한글"] = json!(format!("상속세 {echoed}"));
+        let fake = FakeTransport::new(vec![json_ok(&body.to_string())]);
+
+        let error = client_with_oc(oc, fake)
+            .search("상속세", 1, 10)
+            .unwrap_err();
+
+        assert_unexpected_structure(error);
+    }
+}
+
+#[test]
 fn oc_echoed_in_the_law_name_is_rejected_not_returned() {
     // 법령명은 다음 요청에 쓰지 않는다(#69). 원천이 되돌려 준 키가 든 이름은 결과로 내보내지 않는다.
     let mut doc: Value =
