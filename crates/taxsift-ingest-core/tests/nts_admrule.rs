@@ -930,3 +930,17 @@ fn get_non_string_body_cell_is_source_format_error() {
         assert!(is_unexpected_structure(&error), "{bad}: {error:?}");
     }
 }
+
+#[test]
+fn get_non_string_file_id_is_source_format_error() {
+    for bad in [
+        json!(300000000001230701u64),
+        json!({"id": "1"}),
+        json!(true),
+    ] {
+        let mut body = detail();
+        rows(&mut body, "ASISTA011PR02", "mndtAmstRuleDetailDVOList")[0]["fleId"] = bad.clone();
+        let error = get(&[history(), body], &hunryung()).unwrap_err();
+        assert!(is_unexpected_structure(&error), "{bad}: {error:?}");
+    }
+}

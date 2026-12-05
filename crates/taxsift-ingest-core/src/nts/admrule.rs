@@ -382,9 +382,11 @@ fn parse_detail(
         }
     }
     let name = text_field(first, "ntarNm").ok_or_else(bad)?;
-    let file_id = match text_field(first, "fleId") {
-        None => None,
-        Some(file_id) if is_digits(&file_id) => Some(file_id),
+    // 없거나 `null`·빈 문자열이면 첨부 없음. 문자열이 아니거나 숫자가 아니면 구조 오류다.
+    let file_id = match first.get("fleId") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(raw)) if raw.trim().is_empty() => None,
+        Some(Value::String(raw)) if is_digits(raw.trim()) => Some(raw.trim().to_string()),
         Some(_) => return Err(bad()),
     };
     let text = join_text(rows).ok_or_else(bad)?;
