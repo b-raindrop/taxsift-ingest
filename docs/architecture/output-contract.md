@@ -269,6 +269,7 @@
 | `law_document` | `law get` | `law`, `full_text`(5절). 1.6부터 `supplementary_provisions`, `amendment_text`, `revision_reason` |
 | `law_article` | `law article` | `law`, `article` |
 | `law_version_list` | `law versions` | `total`, `items[]` (`law_version`). 1.5부터 |
+| `law_article_history` | `law history` | `law`, `article`, `total`, `items[]`. 1.11 예정(#92) |
 
 `law_version_list`는 법령ID 하나의 시행본 목록이다(#53). `request`는 `{law_id}`다.
 
@@ -276,6 +277,36 @@
 - 시행본 하나는 (`law_serial_no`, `effective_date`)로 가리킨다. 같은 공포본이 시행일만 다른 두 행으로 오면 두 항목이다(예시 `law-versions.json`). 같은 시행일자에 공포본이 둘 이상일 수도 있다.
 - `total`은 `items`의 건수다. 받은 서로 다른 행 수가 원천 `totalCnt`와 정확히 같을 때만 출력하므로 원천 `totalCnt`와 같다. 끝까지 받지 못하거나 건수가 맞지 않으면 일부를 내지 않고 `source_format`(`unexpected_structure`)이다(cli-spec.md 8절). 법령ID가 없으면 `not_found`(`target` `law`)다.
 - 페이지를 나누지 않는다. 실측한 상속세 및 증여세법(`001561`)은 95건이었다(2026-11-23).
+
+`law_article_history`는 조문 하나의 변경 이력이다(#92, cli-spec.md 8절 `law history`). 1.11에서 더할 예정이고, 스키마·예시·`schema_version`은 CLI PR에서 올린다. `request`는 `{law_id, article}`다. `article`은 `law article`처럼 `제26조의2` 꼴로 정규화한 값이다. 최상위 `attribution`(`"법제처 국가법령정보센터"`)을 항상 넣는다.
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `law` | `{law_id, name}` | 아님 | 응답 최상위 `법령ID`, `법령명한글`. 이력 응답에는 `law_version`의 다른 값이 없어 이 둘만 둔다. `name`은 원천이 준 이름 그대로이고 지금 이름이 아닐 수 있다(개별소비세법 이력에 `특별소비세법`이 왔다) |
+| `article` | `{number, branch, label, jo}` | 아님 | 요청한 조문. 뜻은 `law_article.article`의 같은 이름 필드와 같다 |
+| `total` | 정수 | 아님 | `items`의 건수. `law_version_list`처럼 원천 `totalCnt`와 같을 때만 출력한다 |
+| `items[]` | 배열 | 아님 | 아래 |
+
+`items[]`의 필드:
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `effective_date` | 날짜 | 아님 | `조문정보.조문변경일`. 대개 이 조문이 바뀐 시행본의 시행일이다. 제정 행에는 공포일자가 온 예가 있다(cli-spec.md 8절) |
+| `law_serial_no` | 숫자 문자열 | 아님 | `법령정보.법령일련번호`. `effective_date`와 짝을 이루는 원천 값이다. 이 쌍은 대개 시행본 하나를 가리키지만, 시행본 목록(`law versions`)에 없는 쌍이 올 수 있고(제정 행) CLI는 대조하지 않는다 |
+| `change_reason` | 문자열 | 원천에 값이 없음 | `조문정보.변경사유` 원문(실측 값 `본조신설`, `조문변경`, `제정`). 조문을 삭제한 공포본의 행도 `조문변경`으로 온다 |
+| `promulgation_date` | 날짜 | 아님 | `법령정보.공포일자` |
+| `promulgation_no` | 문자열 | 아님 | `법령정보.공포번호`. 앞의 0 보존 |
+| `revision_type` | 문자열 | 원천에 값이 없음 | `법령정보.제개정구분명`(`일부개정`, `타법개정` 등) |
+| `law_effective_date` | 날짜 | 원천에 값이 없음 | `법령정보.시행일자`. 그 공포본의 시행일이다. 늦춰 시행한 조문이면 `effective_date`와 다르다(제26조의2 50행 가운데 12행) |
+| `law_kind` | 문자열 | 원천에 값이 없음 | `법령정보.법령구분명` |
+| `ministry` | `{code, name}` | 원천에 값이 없음 | `법령정보.소관부처코드`·`소관부처명` |
+
+- `items[]`는 `effective_date`, `promulgation_date`, `promulgation_no`(숫자로 비교) 오름차순이다. 셋이 같으면 원천 순서를 지킨다. 원천 순서는 조문변경일 순서가 아니어서 정렬한다(cli-spec.md 8절).
+- 같은 `effective_date`의 항목이 여럿일 수 있다(같은 날 시행된 공포본이 여럿, 제26조의2의 20210101은 3건). 합치지 않는다.
+- `조문링크`는 어떤 필드에도 넣지 않는다.
+- 개정 사건(공포본)은 (`promulgation_date`, `promulgation_no`)로 잇는다. 의안은 `bill_item.promulgation`의 공포일·공포번호와 대조한다.
+- 시행예정 시행본의 행도 들어 있어 `effective_date`가 오늘보다 뒤일 수 있다(개별소비세법 제20조의 20280101). 시행 여부는 호출하는 쪽이 날짜로 판단한다.
+- 이력이 0건이면 결과를 내지 않고 `not_found`다. 법령ID가 없으면 `target` `law`, 법령은 있고 조문이 없으면 `target` `article`이다(cli-spec.md 8절). 선택 키로 `law_id`, `article`을 넣는다.
 
 `law_document`의 `request`는 `{law_id, as_of, max_chars, offset, include}`다. `include`는 1.6부터 들어 있고, `--include`로 준 값을 중복 없이 `supplementary-provisions`, `amendment-text`, `revision-reason` 순서로 담는다. 주지 않았으면 `[]`다.
 
