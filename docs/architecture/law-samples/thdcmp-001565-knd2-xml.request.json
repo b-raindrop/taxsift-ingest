@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "thdCmp",
+    "type": "XML",
+    "knd": "2",
+    "ID": "001565"
+  },
+  "requested_at": "2026-12-05T22:21:50+09:00",
+  "http_status": 200,
+  "content_type": "text/xml;charset=UTF-8",
+  "response_bytes": 278860,
+  "note": "type=XML. 원본 278,860바이트. 기본정보·기준법령목록과 법률조문 앞부분의 요소 이름과 값이 JSON 응답과 같았다(전체 대조는 하지 않았다). 위임3단비교상세링크의 OC 자리에는 요청한 값이 그대로 왔다(JSON은 test). 구현은 JSON만 쓰므로 응답은 남기지 않았다"
+}

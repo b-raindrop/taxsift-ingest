@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawSearch.do",
+  "params": {
+    "OC": "***",
+    "target": "law",
+    "type": "JSON",
+    "query": "소득세법 시행령"
+  },
+  "requested_at": "2026-12-05T22:23:52+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 927,
+  "note": "현행법령 검색 '소득세법 시행령'. 1건(003956). 자르지 않았다"
+}

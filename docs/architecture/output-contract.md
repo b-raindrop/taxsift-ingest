@@ -270,6 +270,7 @@
 | `law_article` | `law article` | `law`, `article` |
 | `law_version_list` | `law versions` | `total`, `items[]` (`law_version`). 1.5부터 |
 | `law_article_history` | `law history` | `law`, `article`, `total`, `items[]`. 1.11부터 |
+| `law_delegation` | `law delegation` | `law`, `available`, `articles[]`. 1.12 예정(#100) |
 
 `law_version_list`는 법령ID 하나의 시행본 목록이다(#53). `request`는 `{law_id}`다.
 
@@ -307,6 +308,54 @@
 - 개정 사건(공포본)은 (`promulgation_date`, `promulgation_no`)로 잇는다. 의안은 `bill_item.promulgation`의 공포일·공포번호와 대조한다.
 - 시행예정 시행본의 행도 들어 있어 `effective_date`가 오늘보다 뒤일 수 있다(개별소비세법 제20조의 20280101). 시행 여부는 호출하는 쪽이 날짜로 판단한다.
 - 이력이 0건이면 결과를 내지 않고 `not_found`다. 법령ID가 없으면 `target` `law`, 법령은 있고 조문이 없으면 `target` `article`이다(cli-spec.md 8절). 선택 키로 `law_id`, `article`을 넣는다.
+
+`law_delegation`은 법률 조문이 위임한 시행령·시행규칙 조문, 곧 위임조문 3단비교다(#100, cli-spec.md 8절 `law delegation`). 1.12에서 더할 예정이고, 스키마·예시·`schema_version`은 CLI PR에서 올린다. `request`는 `{law_id, article}`다. `article`은 `law_article_history`처럼 `제20조` 꼴로 정규화한 값이고, `--article`이 없으면 `null`이다. 최상위 `attribution`(`"법제처 국가법령정보센터"`)을 항상 넣는다.
+
+**현행만 담는다.** 원천이 현행 법률의 비교만 주므로 기준일을 받지 않고, 하위 조문은 현행 조문을 가리킨다(law-interface.md 15절).
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `law` | 객체(아래) | 아님 | `기본정보` |
+| `available` | 불리언 | 아님 | `기본정보.삼단비교존재여부`. `Y`이면 `true`, `N`이면 `false` |
+| `articles[]` | 배열 | 아님 | `위임조문삼단비교.법률조문[]`을 법률 조문마다 모은 것(아래). `available`이 `false`이면 `[]` |
+
+`law`의 필드:
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `law_id` | 6자리 숫자 문자열 | 아님 | `법령ID` |
+| `law_serial_no` | 숫자 문자열 | 아님 | `법령일련번호` |
+| `name` | 문자열 | 아님 | `법령명` |
+| `promulgation_date` | 날짜 | 아님 | `공포일자` |
+| `promulgation_no` | 문자열 | 아님 | `공포번호`. 앞의 0 보존 |
+| `effective_date` | 날짜 | 아님 | `시행일자`. 3단비교가 기준으로 삼은 시행일이고, 같은 공포본의 현행 시행본 시행일과 다를 수 있다(소득세법 실측: `20260101`, 현행법령 검색은 `20260701`) |
+| `revision_type` | 문자열 | 원천에 값이 없음 | `제개정구분.content` |
+
+`articles[]`의 항목:
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `article` | `{number, branch, label, jo}` | 아님 | 법률 조문의 `조번호`·`조가지번호`. 뜻은 `law_article.article`의 같은 이름 필드와 같다 |
+| `decrees[]` | 배열 | 아님 | 이 조문이 위임한 시행령 조문. 항목은 `{article, rules[]}`이고, `article`은 아래 `delegated_article`, `rules[]`는 그 시행령 조문이 위임한 시행규칙 조문(`delegated_article`)이다 |
+| `direct_rules[]` | 배열 | 아님 | 시행령 조문 없이 온 시행규칙 조문(`delegated_article`). 법률이 시행규칙에 직접 위임한 조문으로 보인다 |
+
+`delegated_article`의 필드:
+
+| 필드 | 타입 | null | 원천 |
+|---|---|---|---|
+| `law_id` | 6자리 숫자 문자열 | 이름이 정확히 같은 현행 법령이 1건이 아님 | 원천에 없다. `law_name`으로 현행법령을 검색해 찾는다(cli-spec.md 8절) |
+| `law_name` | 문자열 | 아님 | `시행령조문.법령명`, `시행규칙조문.법령명`. 시행령 조문의 법령명이 빈 문자열이면 바로 앞 행과 같은 시행령 조문이고, 그 조문에 정한 법령명을 쓴다(빈 행이 이어져도 같은 값이다. 실측: 소득세법 제12조 → 시행령 제12조 4행). 시행규칙 조문의 빈 법령명은 받지 않는다(cli-spec.md 8절) |
+| `number` | 정수 | 아님 | `조번호` |
+| `branch` | 정수 | 가지 번호 없음(`00`) | `조가지번호` |
+| `label` | 문자열 | 아님 | `제15조의4`처럼 만든 표시 |
+| `jo` | 6자리 문자열 | 아님 | `조번호`와 `조가지번호`를 이은 값 |
+
+- `articles[]`는 원천 순서다. 같은 조문은 처음 나온 자리에 한 번만 두고, `decrees[]`, `rules[]`, `direct_rules[]`도 처음 나온 순서로 같은 조문을 한 번만 둔다. 위임한 조문이 없는 법률 조문도 빈 배열로 넣는다(`--article`이 없을 때).
+- `--article`이 있으면 `articles[]`는 그 조문 1건이다. 원천에 그 조문이 없으면 결과를 내지 않고 `not_found`(`target` `article`, 선택 키 `law_id`, `article`)다. `available`이 `false`이면 조문을 확인하지 않고 `[]`다.
+- `law_name`은 법률마다 다를 수 있다. 법인세법의 비교에 `소득세법 시행령` 조문이 1행 있었다(law-interface.md 15절).
+- 하위 조문을 읽으려면 `law article --law-id <law_id> --article <label>`을 부른다. `law_id`가 `null`이면 `law search <law_name>`으로 찾는다.
+- 원천의 장·절·관 제목, 하위 조문 제목, `위임3단비교상세링크`는 어떤 필드에도 넣지 않는다.
+- 행정규칙(고시 등) 위임은 담지 않는다. 위임조문 응답에 없다.
 
 `law_document`의 `request`는 `{law_id, as_of, max_chars, offset, include}`다. `include`는 1.6부터 들어 있고, `--include`로 준 값을 중복 없이 `supplementary-provisions`, `amendment-text`, `revision-reason` 순서로 담는다. 주지 않았으면 `[]`다.
 

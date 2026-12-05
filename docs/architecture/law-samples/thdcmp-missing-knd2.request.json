@@ -1,0 +1,16 @@
+{
+  "method": "GET",
+  "url": "https://www.law.go.kr/DRF/lawService.do",
+  "params": {
+    "OC": "***",
+    "target": "thdCmp",
+    "type": "JSON",
+    "knd": "2",
+    "ID": "999999"
+  },
+  "requested_at": "2026-12-05T22:23:21+09:00",
+  "http_status": 200,
+  "content_type": "application/json;charset=UTF-8",
+  "response_bytes": 0,
+  "note": "없는 법령ID(ID=999999). HTTP 200, Content-Type application/json이고 본문이 0바이트였다. 그래서 응답 파일이 없다"
+}
