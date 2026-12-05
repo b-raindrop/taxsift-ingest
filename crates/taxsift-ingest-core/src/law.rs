@@ -4,11 +4,15 @@
 //! 인증키를 쓰는 원천이라 응답을 캐시하지 않는다(cli-spec.md 12절). 저장하지 않으면 키가 디스크에 남을 길이 없다.
 
 mod case;
+mod delegation;
 mod text;
 
 pub use case::{
     CaseDocument, CaseItem, CaseScope, CaseSearchResult, CaseType, PriorDecision,
     normalize_case_number, validate_case_id, validate_case_search,
+};
+pub use delegation::{
+    DelegatedArticle, DelegatedDecree, DelegatingArticle, DelegationLaw, LawDelegation,
 };
 
 use std::rc::Rc;
@@ -229,7 +233,8 @@ pub fn jo(article: u16, branch: Option<u8>) -> String {
     format!("{article:04}{:02}", branch.unwrap_or(0))
 }
 
-fn article_label(article: u16, branch: Option<u8>) -> String {
+/// `제18조의2`처럼 만든 조문 표시(출력 계약 7절 `label`).
+pub fn article_label(article: u16, branch: Option<u8>) -> String {
     match branch {
         Some(b) => format!("제{article}조의{b}"),
         None => format!("제{article}조"),
@@ -439,6 +444,17 @@ impl<T: Transport> LawClient<T> {
 
     /// 법령명 부분 일치 검색(현행 법령, 공포일 기준).
     pub fn search(&self, query: &str, page: u32, limit: u32) -> Result<LawSearchResult, Error> {
+        self.search_page(query, page, limit)
+            .map(|(result, _)| result)
+    }
+
+    /// `search`와 같고, 호출한 쪽이 형식 오류를 만들 수 있게 응답을 함께 돌려준다.
+    fn search_page(
+        &self,
+        query: &str,
+        page: u32,
+        limit: u32,
+    ) -> Result<(LawSearchResult, Body), Error> {
         validate_search(query, page, limit)?;
         let body = self.fetch(
             "lawSearch.do",
@@ -456,10 +472,11 @@ impl<T: Transport> LawClient<T> {
             .collect::<Result<Vec<_>, _>>()?;
         self.reject_echoed_oc(&body, &items)?;
         let returned = u32::try_from(items.len()).map_err(|_| body.unexpected())?;
-        Ok(LawSearchResult {
+        let result = LawSearchResult {
             pagination: Pagination::new(page, limit, returned, Some(total)),
             items,
-        })
+        };
+        Ok((result, body))
     }
 
     /// 법령ID 하나의 시행본 목록(#53). 목록의 쪽 검증은 `version_rows`가 한다. 0건이면 없는 법령ID다.
@@ -673,9 +690,27 @@ impl<T: Transport> LawClient<T> {
     }
 
     /// 이력이 0건일 때 없는 쪽을 가린다. 없는 법령ID와 없는 조문의 이력 응답이 같아서(law-interface.md 14절)
-    /// 시행본 목록을 한 행만 받아 0건이면 `law`, 있으면 `article`이다.
+    /// 법령이 없으면 `law`, 있으면 `article`이다.
     fn missing_history_target(&self, law_id: &str, label: &str) -> Error {
-        let body = match self.fetch(
+        match self.law_exists(law_id) {
+            Ok(false) => Error::NotFound {
+                target: NotFoundTarget::Law {
+                    law_id: law_id.to_string(),
+                },
+            },
+            Ok(true) => Error::NotFound {
+                target: NotFoundTarget::Article {
+                    law_id: law_id.to_string(),
+                    article: label.to_string(),
+                },
+            },
+            Err(error) => error,
+        }
+    }
+
+    /// 시행본 목록을 한 행만 받아 법령ID가 있는지 본다.
+    fn law_exists(&self, law_id: &str) -> Result<bool, Error> {
+        let body = self.fetch(
             "lawSearch.do",
             &[
                 ("target", "eflaw"),
@@ -684,28 +719,13 @@ impl<T: Transport> LawClient<T> {
                 ("display", "1"),
                 ("page", "1"),
             ],
-        ) {
-            Ok(body) => body,
-            Err(error) => return error,
-        };
-        let (total, rows) = match search_rows(&body) {
-            Ok(found) => found,
-            Err(error) => return error,
-        };
+        )?;
+        let (total, rows) = search_rows(&body)?;
         // display=1로 받았으므로 건수가 0이면 행이 없고, 건수가 있으면 행이 하나다. 어긋나면 판정하지 않는다.
         match (total, rows.as_slice()) {
-            (0, []) => Error::NotFound {
-                target: NotFoundTarget::Law {
-                    law_id: law_id.to_string(),
-                },
-            },
-            (1.., [row]) if text_field(row, "법령ID") == Some(law_id) => Error::NotFound {
-                target: NotFoundTarget::Article {
-                    law_id: law_id.to_string(),
-                    article: label.to_string(),
-                },
-            },
-            _ => body.unexpected(),
+            (0, []) => Ok(false),
+            (1.., [row]) if text_field(row, "법령ID") == Some(law_id) => Ok(true),
+            _ => Err(body.unexpected()),
         }
     }
 
@@ -771,8 +791,14 @@ impl<T: Transport> LawClient<T> {
         self.fetch("lawService.do", &[("target", "eflaw"), ("ID", law_id)])
     }
 
-    /// 요청을 보내고 10절 순서로 판정한다. 인증키는 `OC` query로만 넣는다.
+    /// 요청을 보내고 10절 순서로 판정한다.
     fn fetch(&self, endpoint: &str, params: &[(&str, &str)]) -> Result<Body, Error> {
+        let response = self.send(endpoint, params)?;
+        self.judge(&response)
+    }
+
+    /// 요청을 보내고 판정하지 않은 응답을 돌려준다. 인증키는 `OC` query로만 넣는다.
+    fn send(&self, endpoint: &str, params: &[(&str, &str)]) -> Result<Response, Error> {
         let mut request = Request::get(format!(
             "{}/DRF/{endpoint}",
             self.base_url.trim_end_matches('/')
@@ -794,7 +820,7 @@ impl<T: Transport> LawClient<T> {
         {
             diagnostics.record_fetch_time(sent_at);
         }
-        self.judge(&response)
+        Ok(response)
     }
 
     fn judge(&self, response: &Response) -> Result<Body, Error> {
@@ -1003,28 +1029,40 @@ impl<T: Transport> LawClient<T> {
 const MAX_DECODE_ROUNDS: usize = 4;
 
 /// 문자열에 인증키가 들어 있는지. 그대로 든 경우와 퍼센트 인코딩(대소문자 모두, `+`는 공백, 여러 겹)으로
-/// 든 경우를 본다. `MAX_DECODE_ROUNDS`번 풀어도 아직 더 풀리는 값은 끝까지 확인하지 못했으므로
-/// 들어 있는 것으로 본다(오류에 남기지 않고 결과로 돌려주지 않는다).
+/// 든 경우를 본다. 겹마다 그 겹의 `+`를 리터럴로 읽는 경우와 공백으로 읽는 경우를 모두 따라간다
+/// (`%2B`를 풀어 나온 `+`는 그 겹에서는 리터럴이지만 바깥 겹에서는 공백일 수 있다). 따라갈 문자열은 겹마다
+/// 많아야 두 배라 `MAX_DECODE_ROUNDS`번이면 16개를 넘지 않는다. 그만큼 풀어도 아직 더 풀리는 값은
+/// 끝까지 확인하지 못했으므로 들어 있는 것으로 본다(오류에 남기지 않고 결과로 돌려주지 않는다).
 /// JSON의 `\uXXXX` 이스케이프는 값을 해석할 때 이미 풀리므로 해석한 문자열에 이 함수를 쓴다.
 pub(crate) fn text_leaks(text: &str, secret: &str) -> bool {
     if secret.is_empty() {
         return false;
     }
-    [text.to_string(), text.replace('+', " ")]
-        .into_iter()
-        .any(|mut form| {
-            for _ in 0..MAX_DECODE_ROUNDS {
-                if form.contains(secret) {
+    let mut forms = vec![text.to_string()];
+    for _ in 0..MAX_DECODE_ROUNDS {
+        let mut next: Vec<String> = Vec::new();
+        for form in &forms {
+            let spaced = form.contains('+').then(|| form.replace('+', " "));
+            for variant in std::iter::once(form).chain(spaced.as_ref()) {
+                if variant.contains(secret) {
                     return true;
                 }
-                let decoded = percent_decode(&form);
-                if decoded == form {
-                    return false;
+                let decoded = percent_decode(variant);
+                if decoded != *variant && !next.contains(&decoded) {
+                    next.push(decoded);
                 }
-                form = decoded;
             }
-            form.contains(secret) || percent_decode(&form) != form
-        })
+        }
+        if next.is_empty() {
+            return false;
+        }
+        forms = next;
+    }
+    forms.iter().any(|form| {
+        form.contains(secret)
+            || form.replace('+', " ").contains(secret)
+            || percent_decode(form) != *form
+    })
 }
 
 /// 퍼센트 인코딩을 푼다(`%2D`, `%2d` 모두). 잘못된 시퀀스는 그대로 둔다.
