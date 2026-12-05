@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/b-raindrop/taxsift-ingest/blob/main/docs/architecture/schemas/output.schema.json",
   "title": "taxsift-ingest output",
-  "description": "taxsift-ingest의 JSON 출력 계약 1.x(현재 1.9). 성공은 stdout, 오류(kind=error)는 stderr에 한 줄로 쓴다. 모든 문서에 선택 필드 diagnostics(1.2부터 CLI가 항상 쓴다)가 올 수 있다. 설명: docs/architecture/output-contract.md",
+  "description": "taxsift-ingest의 JSON 출력 계약 1.x(현재 1.10). 성공은 stdout, 오류(kind=error)는 stderr에 한 줄로 쓴다. 모든 문서에 선택 필드 diagnostics(1.2부터 CLI가 항상 쓴다)가 올 수 있다. 설명: docs/architecture/output-contract.md",
   "oneOf": [
     { "$ref": "#/$defs/search_result" },
     { "$ref": "#/$defs/document_result" },
@@ -182,6 +182,17 @@
         }
       },
       "then": { "required": ["attribution"] }
+    },
+    {
+      "description": "1.10부터 판례·헌재결정례 본문(case_document)에 prior_decisions가 항상 들어 있다. 1.7~1.9 출력에는 없으므로 선택으로 둔다(minor는 기존 출력과 호환된다).",
+      "if": {
+        "required": ["kind", "schema_version"],
+        "properties": {
+          "kind": { "const": "case_document" },
+          "schema_version": { "not": { "enum": ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9"] } }
+        }
+      },
+      "then": { "required": ["prior_decisions"] }
     }
   ],
   "$defs": {
@@ -762,27 +773,45 @@
         "referenced_provisions": { "$ref": "#/$defs/law_text_part" },
         "referenced_cases": { "$ref": "#/$defs/law_text_part" },
         "target_provisions": { "oneOf": [{ "$ref": "#/$defs/law_text_part" }, { "type": "null" }] },
+        "prior_decisions": {
+          "oneOf": [{ "type": "array", "items": { "$ref": "#/$defs/prior_decision" } }, { "type": "null" }]
+        },
         "full_text": { "$ref": "#/$defs/full_text" },
         "attribution": { "$ref": "#/$defs/attribution" }
       },
       "allOf": [
         {
-          "description": "target_provisions(심판대상조문)는 헌법재판소 결정에만 있다. 법원 판결은 null이다. case.type은 request.type과 같다.",
+          "description": "target_provisions(심판대상조문)는 헌법재판소 결정에만 있다. 법원 판결은 null이다. prior_decisions는 법원 판결만 배열이고 헌법재판소 결정은 null이다. case.type은 request.type과 같다.",
           "if": { "properties": { "request": { "properties": { "type": { "const": "constitutional" } } } } },
           "then": {
             "properties": {
               "target_provisions": { "type": "object" },
+              "prior_decisions": { "type": "null" },
               "case": { "properties": { "type": { "const": "constitutional" } } }
             }
           },
           "else": {
             "properties": {
               "target_provisions": { "type": "null" },
+              "prior_decisions": { "type": "array" },
               "case": { "properties": { "type": { "const": "court" } } }
             }
           }
         }
       ]
+    },
+    "prior_decision": {
+      "description": "판결문 머리의 전심 표지 하나(#89). 표지 뒤 글자를 나누지 못하면 court·date·case_number가 모두 null이고 text만 남는다.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "text", "court", "date", "case_number"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1 },
+        "text": { "type": "string", "minLength": 1 },
+        "court": { "type": ["string", "null"], "minLength": 1 },
+        "date": { "oneOf": [{ "$ref": "#/$defs/date" }, { "type": "null" }] },
+        "case_number": { "type": ["string", "null"], "minLength": 1 }
+      }
     },
     "bill_id": { "type": "string", "pattern": "^(?:(?:PRC|ARC|GOV)_[A-Z0-9]{30}|[0-9]{1,10})$" },
     "bill_no": { "type": "string", "pattern": "^[0-9]+$" },

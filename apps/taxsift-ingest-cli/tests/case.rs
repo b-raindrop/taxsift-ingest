@@ -935,3 +935,178 @@ fn text_court_case_search_shows_the_court_name_column() {
         run.outcome.stdout
     );
 }
+
+// ---------- 전심 표지(#89) ----------
+
+/// `case get --type court --id <id>`의 `prior_decisions`.
+fn prior_decisions_of(sample_name: &str, id: &str) -> Value {
+    let run = run_law(
+        &["case", "get", "--type", "court", "--id", id],
+        detail(sample_name),
+    );
+    success(&run)["prior_decisions"].clone()
+}
+
+fn prior(label: &str, text: &str, court: &str, iso: &str, raw: &str, number: &str) -> Value {
+    json!({"label": label, "text": text, "court": court,
+        "date": {"value": iso, "raw": raw}, "case_number": number})
+}
+
+#[test]
+fn court_get_reads_the_prior_decision_markers_in_the_head_of_the_text() {
+    // law-precedent-interface.md 13절과 law-samples/prec-get-{appeal,prior}-* 표본의 머리 표지.
+    let cases = [
+        (
+            "prec-get-appeal-2021du59908",
+            "609463",
+            json!([prior(
+                "원심판결",
+                "수원고법 2021. 11. 5. 선고 2021누10237 판결",
+                "수원고법",
+                "2021-11-05",
+                "2021. 11. 5.",
+                "2021누10237"
+            )]),
+        ),
+        (
+            "prec-get-appeal-2021nu10237",
+            "611991",
+            json!([prior(
+                "제1심판결",
+                "수원지방법원 2020. 12. 24. 선고 2019구합72985 판결",
+                "수원지방법원",
+                "2020-12-24",
+                "2020. 12. 24.",
+                "2019구합72985"
+            )]),
+        ),
+        (
+            "prec-get-prior-2025ma7481",
+            "624879",
+            json!([prior(
+                "원심결정",
+                "의정부지법 2025. 7. 29. 자 2025나202547 결정",
+                "의정부지법",
+                "2025-07-29",
+                "2025. 7. 29.",
+                "2025나202547"
+            )]),
+        ),
+        (
+            "prec-get-prior-2024no3084",
+            "624007",
+            json!([prior(
+                "환송 전 당심판결",
+                "의정부지법 2021. 9. 30. 선고 2020노3230 판결",
+                "의정부지법",
+                "2021-09-30",
+                "2021. 9. 30.",
+                "2020노3230"
+            )]),
+        ),
+        ("prec-get-appeal-2019guhap72985", "611993", json!([])),
+    ];
+    for (name, id, expected) in cases {
+        assert_eq!(prior_decisions_of(name, id), expected, "{name}");
+    }
+}
+
+#[test]
+fn a_prior_marker_that_does_not_parse_keeps_the_text_and_nulls_the_parts() {
+    let mut body: Value = serde_json::from_str(&law_sample("prec-get-supreme")).unwrap();
+    body["PrecService"]["판례내용"] = json!(
+        "【원고, 피상고인】 ○○○<br/>【원심판결】  서울고법 판결   <br/>【주    문】<br/>상고를 기각한다."
+    );
+    let run = run_law(
+        &["case", "get", "--type", "court", "--id", "618305"],
+        vec![json_response(&body.to_string())],
+    );
+    assert_eq!(
+        success(&run)["prior_decisions"],
+        json!([{"label": "원심판결", "text": "서울고법 판결", "court": null,
+            "date": null, "case_number": null}])
+    );
+}
+
+/// 머리 표지 한 줄만 바꾼 판결 본문으로 `case get`을 돌려 `prior_decisions`를 받는다.
+fn prior_decisions_for_marker(marker_line: &str) -> Value {
+    let mut body: Value = serde_json::from_str(&law_sample("prec-get-supreme")).unwrap();
+    body["PrecService"]["판례내용"] = json!(format!(
+        "【원고】 ○○○<br/>{marker_line}<br/>【주    문】<br/>상고를 기각한다."
+    ));
+    let run = run_law(
+        &["case", "get", "--type", "court", "--id", "618305"],
+        vec![json_response(&body.to_string())],
+    );
+    success(&run)["prior_decisions"].clone()
+}
+
+#[test]
+fn a_prior_marker_whose_case_number_or_court_is_not_one_keeps_only_the_text() {
+    // 사건번호 전체가 `연도 4자리 + 한글 사건부호 + 번호`(병합 사건은 쉼표로 이은 번호와 `(병합)`)여야 하고,
+    // 법원 이름은 `법`이나 `법원`으로 끝나야 한다.
+    for text in [
+        "서울고법 2021. 11. 5. 선고 확인 불가 판결",
+        "서울고법 2021. 11. 5. 선고 20누1234 판결",
+        "서울고법 2021. 11. 5. 선고 2020누1 확인 불가 판결",
+        "서울고법 2021. 11. 5. 선고 2020누1234, 판결",
+        "어딘가 2021. 11. 5. 선고 2020누1234 판결",
+    ] {
+        assert_eq!(
+            prior_decisions_for_marker(&format!("【원심판결】 {text}")),
+            json!([{"label": "원심판결", "text": text, "court": null,
+                "date": null, "case_number": null}]),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn prior_date_raw_and_case_number_keep_the_source_spacing() {
+    let text = "서울고법 2021.  11. 5. 선고 2020누1234,  2020누1235(병합) 판결";
+    assert_eq!(
+        prior_decisions_for_marker(&format!("【원심판결】 {text}")),
+        json!([{"label": "원심판결", "text": text, "court": "서울고법",
+            "date": {"value": "2021-11-05", "raw": "2021.  11. 5."},
+            "case_number": "2020누1234,  2020누1235(병합)"}])
+    );
+}
+
+#[test]
+fn a_merged_case_number_with_a_short_second_number_is_kept_whole() {
+    // loom 카탈로그의 `대법원 2009두23617,23624` 같은 병합 표기.
+    let text = "서울고법 2009. 7. 9. 선고 2008누12345,23624 판결";
+    assert_eq!(
+        prior_decisions_for_marker(&format!("【원심판결】 {text}"))[0]["case_number"],
+        "2008누12345,23624"
+    );
+}
+
+#[test]
+fn markers_after_the_order_are_not_prior_decisions() {
+    // 주문 뒤(이유 등)에 같은 모양의 표지가 와도 전심으로 읽지 않는다.
+    let mut body: Value = serde_json::from_str(&law_sample("prec-get-supreme")).unwrap();
+    body["PrecService"]["판례내용"] = json!(
+        "【원고】 ○○○<br/>【주    문】<br/>청구를 기각한다.<br/>【이    유】<br/>【원심판결】 서울고법 2021. 10. 1. 선고 2020누47436 판결"
+    );
+    let run = run_law(
+        &["case", "get", "--type", "court", "--id", "618305"],
+        vec![json_response(&body.to_string())],
+    );
+    assert_eq!(success(&run)["prior_decisions"], json!([]));
+}
+
+#[test]
+fn constitutional_get_has_no_prior_decisions() {
+    let run = run_law(
+        &["case", "get", "--type", "constitutional", "--id", "17614"],
+        detail("detc-get-tax"),
+    );
+    let value = success(&run);
+    // 키가 없는 것과 구별한다. 헌재 결정은 읽지 않는 유형이라 null이다.
+    assert!(
+        value.as_object().unwrap().contains_key("prior_decisions"),
+        "{value}"
+    );
+    assert_eq!(value["prior_decisions"], Value::Null);
+}

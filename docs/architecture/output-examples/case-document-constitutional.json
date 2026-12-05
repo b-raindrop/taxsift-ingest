@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.9",
+  "schema_version": "1.10",
   "kind": "case_document",
   "source": "law.go.kr",
   "request": {
@@ -41,6 +41,7 @@
     "status": "provided",
     "text": "구 소득세법(2003. 12. 30. 법률 제7006호로 개정되고, 2009. 12. 31. 법률 제9897호로 개정되기 전의 것) 제104조 제1항 제2호의3소득세법(2009. 12. 31. 법률 제9897호로 개정된 것) 제104조 제1항 제4호"
   },
+  "prior_decisions": null,
   "full_text": {
     "offset": 0,
     "status": "provided",

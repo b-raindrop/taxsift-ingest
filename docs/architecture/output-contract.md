@@ -31,7 +31,7 @@
 
 | 필드 | 타입 | 필수 | 의미 |
 |---|---|---|---|
-| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.9"`이다(11절) |
+| `schema_version` | 문자열 | 예 | 이 계약의 버전. 지금은 `"1.10"`이다(11절) |
 | `kind` | 문자열 | 예 | `search_result`, `document`, `law_search_result`, `law_document`, `law_article`, `law_version_list`, `case_search_result`, `case_document`, `capabilities`, `cache_result`, `error` 중 하나. 1.8부터 `bill_search_result`, `bill_document`(7절 "의안", #74 예정) |
 | `source` | 문자열 | `capabilities`·`cache_result`·`error` 제외 필수 | `taxlaw.nts.go.kr` 또는 `law.go.kr`. 1.8부터 `open.assembly.go.kr`(`bill`) |
 | `request` | 객체 | `capabilities`·`cache_result`·`error` 제외 필수 | 실제로 실행한 요청. 기본값을 채우고 입력을 정규화한 값이다. 에이전트는 이 값으로 다음 페이지나 이어 읽기 명령을 만든다 |
@@ -323,7 +323,7 @@
 | `kind` | 명령 | 본문 필드 |
 |---|---|---|
 | `case_search_result` | `case search` | `pagination`(6절), `items[]`(`case_item`) |
-| `case_document` | `case get` | `case`(`case_item`), `holdings`, `summary`, `referenced_provisions`, `referenced_cases`, `target_provisions`, `full_text`(5절) |
+| `case_document` | `case get` | `case`(`case_item`), `holdings`, `summary`, `referenced_provisions`, `referenced_cases`, `target_provisions`, `prior_decisions`(1.10부터), `full_text`(5절) |
 
 `request`:
 - `case_search_result`: `{type, query, scope, page, limit}`. `query`는 앞뒤 공백을 지운 값, `scope`는 `name` 또는 `body`다.
@@ -351,9 +351,14 @@
 | `referenced_provisions` | `참조조문` | `참조조문` |
 | `referenced_cases` | `참조판례` | `참조판례` |
 | `target_provisions` | 항상 `null`(원천에 없는 항목) | `심판대상조문` |
+| `prior_decisions` | `판례내용` 머리의 전심 표지(아래). 1.10부터 | 항상 `null`(읽지 않는다) |
 | `full_text` | `판례내용` | `전문` |
 
 - `full_text`는 5절 구조이고 `--max-chars`·`--offset`을 적용한다. 5절 규칙대로 원천에 `판례내용`·`전문` 필드가 없거나 `null`이면 `not_provided`, 빈 문자열이면 `provided`이고 `total_chars`는 0이다. 다른 항목은 자르지 않는다. 공보에 실리지 않은 판결은 `판결요지`·`참조판례`가 빈 문자열로 와서 `not_provided`다(law-precedent-interface.md 6절).
+- `prior_decisions`(#89)는 법원 판결 본문 머리의 표지 가운데 이름이 `판결`이나 `결정`으로 끝나는 것(【원심판결】, 【원심결정】, 【제1심판결】, 【환송 전 당심판결】 등)을 원천 순서대로 담은 배열이다. 줄 정리를 마친 전체 본문에서 읽고(`--max-chars`·`--offset`과 관계없다), 【주문】이나 【이유】 표지에서 멈춘다. 표지가 없거나 본문이 없으면 빈 배열이다. 항목은 `{label, text, court, date, case_number}`다.
+  - `label`은 【】 안의 글자에서 연속 공백을 하나로 줄인 값, `text`는 표지 뒤 글자에서 앞뒤 공백을 지운 값이다. 표지 뒤 글자가 없으면 넣지 않는다.
+  - `text`가 `<법원> <연>. <월>. <일>. 선고|자 <사건번호> 판결|결정` 모양이면 `court`, `date`(`{value, raw}`), `case_number`를 채운다. 법원은 첫 낱말이고 `법`이나 `법원`으로 끝나야 한다(`수원고법` 같은 줄임말을 원문 그대로 둔다). 사건번호는 전체가 `<연도 4자리><한글 사건부호><번호>` 형식이어야 한다(`2021누10237`). 병합 사건은 쉼표(뒤 공백 허용)로 같은 형식이나 번호만 더 이을 수 있고, 각 번호 뒤에 `(병합)`이 붙을 수 있다(`2008누12345,23624`, `2020누1234, 2020누1235(병합)`). `date.raw`와 `case_number`는 원문의 공백까지 그대로 둔 부분 문자열이다. 한 곳이라도 맞지 않거나 날짜가 달력에 없으면 셋 모두 `null`이고 `text`만 남는다. 법원 이름을 바꾸거나 사건번호를 고쳐 쓰지 않는다.
+  - 나눈 값에도 인증키 반사 검사(cli-spec.md 12절 "캐시 동작")를 한다. 날짜를 `YYYY-MM-DD`로 바꾼 값이 키와 같으면 결과를 돌려주지 않고 `source_format`이다.
 - 0바이트 응답 본문은 위의 "본문 없음"과 다르다. JSON이 아니므로 `source_format`(`not_json`)이다(cli-spec.md 8절).
 - `case_search_result`의 `pagination.total`은 원천 `totalCnt`(문자열을 정수로 바꾼 값)다. `has_more`·`next_page`는 6절 규칙을 따른다.
 - 목록과 본문의 상세 링크에는 `OC` 값이 들어 있어 어떤 필드에도 넣지 않는다. `case_item`에는 `url`이 없다.
@@ -509,10 +514,10 @@
 
 ## 11. 버전과 호환성
 
-- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.9이다(변경 기록 참고).
+- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.10이다(변경 기록 참고).
 - minor를 올리는 변경: 선택 필드나 객체 안의 키 추가, enum 값 추가(`kind`, `error.code`, 자료 유형 등), `null`만 오던 필드에 다른 타입 추가(`attachments`).
 - major를 올리는 변경: 필드 삭제·이름 변경, 타입 변경, 필드 의미 변경, 종료 코드 대응 변경.
-- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`, 1.2의 `config.cache_dir`, 1.3의 `decision_type_name`·`instance`, 1.4의 `request.related_offset`·`related_limit`와 `related_documents.offset`·`returned`·`next_offset`, 1.6의 법령 전문 `request.include`와 `supplementary_provisions`·`amendment_text`·`revision_reason`, 1.8의 `config.assembly_key`가 이 경우다). 새 `kind`(1.5의 `law_version_list`, 1.7의 `case_search_result`·`case_document`, 1.8의 `bill_search_result`·`bill_document`)는 이전 출력에 없던 것이라 스키마가 `kind`와 버전 조합으로 거른다. 1.7의 두 `kind`는 1.0~1.6으로, 1.8의 두 `kind`는 1.0~1.7로 표시한 문서에 오면 거절한다.
+- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`, 1.2의 `config.cache_dir`, 1.3의 `decision_type_name`·`instance`, 1.4의 `request.related_offset`·`related_limit`와 `related_documents.offset`·`returned`·`next_offset`, 1.6의 법령 전문 `request.include`와 `supplementary_provisions`·`amendment_text`·`revision_reason`, 1.8의 `config.assembly_key`, 1.9의 국세 `attribution`, 1.10의 `case_document.prior_decisions`가 이 경우다). 새 `kind`(1.5의 `law_version_list`, 1.7의 `case_search_result`·`case_document`, 1.8의 `bill_search_result`·`bill_document`)는 이전 출력에 없던 것이라 스키마가 `kind`와 버전 조합으로 거른다. 1.7의 두 `kind`는 1.0~1.6으로, 1.8의 두 `kind`는 1.0~1.7로 표시한 문서에 오면 거절한다.
 - 오류 상세에 더한 값은 `kind`와 달리 버전으로 거르지 않는다. 1.7의 `not_found.details.target` 값 `case`, `ambiguous`·`lookup_incomplete`의 `candidates[]`에 오는 `case_item`, `lookup_incomplete.checked[].collection` 값 `prec`·`detc`는 1.0~1.6으로 표시한 오류 문서에도 스키마가 받는다. 1.8의 `not_found.details.target` 값 `bill`, `source_auth`·`source_error`·`source_format`·`network`의 `source` 값 `open.assembly.go.kr`, `source_error.details.source_result`도 같다. enum 값과 후보 모양의 추가를 minor 변경으로 보는 위 정책을 따른 것이다. 버전으로 거르는 것은 새 `kind`뿐이다.
 - 에이전트는 모르는 필드를 무시하고, 모르는 enum 값은 "알 수 없음"으로 처리한다. 모르는 `error.code`는 `exit_code`와 `retryable`로 판단한다.
 - 스키마는 `additionalProperties: false`로 엄격하게 둔다. 구현이 계약에 없는 필드를 내보내면 #5의 검증 테스트가 실패해야 하기 때문이다. 필드를 추가할 때는 스키마와 이 문서를 함께 고치고 minor를 올린다.
@@ -532,6 +537,7 @@
 | 1.7 | 판례·헌재결정례(#60). 명령 `case search`, `case get`과 새 `kind` `case_search_result`(`request`, `pagination`, `items[]`), `case_document`(`request`, `case`, `holdings`, `summary`, `referenced_provisions`, `referenced_cases`, `target_provisions`, `full_text`)를 더했다. 두 `kind`는 최상위 `attribution`을 항상 담는다. `items[]`와 `case`는 새 구조 `case_item`이다. 새 `kind`라 이전 출력에는 영향이 없다. 오류 상세에서 `not_found.target`에 `case`를, `ambiguous`와 `lookup_incomplete`의 `candidates[]`에 `case_item`을(국세 후보 구조와 둘 중 하나), `lookup_incomplete.checked[].collection`에 `prec`·`detc`를 더했다. 국세 후보에 `produced_date`·`producing_org`를 요구하는 1.3 규칙은 국세 후보에만 걸린다. `capabilities`에 명령 `case search`, `case get`과 `types[]`의 그룹 `case`(`court`, `constitutional`)가 생겼다. 예시 `case-search.json`, `case-document.json`, `case-document-constitutional.json`, `error-case-ambiguous.json`을 더했고, 예시 파일은 모두 `"1.7"`이다 |
 | 1.8 | 의안(#74). 명령 `bill search`, `bill get`과 새 `kind` `bill_search_result`(`request`, `pagination`, `items[]`), `bill_document`(`request`, `bill`, `process`, `report_links`, `proposal_reason`, `meetings`, `merged_bills`)를 더했다. 두 `kind`는 `source` `open.assembly.go.kr`과 최상위 `attribution` `"열린국회정보"`를 항상 담는다. `items[]`와 `bill`은 새 구조 `bill_item`이다. `bill get`의 `request.include`에 든 항목만 객체이고 나머지는 `null`인지 스키마가 확인한다. 새 `kind`라 이전 출력에는 영향이 없다. 오류 상세에서 `not_found.target`에 `bill`을, `source_auth.source`와 다른 원천 오류의 `source`에 `open.assembly.go.kr`을, `source_error`에 선택 키 `source_result`를 더했다. `capabilities`에 명령 `bill search`, `bill get`과 `config.assembly_key`가 생겼다. `config.assembly_key`는 1.8부터 필수다. `bill`은 `--type`이 없어 `types[]`는 그대로다. 예시 `bill-search.json`, `bill-document.json`, `bill-document-merged.json`, `error-bill-unsupported.json`을 더했고, 예시 파일은 모두 `"1.8"`이다 |
 | 1.9 | 국세 출력의 출처 표시(#88). `search_result`와 `document`에 최상위 `attribution`(`"국세청 국세법령정보시스템"`)을 더했다. 1.9부터 필수이고 1.0~1.8 출력에는 없어도 된다. `--format text`의 국세 출력도 법령·의안처럼 마지막 줄에 출처를 쓴다. 오류, `capabilities`, `cache_result`는 바뀌지 않았다. 예시는 모두 `schema_version`을 1.9로 올렸고, 국세 예시 5개(`search-inquiry.json`, `search-empty.json`, `document-*.json`)에 `attribution`을 넣었다 |
+| 1.10 | 판결문 머리의 전심 표지(#89). `case_document`에 `prior_decisions`를 더했다. 법원 판결은 배열(항목 `prior_decision`: `label`, `text`, `court`, `date`, `case_number`), 헌법재판소 결정은 `null`이다. 1.10부터 필수이고 1.7~1.9 출력에는 없어도 된다. 다른 `kind`는 바뀌지 않았다. 예시는 모두 `schema_version`을 1.10으로 올렸고, `case-document.json`에 항목 1개, `case-document-constitutional.json`에 `null`을 넣었다 |
 
 ## 12. 예시
 
@@ -552,7 +558,7 @@
 | `capabilities.json` | `capabilities` | stdout | 0 | cli-spec.md에서 만든 값. `cli_version`은 예시 값. `diagnostics`는 읽기 없음(0, `none`) |
 | `cache-clear.json` | `cache clear` | stdout | 0 | 가상. 경로는 예시 값 |
 | `case-search.json` | `case search 상속세 --type constitutional --scope body --limit 3` | stdout | 0 | 실측 표본(`detc-search-body-text`). `retrieved_at`은 예시 값이다. 두 번째 행의 `종국일자` `"0"`은 `value`가 `null`인 날짜의 예다 |
-| `case-document.json` | `case get --type court --id 618305 --max-chars 100` | stdout | 0 | 실측 표본(`prec-get-supreme`). 판결요지·참조판례가 빈 문자열이라 `not_provided`이고 `target_provisions`는 `null`이다. 본문은 표본에서 이미 줄였다 |
+| `case-document.json` | `case get --type court --id 618305 --max-chars 100` | stdout | 0 | 실측 표본(`prec-get-supreme`). 판결요지·참조판례가 빈 문자열이라 `not_provided`이고 `target_provisions`는 `null`이다. `prior_decisions`는 본문 머리의 【원심판결】 1건이다. 본문은 표본에서 이미 줄였다 |
 | `case-document-constitutional.json` | `case get --type constitutional --id 17614 --max-chars 120` | stdout | 0 | 실측 표본(`detc-get-tax`). `summary`는 `결정요지`, `target_provisions`는 `심판대상조문`이다 |
 | `bill-search.json` | `bill search "상속세 및 증여세법" --assembly 21 --result passed` | stdout | 0 | 실측 표본(`allbill-result-passed`, 4건). `retrieved_at`은 예시 값이다 |
 | `bill-document.json` | `bill get --id PRC_U2N2E0T7Y0I5C1L3X5C1S2U4O6H0C8 --include proposal-reason --include meetings --include merged-bills` | stdout | 0 | 실측 표본(`receipt-jongbu`, `allbill-jongbu`, `summary-jongbu`, `judge-conf-keyed`). 대안이 아니어서 반영된 의안은 결과 없음(`INFO-200`)으로 `{total: 0, items: []}`이다 |
