@@ -27,8 +27,10 @@ fn main() {
     let (commit, dirty) = match head(&git) {
         Some(commit) => (commit, dirty(&git)),
         None => {
-            // 나중에 저장소가 생기면 다시 돌게 한다. `.git`이 없으면 cargo가 매번 다시 돌린다.
+            // 나중에 저장소가 생기거나 git을 찾을 수 있게 되면 다시 돌게 한다.
+            // `.git`이 없으면 cargo가 매번 다시 돌린다. PATH는 커밋을 모를 때만 보므로 평소 빌드에는 영향이 없다.
             println!("cargo:rerun-if-changed={}", git.root.join(".git").display());
+            println!("cargo:rerun-if-env-changed=PATH");
             (String::new(), None)
         }
     };
