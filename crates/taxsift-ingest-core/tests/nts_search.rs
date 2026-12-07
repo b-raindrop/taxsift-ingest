@@ -482,6 +482,32 @@ fn search_items_and_pagination_match_output_schema_defs() {
 }
 
 #[test]
+fn search_items_carry_the_producing_org_with_its_code_table_name() {
+    let mut body: Value = serde_json::from_str(&sample_json("search-inquiry-page1")).unwrap();
+    let rows = &mut body["data"]["ASIPDI002PR01"]["body"];
+    // 재정경제부 해석(출처기관 06)과 출처기관이 빈 행
+    rows[0]["dcm"]["NTST_DCM_SRCS_ORGN_CL_CD"] = json!("06");
+    rows[1]["dcm"]["NTST_DCM_SRCS_ORGN_CL_CD"] = json!("");
+    let result = search_with(&body.to_string(), &request("상속주택")).unwrap();
+    let org = result.items[0].producing_org.as_ref().unwrap();
+    assert_eq!(
+        (org.code.as_str(), org.name.as_deref()),
+        ("06", Some("재정경제부"))
+    );
+    assert_eq!(result.items[1].producing_org, None);
+    for item in &result.items {
+        assert_matches_schema_def(&serde_json::to_value(item).unwrap(), "nts_search_item");
+    }
+    // 표본 그대로면 국세청(01)이다.
+    let plain = search_with(&sample_json("search-inquiry-page1"), &request("상속주택")).unwrap();
+    let org = plain.items[0].producing_org.as_ref().unwrap();
+    assert_eq!(
+        (org.code.as_str(), org.name.as_deref()),
+        ("01", Some("국세청"))
+    );
+}
+
+#[test]
 fn nts_type_from_code_roundtrips_all_types() {
     for (code, name, group) in [
         ("02", "inquiry", Group::Ruling),

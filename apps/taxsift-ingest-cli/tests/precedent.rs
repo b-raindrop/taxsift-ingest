@@ -121,7 +121,7 @@ fn each_precedent_type_is_returned_by_get_with_outcome_instance_and_producer() {
             "notice_only",
             "국승",
             json!({"code": "05", "name": "1심"}),
-            json!({"code": "51", "name": null}),
+            json!({"code": "51", "name": "지방법원"}),
         ),
     ];
     for (id, file, value, conclusion, decision, instance, org) in cases {

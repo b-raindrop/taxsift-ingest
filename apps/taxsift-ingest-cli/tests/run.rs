@@ -1445,7 +1445,7 @@ fn law_get_include_returns_whole_requested_parts_deduplicated_in_a_fixed_order()
         extras_law_responses(&extras_sample()),
     );
     let value = success(&run);
-    assert_eq!(value["schema_version"], "1.14");
+    assert_eq!(value["schema_version"], "1.15");
     assert_eq!(
         value["request"]["include"],
         serde_json::json!(["supplementary-provisions", "revision-reason"])
@@ -2271,7 +2271,7 @@ fn nts_json_outputs_carry_the_nts_attribution() {
             value["attribution"], "국세청 국세법령정보시스템",
             "{args:?}"
         );
-        assert_eq!(value["schema_version"], "1.14", "{args:?}");
+        assert_eq!(value["schema_version"], "1.15", "{args:?}");
     }
 }
 
@@ -2608,7 +2608,7 @@ fn schema_version_is_one_point_twelve_in_every_output_kind() {
         ("capabilities", &caps),
         ("error", &error),
     ] {
-        assert_eq!(value["schema_version"], "1.14", "{kind}");
+        assert_eq!(value["schema_version"], "1.15", "{kind}");
     }
 }
 

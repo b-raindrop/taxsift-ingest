@@ -1,0 +1,77 @@
+{
+  "status": "SUCCESS",
+  "data": {
+    "ACMCMA001MR01": [
+      {
+        "cmnClsfCd": "19425",
+        "cmCodeDVOList": [
+          {
+            "cdVval": "01",
+            "cdVvalKrnNm": "국세청",
+            "cmnClsfCd": "19425"
+          },
+          {
+            "cdVval": "02",
+            "cdVvalKrnNm": "기획재정부",
+            "cmnClsfCd": "19425"
+          },
+          {
+            "cdVval": "03",
+            "cdVvalKrnNm": "법제처",
+            "cmnClsfCd": "19425"
+          },
+          {
+            "cdVval": "04",
+            "cdVvalKrnNm": "조세심판원",
+            "cmnClsfCd": "19425"
+          },
+          {
+            "cdVval": "05",
+            "cdVvalKrnNm": "감사원",
+            "cmnClsfCd": "19425"
+          },
+          {
+            "cdVval": "06",
+            "cdVvalKrnNm": "재정경제부",
+            "cmnClsfCd": "19425"
+          },
+          {
+            "cdVval": "51",
+            "cdVvalKrnNm": "지방법원",
+            "cmnClsfCd": "19425"
+          },
+          {
+            "cdVval": "52",
+            "cdVvalKrnNm": "행정법원",
+            "cmnClsfCd": "19425"
+          },
+          {
+            "cdVval": "53",
+            "cdVvalKrnNm": "고등법원",
+            "cmnClsfCd": "19425"
+          },
+          {
+            "cdVval": "54",
+            "cdVvalKrnNm": "대법원",
+            "cmnClsfCd": "19425"
+          },
+          {
+            "cdVval": "55",
+            "cdVvalKrnNm": "헌법재판소",
+            "cmnClsfCd": "19425"
+          },
+          {
+            "cdVval": "99",
+            "cdVvalKrnNm": "기타",
+            "cmnClsfCd": "19425"
+          },
+          {
+            "cdVval": "ZZ",
+            "cdVvalKrnNm": "해당없음",
+            "cmnClsfCd": "19425"
+          }
+        ]
+      }
+    ]
+  }
+}
