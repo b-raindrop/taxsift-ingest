@@ -1,7 +1,8 @@
 {
-  "schema_version": "1.13",
+  "schema_version": "1.14",
   "kind": "capabilities",
   "cli_version": "0.1.0",
+  "build": { "commit": "3140c30d61a01431f1406032b9f0b7ac34bd825d", "dirty": false },
   "global_arguments": [
     { "name": "--format", "kind": "option", "value_type": "enum", "required": false, "default": "json", "min": null, "max": null, "values": ["json", "text"], "status": "supported", "issue": null },
     { "name": "--no-cache", "kind": "flag", "value_type": "none", "required": false, "default": null, "min": null, "max": null, "values": null, "status": "supported", "issue": null },
