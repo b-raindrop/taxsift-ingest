@@ -120,3 +120,51 @@ fn commands_that_read_no_source_do_not_create_the_cache_directory() {
         .success();
     assert!(!target.exists());
 }
+
+/// 저장소 루트에서 `git`을 실행해 출력을 돌려준다. git이 없거나 실패하면 `None`.
+fn git(args: &[&str]) -> Option<String> {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8(output.stdout).unwrap())
+}
+
+#[test]
+fn capabilities_reports_the_commit_and_dirty_state_of_the_build_inputs() {
+    let assert = cli().arg("capabilities").assert().success();
+    let value: Value = serde_json::from_slice(&assert.get_output().stdout).unwrap();
+    // 이 실행 파일은 지금 작업 트리로 빌드했으므로 git이 보는 지금 상태와 같아야 한다.
+    // dirty는 빌드에 들어가는 파일 중 추적 중인 파일의 변경만 센다.
+    let (commit, dirty) = match git(&["rev-parse", "HEAD"]) {
+        Some(head) => {
+            let status = git(&[
+                "status",
+                "--porcelain",
+                "--untracked-files=no",
+                "--",
+                "Cargo.toml",
+                "Cargo.lock",
+                "rust-toolchain.toml",
+                "crates",
+                "apps",
+            ])
+            .expect("git status");
+            (
+                serde_json::json!(head.trim()),
+                serde_json::json!(!status.is_empty()),
+            )
+        }
+        None => (Value::Null, Value::Null),
+    };
+    assert_eq!(
+        value["build"],
+        serde_json::json!({"commit": commit, "dirty": dirty})
+    );
+}

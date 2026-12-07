@@ -51,6 +51,7 @@ pub fn build() -> Value {
         "schema_version": SCHEMA_VERSION,
         "kind": "capabilities",
         "cli_version": env!("CARGO_PKG_VERSION"),
+        "build": build_info(),
         "global_arguments": [format, no_cache, Some(flag("--help")), Some(flag("--version"))],
         "commands": commands,
         "types": types,
@@ -80,6 +81,20 @@ pub fn build() -> Value {
             },
         },
     })
+}
+
+/// 실행 파일을 빌드한 소스 커밋과 빌드 입력의 변경 여부. `build.rs`가 정하고, 알 수 없으면 `null`이다.
+fn build_info() -> Value {
+    let commit = match env!("TAXSIFT_INGEST_BUILD_COMMIT") {
+        "" => Value::Null,
+        commit => json!(commit),
+    };
+    let dirty = match env!("TAXSIFT_INGEST_BUILD_DIRTY") {
+        "true" => json!(true),
+        "false" => json!(false),
+        _ => Value::Null,
+    };
+    json!({"commit": commit, "dirty": dirty})
 }
 
 const NTS_TYPES: [NtsType; 6] = [
