@@ -76,7 +76,7 @@ fn tribunal_decision_has_its_ruling_text_and_the_tribunal_as_producer() {
 }
 
 #[test]
-fn court_judgment_keeps_instance_and_outcome_and_leaves_an_unverified_court_code_unnamed() {
+fn court_judgment_keeps_instance_and_outcome_and_names_the_court_code() {
     let doc = get("detail-court.response.json", "200000000000024304", 20_000);
 
     assert_eq!(doc.document_number, "서울행정법원-2025-구합-55962");
@@ -84,8 +84,8 @@ fn court_judgment_keeps_instance_and_outcome_and_leaves_an_unverified_court_code
     assert_eq!(doc.decision_type_code.as_deref(), Some("10"));
     assert_eq!(doc.decision_type_name, Some("국승"));
     assert_eq!(doc.instance, code_name("05", Some("1심")));
-    // 생산기관 코드 51의 이름은 공개 경로에서 확인하지 못했다. 추측해 넣지 않는다.
-    assert_eq!(doc.producing_org, code_name("51", None));
+    // 생산기관 코드 51은 출처기관 코드표(공통코드 19425)의 지방법원이다.
+    assert_eq!(doc.producing_org, code_name("51", Some("지방법원")));
     assert_eq!(
         doc.related_documents.items[0].instance,
         code_name("05", Some("1심"))
@@ -148,7 +148,10 @@ fn candidates_with_the_same_case_number_carry_date_and_producer_to_tell_them_apa
         candidates[0].produced_date.value.as_deref(),
         Some("2026-10-14")
     );
-    assert_eq!(candidates[0].producing_org, code_name("51", None));
+    assert_eq!(
+        candidates[0].producing_org,
+        code_name("51", Some("지방법원"))
+    );
     assert_eq!(candidates[1].id, "200000000000024142");
     assert_eq!(
         candidates[1].produced_date.value.as_deref(),

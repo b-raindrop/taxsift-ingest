@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.14",
+  "schema_version": "1.15",
   "kind": "capabilities",
   "cli_version": "0.1.0",
   "build": { "commit": "3140c30d61a01431f1406032b9f0b7ac34bd825d", "dirty": false },
