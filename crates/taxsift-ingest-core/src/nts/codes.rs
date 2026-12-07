@@ -48,9 +48,23 @@ const INSTANCES: [(&str, &str); 11] = [
     ("ZZ", "해당없음"),
 ];
 
-/// 생산기관(`ntstDcmSrcsOrgnClCd`). 실측 문서로 확인한 코드만 둔다(#1 6절).
-const PRODUCING_ORGS: [(&str, &str); 3] =
-    [("01", "국세청"), ("04", "조세심판원"), ("52", "행정법원")];
+/// 생산기관(`ntstDcmSrcsOrgnClCd`, 검색의 `NTST_DCM_SRCS_ORGN_CL_CD`). 국세법령문서출처기관구분코드
+/// (공통코드 19425, `source-samples/codes-19425`, 2026-12-07 실측) 전체다.
+const PRODUCING_ORGS: [(&str, &str); 13] = [
+    ("01", "국세청"),
+    ("02", "기획재정부"),
+    ("03", "법제처"),
+    ("04", "조세심판원"),
+    ("05", "감사원"),
+    ("06", "재정경제부"),
+    ("51", "지방법원"),
+    ("52", "행정법원"),
+    ("53", "고등법원"),
+    ("54", "대법원"),
+    ("55", "헌법재판소"),
+    ("99", "기타"),
+    ("ZZ", "해당없음"),
+];
 
 fn find(table: &[(&str, &'static str)], code: &str) -> Option<&'static str> {
     table

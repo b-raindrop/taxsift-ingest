@@ -114,6 +114,7 @@
 | `title` | 문자열 | 아님 | `TTL`, 강조 표시 제거 |
 | `summary` | 문자열 | 원천에 요지가 없음 | `GIST_CNTN`, 강조 표시 제거 |
 | `tax_category` | `{code, name}` | 원천에 세목이 없음 | `NTST_TLAW_CL_CD`, `NTST_TLAW_CL_NM` |
+| `producing_org` | `{code, name}` | 원천에 출처기관이 없음 | 1.15부터. `NTST_DCM_SRCS_ORGN_CL_CD`. 이름은 4절 `document.producing_org`와 같은 코드표에서 찾는다 |
 | `produced_date` | 날짜 | 아님 | `DCM_RGT_DTM` |
 | `url` | 문자열 | 아님 | `https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=<id>`. 브라우저에서 본문이 보이는지는 확인하지 못했다(#1 6절) |
 | `full_text_status` | `"not_fetched"` | 아님 | 검색은 상세를 조회하지 않는다는 표시. 본문은 `get`으로 받는다 |
@@ -143,7 +144,7 @@
 | `document.decision_type_code` | 문자열 | 원천에 값이 없음 | `ntstDcmDcsClCd`. 해석례는 `ZZ` |
 | `document.decision_type_name` | 문자열 | 코드가 없거나 코드표에 없음 | 결정구분 코드의 이름(공통코드 19375. 예: `05` 기각, `10` 국승, `ZZ` 해당없음). 1.3부터 |
 | `document.instance` | `{code, name}` | 원천에 값이 없음 | `ntstDcmIntcClCd` 심급구분(공통코드 19374. 예: `05` 1심, `06` 2심, `ZZ` 해당없음). 이름이 코드표에 없으면 `name`이 `null`. 1.3부터 |
-| `document.producing_org` | `{code, name}` | 원천에 값이 없음 | `ntstDcmSrcsOrgnClCd`. 공개 경로에 코드표가 없어, 실측 문서로 이름을 확인한 `01` 국세청, `04` 조세심판원, `52` 행정법원만 이름을 넣고 나머지(예: 법원 `51`, `53`)는 `name`이 `null` |
+| `document.producing_org` | `{code, name}` | 원천에 값이 없음 | `ntstDcmSrcsOrgnClCd`. 이름은 국세법령문서출처기관구분코드(공통코드 19425, source-interface.md 4절)에서 찾는다: `01` 국세청, `02` 기획재정부, `03` 법제처, `04` 조세심판원, `05` 감사원, `06` 재정경제부, `51` 지방법원, `52` 행정법원, `53` 고등법원, `54` 대법원, `55` 헌법재판소, `99` 기타, `ZZ` 해당없음. 표에 없는 코드는 `name`이 `null`. 1.14까지는 실측 문서로 확인한 `01`·`04`·`52`만 이름을 넣었다 |
 | `document.produced_date` | 날짜 | 아님 | `ntstDcmRgtDt` |
 | `document.registered_at` | 원천 시각 | 원천에 값이 없음 | `frsRgtDtm` |
 | `document.related_laws[]` | `{name}` 배열 | 아님. 없으면 `[]` | `dcmRltnStttList[].ntstTextNm` |
@@ -657,10 +658,10 @@
 
 ## 11. 버전과 호환성
 
-- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.14이다(변경 기록 참고).
+- `schema_version`은 `"major.minor"`다. 1.0에서 시작했고 지금은 1.15이다(변경 기록 참고).
 - minor를 올리는 변경: 선택 필드나 객체 안의 키 추가, enum 값 추가(`kind`, `error.code`, 자료 유형 등), `null`만 오던 필드에 다른 타입 추가(`attachments`).
 - major를 올리는 변경: 필드 삭제·이름 변경, 타입 변경, 필드 의미 변경, 종료 코드 대응 변경.
-- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`, 1.2의 `config.cache_dir`, 1.3의 `decision_type_name`·`instance`, 1.4의 `request.related_offset`·`related_limit`와 `related_documents.offset`·`returned`·`next_offset`, 1.6의 법령 전문 `request.include`와 `supplementary_provisions`·`amendment_text`·`revision_reason`, 1.8의 `config.assembly_key`, 1.9의 국세 `attribution`, 1.10의 `case_document.prior_decisions`, 1.14의 `capabilities.build`가 이 경우다). 새 `kind`(1.5의 `law_version_list`, 1.7의 `case_search_result`·`case_document`, 1.8의 `bill_search_result`·`bill_document`, 1.11의 `law_article_history`, 1.12의 `law_delegation`)는 이전 출력에 없던 것이라 스키마가 `kind`와 버전 조합으로 거른다. 1.7의 두 `kind`는 1.0~1.6으로, 1.8의 두 `kind`는 1.0~1.7로, 1.11의 `kind`는 1.0~1.10으로, 1.12의 `kind`는 1.0~1.11로 표시한 문서에 오면 거절한다.
+- 스키마는 이전 minor의 출력도 받아야 한다. minor로 더한 필드는 스키마에서 선택으로 두고, 그 버전 이상에서만 필수로 요구한다(루트 `allOf`의 `if`/`then`이 `schema_version`으로 가른다. 1.1의 `request.exclude`, `tax`, `date_field`, 1.2의 `config.cache_dir`, 1.3의 `decision_type_name`·`instance`, 1.4의 `request.related_offset`·`related_limit`와 `related_documents.offset`·`returned`·`next_offset`, 1.6의 법령 전문 `request.include`와 `supplementary_provisions`·`amendment_text`·`revision_reason`, 1.8의 `config.assembly_key`, 1.9의 국세 `attribution`, 1.10의 `case_document.prior_decisions`, 1.14의 `capabilities.build`, 1.15의 국세 검색 `items[].producing_org`가 이 경우다). 새 `kind`(1.5의 `law_version_list`, 1.7의 `case_search_result`·`case_document`, 1.8의 `bill_search_result`·`bill_document`, 1.11의 `law_article_history`, 1.12의 `law_delegation`)는 이전 출력에 없던 것이라 스키마가 `kind`와 버전 조합으로 거른다. 1.7의 두 `kind`는 1.0~1.6으로, 1.8의 두 `kind`는 1.0~1.7로, 1.11의 `kind`는 1.0~1.10으로, 1.12의 `kind`는 1.0~1.11로 표시한 문서에 오면 거절한다.
 - 오류 상세에 더한 값은 `kind`와 달리 버전으로 거르지 않는다. 1.7의 `not_found.details.target` 값 `case`, `ambiguous`·`lookup_incomplete`의 `candidates[]`에 오는 `case_item`, `lookup_incomplete.checked[].collection` 값 `prec`·`detc`는 1.0~1.6으로 표시한 오류 문서에도 스키마가 받는다. 1.8의 `not_found.details.target` 값 `bill`, `source_auth`·`source_error`·`source_format`·`network`의 `source` 값 `open.assembly.go.kr`, `source_error.details.source_result`도 같다. enum 값과 후보 모양의 추가를 minor 변경으로 보는 위 정책을 따른 것이다. 버전으로 거르는 것은 새 `kind`뿐이다.
 - 에이전트는 모르는 필드를 무시하고, 모르는 enum 값은 "알 수 없음"으로 처리한다. 모르는 `error.code`는 `exit_code`와 `retryable`로 판단한다.
 - 스키마는 `additionalProperties: false`로 엄격하게 둔다. 구현이 계약에 없는 필드를 내보내면 #5의 검증 테스트가 실패해야 하기 때문이다. 필드를 추가할 때는 스키마와 이 문서를 함께 고치고 minor를 올린다.
@@ -685,6 +686,7 @@
 | 1.12 | 위임조문 3단비교(#100). 명령 `law delegation --law-id [--article]`과 새 `kind` `law_delegation`(`request`: `law_id`, `article`(없으면 `null`). 본문: `law`, `available`, `articles[]`, `attribution`)을 더했다. `articles[]`는 새 구조 `delegating_article`(`article`, `decrees[]`, `direct_rules[]`)이고, 하위 조문은 `delegated_article`(`law_id`(`null` 가능), `law_name`, `number`, `branch`, `label`, `jo`)이다. 원천이 현행만 주므로 기준일 인자가 없다. `available`이 `false`이면 `articles`는 비어 있어야 한다. 새 `kind`라 이전 출력에는 영향이 없고, 1.0~1.11로 표시한 문서에 오면 스키마가 거절한다. `capabilities`에 명령 `law delegation`이 생겼다. 오류 상세는 바뀌지 않았다(`not_found`의 `law`·`article`, `invalid_argument`의 `--law-id`를 그대로 쓴다). 예시는 모두 `schema_version`을 1.12로 올렸고, `law-delegation.json`을 더했다 |
 | 1.13 | 국세청 행정규칙(#106). 명령 `admrule search <QUERY> --type`, `admrule get --type --id [--version]`과 새 `kind` `admin_rule_search_result`(`request`: `type`, `query`, `page`, `limit`. 본문: `pagination`, `items[]`), `admin_rule_document`(`request`: `type`, `id`, `version`, `max_chars`, `offset`. 본문: `rule`, `version`, `versions[]`, `full_text`, `file_id`, `url`)를 더했다. 두 `kind`는 `source` `taxlaw.nts.go.kr`과 `attribution` `"국세청 국세법령정보시스템"`을 담는다. `items[]`는 새 구조 `admin_rule_item`, 판은 `admin_rule_version`이다. `law delegation`에 `--include admin-rules`를 더하고, `law_delegation`의 `request`에 `include`를, `delegating_article`에 `admin_rules`(`delegated_admin_rule`: `name`, `number`, `branch`, `label`. 요청하지 않으면 `null`)를 더했다. 두 필드는 1.13부터 필수이고 1.12 출력에는 없어도 된다. 스키마는 `include`에 `admin-rules`가 있을 때만 `admin_rules`가 배열인지 확인한다. 오류 상세에서 `not_found.target`에 `admin_rule`을, 선택 키 `version_id`를 더했다. `capabilities`에 명령 둘과 `law delegation`의 인자 `--include`가 생겼다. 예시는 모두 `schema_version`을 1.13으로 올렸고 `admrule-search.json`, `admrule-document.json`, `law-delegation-admin-rules.json`을 더했다 |
 | 1.14 | `capabilities`의 빌드 커밋(#101). `capabilities`에 `build`(`commit`: git 전체 해시 또는 `null`, `dirty`: 불리언 또는 `null`)를 더했다. 빌드할 때 CLI crate의 `build.rs`가 git으로 정하며, `cargo install --git <저장소> --rev <커밋>`으로 만든 실행 파일도 그 커밋을 낸다. `dirty`는 빌드 입력 중 추적하는 파일의 변경만 센다. cargo가 git checkout에 만드는 `.cargo-ok`처럼 추적하지 않는 파일이 있어도 `false`다. 1.14부터 필수이고 1.0~1.13 출력에는 없어도 된다. 스키마는 `commit`이 `null`이면 `dirty`도 `null`인지 확인한다. 다른 `kind`는 바뀌지 않았다. 예시는 모두 `schema_version`을 1.14로 올렸고, `capabilities.json`에 `build`를 넣었다 |
+| 1.15 | 국세 문서의 출처기관(#111). `search_result`의 `items[]`에 `producing_org`(`{code, name}` 또는 `null`)를 더했다. 1.15부터 필수이고 1.0~1.14 출력에는 없어도 된다. 출처기관 이름을 공개 공통코드 19425 전체로 넓혀, `document.producing_org`와 오류 `candidates[].producing_org`에서 지금까지 `null`이던 `02` 기획재정부, `06` 재정경제부, `51` 지방법원, `53` 고등법원 등에 이름이 붙는다. 코드와 필드 모양은 그대로다. 출처기관으로 거르는 검색 인자는 원천이 해석례 검색에서 지원하지 않아 더하지 않았다(source-interface.md 5절). 예시는 모두 `schema_version`을 1.15로 올렸고, `search-inquiry.json`의 두 항목에 `producing_org`를 넣었다 |
 
 ## 12. 예시
 

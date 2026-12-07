@@ -519,14 +519,31 @@ fn court_code_maps_to_precedent_group_and_name() {
 }
 
 #[test]
-fn producing_org_names_only_known_codes() {
+fn producing_org_names_follow_the_source_code_table() {
     let name = |code: &str| {
         let body = modified(|d| d["dcmDVO"]["ntstDcmSrcsOrgnClCd"] = json!(code));
         get_ok(&body).producing_org.unwrap().name
     };
-    assert_eq!(name("04").as_deref(), Some("조세심판원"));
-    assert_eq!(name("52").as_deref(), Some("행정법원"));
-    assert_eq!(name("99"), None);
+    // 국세법령문서출처기관구분코드(공통코드 19425, source-samples/codes-19425)
+    for (code, expected) in [
+        ("01", "국세청"),
+        ("02", "기획재정부"),
+        ("03", "법제처"),
+        ("04", "조세심판원"),
+        ("05", "감사원"),
+        ("06", "재정경제부"),
+        ("51", "지방법원"),
+        ("52", "행정법원"),
+        ("53", "고등법원"),
+        ("54", "대법원"),
+        ("55", "헌법재판소"),
+        ("99", "기타"),
+        ("ZZ", "해당없음"),
+    ] {
+        assert_eq!(name(code).as_deref(), Some(expected), "{code}");
+    }
+    // 코드표에 없는 코드는 이름을 지어내지 않는다.
+    assert_eq!(name("07"), None);
 }
 
 #[test]

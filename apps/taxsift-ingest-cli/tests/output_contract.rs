@@ -202,11 +202,11 @@ fn schema_requires_the_new_search_request_fields() {
 }
 
 #[test]
-fn every_example_declares_schema_version_one_point_fourteen() {
+fn every_example_declares_schema_version_one_point_fifteen() {
     for entry in fs::read_dir(docs_dir().join("output-examples")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|x| x == "json") {
-            assert_eq!(load(&path)["schema_version"], "1.14", "{}", path.display());
+            assert_eq!(load(&path)["schema_version"], "1.15", "{}", path.display());
         }
     }
 }
@@ -1827,4 +1827,43 @@ fn schema_rejects_a_malformed_build_info() {
         doc["build"] = build.clone();
         assert!(!violations(&doc).is_empty(), "{build}가 통과했다");
     }
+}
+
+// ---------- 1.15: 국세 검색 항목의 출처기관(#111) ----------
+
+#[test]
+fn schema_requires_producing_org_in_nts_search_items_from_one_point_fifteen_on() {
+    let doc = example("search-inquiry.json");
+    assert_eq!(
+        doc["items"][0]["producing_org"],
+        json!({"code": "01", "name": "국세청"}),
+        "예시에 producing_org가 있어야 한다"
+    );
+    assert!(violations(&doc).is_empty(), "{:?}", violations(&doc));
+    let mut without = doc.clone();
+    without["items"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("producing_org");
+    assert!(
+        !violations(&without).is_empty(),
+        "1.15에서 producing_org 없이 통과했다"
+    );
+    without["schema_version"] = json!("1.14");
+    assert!(
+        violations(&without).is_empty(),
+        "{:?}",
+        violations(&without)
+    );
+}
+
+#[test]
+fn schema_accepts_a_null_or_unnamed_producing_org_in_nts_search_items() {
+    let mut doc = example("search-inquiry.json");
+    for org in [json!(null), json!({"code": "07", "name": null})] {
+        doc["items"][0]["producing_org"] = org.clone();
+        assert!(violations(&doc).is_empty(), "{org}: {:?}", violations(&doc));
+    }
+    doc["items"][0]["producing_org"] = json!({"code": "01"});
+    assert!(!violations(&doc).is_empty());
 }

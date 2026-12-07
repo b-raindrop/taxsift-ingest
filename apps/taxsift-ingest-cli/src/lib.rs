@@ -21,7 +21,7 @@ mod text;
 mod timefmt;
 
 /// 출력 계약 버전(docs/architecture/output-contract.md 11절).
-pub const SCHEMA_VERSION: &str = "1.14";
+pub const SCHEMA_VERSION: &str = "1.15";
 
 /// 명령 실행에 주입하는 외부 의존. 테스트는 가짜 전송과 고정 시계, 기다리지 않는 대기를 넣는다.
 pub struct Context {

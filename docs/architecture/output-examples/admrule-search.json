@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.14",
+  "schema_version": "1.15",
   "kind": "admin_rule_search_result",
   "source": "taxlaw.nts.go.kr",
   "request": {

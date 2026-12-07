@@ -322,6 +322,8 @@ pub struct SearchItem {
     pub title: String,
     pub summary: Option<String>,
     pub tax_category: Option<CodeName>,
+    /// 출처기관(`NTST_DCM_SRCS_ORGN_CL_CD`). 이름은 출처기관 코드표에서 찾는다.
+    pub producing_org: Option<CodeName>,
     pub produced_date: DateValue,
     pub url: String,
     pub full_text_status: &'static str,
@@ -735,6 +737,7 @@ fn parse_item(dcm: &Value, request: &SearchRequest) -> Option<SearchItem> {
             code,
             name: optional("NTST_TLAW_CL_NM"),
         }),
+        producing_org: optional("NTST_DCM_SRCS_ORGN_CL_CD").map(codes::producing_org),
         produced_date: DateValue::from_source(produced),
         url: format!("{DOCUMENT_URL}{id}"),
         full_text_status: "not_fetched",
