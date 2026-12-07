@@ -629,7 +629,7 @@
 | 필드 | 뜻 |
 |---|---|
 | `cli_version` | CLI 버전 |
-| `build` | 1.14부터. 실행 파일을 빌드한 소스. `commit`은 git 전체 해시, `dirty`는 빌드 입력(`Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `crates/`, `apps/`) 중 추적하는 파일에 커밋하지 않은 변경(스테이징 포함)이 있었는지다. 추적하지 않는 파일은 세지 않는다. 빌드할 때 git이 없거나 저장소가 아니면 둘 다 `null`이고, 커밋만 알면 `dirty`가 `null`이다 |
+| `build` | 1.14부터. 실행 파일을 빌드한 소스. `commit`은 git 전체 해시, `dirty`는 빌드 입력(`Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `crates/`, `apps/`) 중 추적하는 파일에 커밋하지 않은 변경(스테이징 포함)이 있었는지다. 추적하지 않는 파일은 세지 않는다. 빌드할 때 git이 없거나, 소스 트리가 저장소가 아니거나, git이 찾은 저장소의 최상위가 소스 트리가 아니면(다른 저장소 안에 소스를 풀어 빌드한 경우) 둘 다 `null`이다. `GIT_DIR` 같은 저장소 위치 환경 변수는 무시한다. 커밋만 알면 `dirty`가 `null`이다 |
 | `global_arguments[]` | 모든 명령에 쓰는 인자(`--format`, `--no-cache`, `--help`, `--version`) |
 | `commands[]` | `name`, `status`(`supported`, `planned`), `issue`, `source`, `arguments[]`, `constraints[]` |
 | `commands[].arguments[]` | `name`, `kind`(`positional`, `option`, `flag`), `value_type`(`string`, `integer`, `date`, `enum`, `none`), `required`, `default`, `min`, `max`, `values`, `status`, `issue` |
