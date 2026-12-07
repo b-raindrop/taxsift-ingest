@@ -202,11 +202,11 @@ fn schema_requires_the_new_search_request_fields() {
 }
 
 #[test]
-fn every_example_declares_schema_version_one_point_thirteen() {
+fn every_example_declares_schema_version_one_point_fourteen() {
     for entry in fs::read_dir(docs_dir().join("output-examples")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|x| x == "json") {
-            assert_eq!(load(&path)["schema_version"], "1.13", "{}", path.display());
+            assert_eq!(load(&path)["schema_version"], "1.14", "{}", path.display());
         }
     }
 }
@@ -1773,4 +1773,58 @@ fn schema_accepts_null_admin_rule_optional_values() {
         "{:?}",
         violations(&document)
     );
+}
+
+// ---------- 1.14: capabilities의 빌드 커밋(#101) ----------
+
+#[test]
+fn schema_requires_the_build_info_in_capabilities_from_one_point_fourteen_on() {
+    let doc = example("capabilities.json");
+    assert!(doc["build"].is_object(), "예시에 build가 있어야 한다");
+    assert!(violations(&doc).is_empty(), "{:?}", violations(&doc));
+    let mut without = doc.clone();
+    without.as_object_mut().unwrap().remove("build");
+    assert!(
+        !violations(&without).is_empty(),
+        "1.14에서 build 없이 통과했다"
+    );
+    without["schema_version"] = json!("1.13");
+    assert!(
+        violations(&without).is_empty(),
+        "{:?}",
+        violations(&without)
+    );
+}
+
+#[test]
+fn schema_accepts_unknown_build_values_as_null() {
+    let mut doc = example("capabilities.json");
+    for build in [
+        json!({"commit": null, "dirty": null}),
+        json!({"commit": "0123456789abcdef0123456789abcdef01234567", "dirty": null}),
+        json!({"commit": "0123456789abcdef0123456789abcdef01234567", "dirty": false}),
+    ] {
+        doc["build"] = build.clone();
+        assert!(
+            violations(&doc).is_empty(),
+            "{build}: {:?}",
+            violations(&doc)
+        );
+    }
+}
+
+#[test]
+fn schema_rejects_a_malformed_build_info() {
+    let mut doc = example("capabilities.json");
+    for build in [
+        json!({"commit": "0123456", "dirty": false}),
+        json!({"commit": "0123456789ABCDEF0123456789ABCDEF01234567", "dirty": false}),
+        json!({"commit": "0123456789abcdef0123456789abcdef01234567", "dirty": "no"}),
+        json!({"commit": "0123456789abcdef0123456789abcdef01234567"}),
+        json!({"commit": "0123456789abcdef0123456789abcdef01234567", "dirty": false, "x": 1}),
+        json!({"commit": null, "dirty": true}),
+    ] {
+        doc["build"] = build.clone();
+        assert!(!violations(&doc).is_empty(), "{build}가 통과했다");
+    }
 }

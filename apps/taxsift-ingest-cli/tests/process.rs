@@ -120,3 +120,68 @@ fn commands_that_read_no_source_do_not_create_the_cache_directory() {
         .success();
     assert!(!target.exists());
 }
+
+const SOURCE_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
+/// 소스 루트에서 `git`을 실행해 출력을 돌려준다. git이 없거나 실패하면 `None`.
+/// 테스트를 부른 환경(예: git hook 안의 `GIT_DIR`)이 다른 저장소를 가리켜도 소스 루트의 저장소를 읽는다.
+fn git(args: &[&str]) -> Option<String> {
+    let run = |command: &mut std::process::Command| {
+        let output = command.output().ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8(output.stdout).unwrap())
+    };
+    let local_env_vars =
+        run(std::process::Command::new("git").args(["rev-parse", "--local-env-vars"]))?;
+    let mut command = std::process::Command::new("git");
+    for name in local_env_vars.lines() {
+        command.env_remove(name);
+    }
+    run(command.arg("-C").arg(SOURCE_ROOT).args(args))
+}
+
+/// 소스 루트가 저장소의 최상위일 때만 HEAD 커밋. 다른 저장소 안에 풀린 소스면 `None`.
+fn source_head() -> Option<String> {
+    let out = git(&["rev-parse", "--show-toplevel", "HEAD"])?;
+    let mut lines = out.lines();
+    let toplevel = std::fs::canonicalize(lines.next()?).ok()?;
+    if toplevel != std::fs::canonicalize(SOURCE_ROOT).ok()? {
+        return None;
+    }
+    lines.next().map(str::to_owned)
+}
+
+#[test]
+fn capabilities_reports_the_commit_and_dirty_state_of_the_build_inputs() {
+    let assert = cli().arg("capabilities").assert().success();
+    let value: Value = serde_json::from_slice(&assert.get_output().stdout).unwrap();
+    // 이 실행 파일은 지금 작업 트리로 빌드했으므로 git이 보는 지금 상태와 같아야 한다.
+    // dirty는 빌드에 들어가는 파일 중 추적 중인 파일의 변경만 센다.
+    let (commit, dirty) = match source_head() {
+        Some(head) => {
+            let status = git(&[
+                "status",
+                "--porcelain",
+                "--untracked-files=no",
+                "--",
+                "Cargo.toml",
+                "Cargo.lock",
+                "rust-toolchain.toml",
+                "crates",
+                "apps",
+            ])
+            .expect("git status");
+            (
+                serde_json::json!(head.trim()),
+                serde_json::json!(!status.is_empty()),
+            )
+        }
+        None => (Value::Null, Value::Null),
+    };
+    assert_eq!(
+        value["build"],
+        serde_json::json!({"commit": commit, "dirty": dirty})
+    );
+}
