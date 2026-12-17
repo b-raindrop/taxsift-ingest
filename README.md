@@ -18,93 +18,50 @@
 
 에이전트가 따를 절차와 판단 규칙은 [조회 가이드](docs/knowledge/cli-workflow.md) 6절에 있습니다.
 
-## 사용 방법
+## 설치
 
-준비(설치, 인증키)부터 법령·해석례·판례를 이어서 조회하는 대표 절차와 에이전트용 판단 규칙은 [조회 가이드](docs/knowledge/cli-workflow.md)에 있습니다.
+### 소스에서 설치
 
-출력은 기본이 JSON 한 줄입니다. 성공하면 stdout에, 실패하면 stderr에 오류 JSON을 쓰고 종료 코드로 원인을 알립니다(필드와 종료 코드는 [출력 계약](docs/architecture/output-contract.md), 명령 문법은 [CLI 명세](docs/architecture/cli-spec.md)). `law`·`case` 명령은 국가법령정보 인증키 `TAXSIFT_INGEST_LAW_OC`·`LAW_OC`·설정 파일 `law.oc`가, `bill` 명령은 열린국회정보 인증키 `TAXSIFT_INGEST_ASSEMBLY_KEY`·설정 파일 `assembly.key`가 있어야 하며, 없으면 요청 전에 `config_missing`(종료 코드 3)으로 끝납니다. 국세 명령(`ruling`, `precedent`, `admrule`)은 키가 필요 없습니다.
+[Git](https://git-scm.com/)과 [rustup](https://rustup.rs/)을 설치한 뒤 실행합니다. `rust-toolchain.toml`에 고정된 Rust 1.100.0은 저장소에서 처음 `cargo`를 실행할 때 자동으로 설치됩니다.
 
 ```bash
-# 해석례 검색. --type은 inquiry(질의회신), advance-ruling(사전답변), standard-advice(과세기준자문) 중 하나다.
-# 결과의 id를 get --id에 그대로 넣는다
-taxsift-ingest ruling search 상속주택 --type inquiry --limit 5
-taxsift-ingest ruling search 상속주택 --type advance-ruling --limit 5
-taxsift-ingest ruling search 상속주택 --type standard-advice --limit 5
-taxsift-ingest ruling search 상속주택 --type inquiry --from 2025-01-01 --to 2025-12-31 --page 2
-
-# 필터와 정렬. --exclude(제외어)와 --tax(세목)는 여러 번 쓸 수 있고, --tax를 여러 번 주면 합집합이다.
-# --date-field registered는 --from/--to를 등록일자에 건다(범위 없이 주면 invalid_argument)
-taxsift-ingest ruling search 상속주택 --type inquiry --exclude 증여 --tax 양도소득세 --tax 상속증여세 --sort produced-asc
-taxsift-ingest ruling search 상속주택 --type inquiry --date-field registered --from 2025-01-01 --to 2025-12-31
-
-# 상세 조회. 본문이 길면 잘리고, 출력의 full_text.next_offset을 --offset에 줘서 이어 읽는다
-taxsift-ingest ruling get --id 200000000000024072 --max-chars 3000
-taxsift-ingest ruling get --id 200000000000024072 --max-chars 3000 --offset 3000
-
-# 문서번호로 조회. 하이픈형과 압축형(서면2025법규재산4289) 모두 받는다.
-# 하나로 정할 수 없으면 첫 건을 고르지 않고 ambiguous·lookup_incomplete(종료 코드 5)와 후보의 get --id 명령을 낸다
-taxsift-ingest ruling get --number 서면-2025-법규재산-4289
-taxsift-ingest ruling get --number 기준-2026-법규재산-0089
-
-# 결정례·판례. --type은 review(심사청구), tribunal(심판청구), court(법원 판례) 중 하나다.
-# 국세법령정보시스템에 수록된 자료만 찾는다(전국 모든 판결이 아니다).
-# 상세에는 결정·판결 유형(decision_type_name)과 심급(instance)이 있다. 결론이 안내 문장뿐이면(notice_only) 내용은 full_text에 있다
-taxsift-ingest precedent search 부당행위계산부인 --type tribunal --limit 5
-taxsift-ingest precedent get --number 조심-2026-서-2119 --max-chars 3000
-# 사건번호가 같은 판결이 여럿이면 고르지 않고 ambiguous와 후보(생산일자·생산기관)를 낸다
-taxsift-ingest precedent get --number 서울행정법원-2025-구합-55962
-
-# 국세청 행정규칙(고시·훈령). --type은 notice(고시), directive(훈령) 중 하나다. 이름 부분 일치로 찾는다.
-# get은 최신 발령 판의 본문을 낸다(--version으로 다른 판). 본문 없이 첨부 파일만 있는 고시는 full_text가 not_provided다
-taxsift-ingest admrule search "간편장부 고시" --type notice
-taxsift-ingest admrule get --type directive --id 100000000000037184 --max-chars 3000
-
-# 법원 판결·헌재 결정(국가법령정보). --type은 court(법원 판결, 하급심 포함), constitutional(헌재 결정) 중 하나다.
-# 국세법령정보시스템에 없는 사건도 찾는다. 사건번호는 법원 이름 없이 준다
-taxsift-ingest case search 상속세 --type court --scope body --limit 5
-taxsift-ingest case get --type court --number 2021두55364 --max-chars 3000
-taxsift-ingest case get --type constitutional --number 2009헌바146
-
-# 국회 의안(열린국회정보). --assembly는 국회 대수(17~22)이고 필수다. 의안명은 부분 일치로 찾는다.
-# 결과의 id를 bill get --id에 넣는다. --include로 제안이유, 심사 회의, 대안에 반영된 의안을 더 읽는다
-taxsift-ingest bill search "상속세 및 증여세법" --assembly 21 --result passed
-taxsift-ingest bill get --id ARC_H2X2A0T9Z0A1J1J1P1F1G5F4V4Y0C0 --include proposal-reason
-
-# 법령 검색. 이름이 같은 법령은 고르지 않고 모두 출력한다. 결과의 law_id(6자리)를 아래에 넣는다
-taxsift-ingest law search "상속세 및 증여세법"
-
-# 법령 전문(현행). --as-of로 기준일 시행본을, --max-chars/--offset으로 이어 읽기를 쓴다
-taxsift-ingest law get --law-id 001561 --max-chars 3000
-taxsift-ingest law get --law-id 001561 --as-of 2023-06-01
-# 부칙·개정문·제개정이유를 함께 받는다. 요청한 항목은 --max-chars와 상관없이 모두 온다
-taxsift-ingest law get --law-id 001561 --include supplementary-provisions --include revision-reason
-
-# 시행본 목록(연혁·현행·시행예정). 고른 시행일자를 law get --as-of에 넣는다
-taxsift-ingest law versions --law-id 001561
-
-# 조문 하나(18, 18의2, 제18조, 제18조의2). 조문 본문은 자르지 않는다
-taxsift-ingest law article --law-id 001561 --article 제18조의2 --as-of 2023-06-01
-
-# 조문 하나의 변경 이력(그 조문이 바뀐 시행본 목록, 조문변경일 오름차순). 고른 날짜를 law article --as-of에 넣는다
-taxsift-ingest law history --law-id 001586 --article 제26조의2
-
-# 법률 조문이 위임한 시행령·시행규칙 조문(위임조문 3단비교). 현행만 준다. --article이 없으면 모든 조문
-taxsift-ingest law delegation --law-id 001565 --article 제20조
-# 위임 행정규칙의 이름과 조번호도 낸다. 규칙 ID는 없어 admrule search로 이름을 찾는다
-taxsift-ingest law delegation --law-id 001565 --article 제160조 --include admin-rules
-
-# 명령·인자·허용 값·지원 상태를 JSON으로 출력한다(네트워크를 쓰지 않는다)
-taxsift-ingest capabilities
-
-# 캐시를 읽지 않고 원천에서 새로 받는다(새 결과는 캐시에 쓴다). 국세 명령만 받는다
-taxsift-ingest ruling search 상속주택 --type inquiry --no-cache
-
-# 캐시 파일을 지운다
-taxsift-ingest cache clear
-
-# 사람이 읽는 출력(계약 대상 아님). 종료 코드는 JSON과 같다
-taxsift-ingest ruling search 상속주택 --type inquiry --format text
+git clone https://github.com/b-raindrop/taxsift-ingest.git
+cd taxsift-ingest
+cargo install --path apps/taxsift-ingest-cli --locked
+taxsift-ingest --version
+taxsift-ingest --help
 ```
+
+기본 설치 위치는 `~/.cargo/bin`(Windows는 `%USERPROFILE%\.cargo\bin`)입니다. 이 폴더를 `PATH`에 추가해야 합니다. rustup의 설치 안내에 따라 셸을 다시 연 뒤 실행합니다. Rust 없이 설치하려면 아래 [배포 파일로 설치](#배포-파일로-설치)를 따릅니다.
+
+## 빠른 시작
+
+먼저 네트워크와 인증키 없이 지원 명령을 확인합니다. 다음 해석례 검색은 인증키 없이 국세법령정보시스템에 요청합니다.
+
+```bash
+taxsift-ingest capabilities
+taxsift-ingest ruling search 상속주택 --type inquiry --limit 5
+```
+
+검색 결과에서 고른 `id`로 본문을 읽습니다. 아래 `<검색-결과의-id>`는 실제 값으로 바꿉니다. 본문이 잘리면 `full_text.next_offset`을 `--offset`에 넣어 이어 읽습니다.
+
+```bash
+taxsift-ingest ruling get --id <검색-결과의-id> --max-chars 3000
+```
+
+출력은 기본이 JSON 한 줄입니다. 성공은 stdout, 실패는 stderr의 오류 JSON과 종료 코드로 구분합니다. 사람이 읽을 때는 `--format text`를 붙입니다.
+
+### 필요한 인증키 설정
+
+| 명령 그룹 | 자료와 원천 | 인증키 |
+|---|---|---|
+| `ruling`, `precedent`, `admrule` | 국세 해석례·결정례·판례·행정규칙(국세법령정보시스템) | 필요 없음 |
+| `law`, `case` | 법령·법원 판결·헌재결정례(국가법령정보) | `TAXSIFT_INGEST_LAW_OC` → `LAW_OC` → 설정 파일 `law.oc` 순서 |
+| `bill` | 국회 의안(열린국회정보) | `TAXSIFT_INGEST_ASSEMBLY_KEY` → 설정 파일 `assembly.key` 순서 |
+
+앞에서 값을 찾으면 뒤는 읽지 않습니다. 설정 파일은 macOS·Linux에서 `~/.config/taxsift-ingest/config.json`, Windows에서 `%APPDATA%\taxsift-ingest\config.json`입니다. 키가 필요한 명령은 키가 없으면 요청 전에 `config_missing`(종료 코드 3)으로 끝납니다. 키 신청과 설정 예시는 [조회 가이드의 준비](docs/knowledge/cli-workflow.md#2-준비)를 따릅니다. 키를 저장소에 넣지 마세요.
+
+출처별 검색·상세 조회·이어 읽기와 에이전트용 판단 규칙은 [조회 가이드](docs/knowledge/cli-workflow.md)에 있습니다. 전체 문법은 [CLI 명세](docs/architecture/cli-spec.md), JSON 필드는 [출력 계약](docs/architecture/output-contract.md)을 참고합니다.
 
 | 종료 코드 | 뜻 |
 |---|---|
@@ -135,7 +92,7 @@ taxsift-ingest ruling search 상속주택 --type inquiry --format text
 
 ## 배포 파일로 설치
 
-GitHub Actions의 `build` 워크플로가 매주 월요일 main의 최신 커밋으로 운영체제별 배포 파일을 만들고, 필요할 때 수동 실행으로도 만듭니다. 저장소 Actions 탭에서 해당 실행을 열고 Artifacts에서 내려받습니다(저장소 접근 권한이 필요하고 30일 동안 보관합니다). main이 아닌 브랜치의 수동 실행에서도 같은 이름의 아티팩트가 만들어지므로, 내려받기 전에 그 실행의 브랜치가 `main`이고 커밋이 믿을 수 있는 것인지 확인합니다. 내려받은 zip 안에 압축 파일과 SHA-256 체크섬 파일이 있습니다.
+GitHub Actions의 `build` 워크플로가 매주 월요일 main의 최신 커밋으로 운영체제별 배포 파일을 만들고, 필요할 때 수동 실행으로도 만듭니다. 저장소 Actions 탭에서 해당 실행을 열고 Artifacts에서 내려받습니다(GitHub 로그인과 저장소 읽기 권한이 필요하고 main 아티팩트는 30일 동안 보관합니다). main이 아닌 브랜치의 수동 실행에서도 같은 이름의 아티팩트가 만들어지므로, 내려받기 전에 그 실행의 브랜치가 `main`이고 커밋이 믿을 수 있는 것인지 확인합니다. 내려받은 zip 안에 압축 파일과 SHA-256 체크섬 파일이 있습니다.
 
 | 대상 | 압축 파일 | 실행 조건 |
 |---|---|---|
@@ -159,7 +116,7 @@ tar -xzf taxsift-ingest-0.1.0-x86_64-unknown-linux-gnu.tar.gz
 - macOS: Finder로 압축을 풀면 브라우저가 붙인 격리 표시가 실행 파일에도 옮겨져 Gatekeeper가 막습니다. 그때는 `xattr -d com.apple.quarantine taxsift-ingest-<버전>-aarch64-apple-darwin/taxsift-ingest`로 지웁니다. 위처럼 터미널에서 `tar`로 풀면 격리 표시가 옮겨지지 않습니다.
 - Windows: SmartScreen 경고가 나오면 "추가 정보 → 실행"을 고릅니다. PowerShell에서 체크섬은 `(Get-FileHash <zip> -Algorithm SHA256).Hash -eq (Get-Content <zip>.sha256).Split()[0]`이 `True`인지로 확인합니다.
 
-이 밖의 운영체제·CPU(Intel Mac, Linux ARM, musl 등)는 아래 "빌드와 테스트"대로 직접 빌드합니다.
+이 밖의 운영체제·CPU(Intel Mac, Linux ARM, musl 등)는 위 "소스에서 설치"를 따릅니다. 해당 환경의 동작은 이 워크플로에서 검증하지 않습니다.
 
 ## 빌드와 테스트
 
