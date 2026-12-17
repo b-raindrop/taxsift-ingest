@@ -72,7 +72,7 @@ taxsift-ingest bill get --id PRC_H2N1X1L1J2H9P1B8E5L5T2X2B3N2N5 --include merged
 ```bash
 git clone https://github.com/b-raindrop/taxsift-ingest.git
 cd taxsift-ingest
-cargo install --path apps/taxsift-ingest-cli
+cargo install --path apps/taxsift-ingest-cli --locked
 taxsift-ingest --version
 ```
 
@@ -80,7 +80,7 @@ taxsift-ingest --version
 
 ### 국가법령정보 인증키(`LAW_OC`)
 
-`law` 명령에만 필요하다. `ruling`, `precedent`는 키 없이 동작한다.
+`law`·`case` 명령에 필요하다. `ruling`, `precedent`, `admrule`은 키 없이 동작한다.
 
 1. open.law.go.kr에 가입하고 OPEN API 사용을 신청한다. 담당자가 승인해야 쓸 수 있다(이용안내 기준 1~2일).
 2. 신청 화면에서 "대한민국 현행법령"의 `목록 JSON`과 `본문 JSON`을 체크한다. 신청은 항목마다, 목록·본문의 형식(HTML·XML·JSON)마다 따로 한다. 이 도구는 JSON만 쓴다. 신청하지 않은 항목이나 형식으로 보내면 원천이 "미신청된 목록/본문" HTML을 돌려주고, 도구는 이를 `source_format`(종료 코드 7)으로 알린다(#26).
